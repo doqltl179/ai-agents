@@ -16,8 +16,8 @@ This project uses agentkit: a shared wiki of rules, agent roles, skills, and sta
 
 | You are about to… | Open |
 |---|---|
+| Work on one unit dispatched to you as a rendered agent | «Role Protocol» in [delegation.md](core/wiki/operating-model/delegation.md), unless your card already holds it; not the rows below |
 | Handle any request from start to report | [request-lifecycle.md](core/wiki/operating-model/request-lifecycle.md) |
-| Work on a unit dispatched to you as a subagent | Your card and the packet; skip the request lifecycle and routing |
 | Choose who does the work | [routing.md](core/wiki/operating-model/routing.md), then `.ai/generated/catalog.md` |
 | Act as an owner, delegate, or hand off | [delegation.md](core/wiki/operating-model/delegation.md), [handoff-contract.md](core/wiki/operating-model/handoff-contract.md) |
 | Plan non-trivial work | [planning.md](core/wiki/workflows/planning.md) |
@@ -50,7 +50,7 @@ Each line's full rule lives on the linked page.
 - Each unit: issue first, its own worktree from the integration branch, pull request back into it — [request-lifecycle.md](core/wiki/operating-model/request-lifecycle.md)
 - Never commit directly to a protected branch or edit files in the main checkout — [git-workflow.md](core/wiki/workflows/git-workflow.md)
 - One fact, one owner: link instead of copying; never edit generated or kit files — [ssot.md](core/wiki/principles/ssot.md)
-- Read narrowly, never reread a file that has not changed, and answer with the smallest complete result — [context-budget.md](core/wiki/operating-model/context-budget.md)
+- Read narrowly, do not reread what you already have unless it changed, and answer with the smallest complete result — [context-budget.md](core/wiki/operating-model/context-budget.md)
 - Report to the user in the language set by `project.language` — [handoff-contract.md](core/wiki/operating-model/handoff-contract.md)
 
 ## This Project
