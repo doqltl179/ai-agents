@@ -43,7 +43,7 @@ The receiver works from what the packet gives it instead of reading again what t
 
 - **Received:** each part the unit must follow (a rule section, a spec section, code it calls or imitates), as the output of `agentkit.py excerpt`, which prints each part with its stamp. Run it when dispatching, on the checkout the receiver works in, or on the branch that checkout will be cut from. Never quote from memory: what you read is stale once you edited the file or ran `sync`, a merge, a pull, or a branch switch.
 - **May open:** a file the unit edits, since most tools must read a file before editing it, a part over the excerpt limit, or a long page the receiver may need only in part, as its stamp (`agentkit.py stamp`) and the part to read; a diff, as its commit IDs.
-- **Already loaded:** files the receiver's tool loads by itself, such as its own card and `AGENTS.md`; never tell it to read them. List `AGENTS.md` here only when the receiver's checkout has the same `AGENTS.md` stamp as yours; otherwise it goes under May open.
+- **Already loaded:** files the receiver's tool loads by itself, such as `AGENTS.md` and, for a rendered agent, its own card; never tell it to read them. List `AGENTS.md` here only when the receiver's checkout has the same `AGENTS.md` stamp as yours; otherwise it goes under May open.
 
 A return packet's `Read set` lists the stamps of the files outside its write set that its result rests on.
 

@@ -79,4 +79,5 @@ Facts as of 2026-10-09, per the sources above:
 - Codex reads `AGENTS.md`, skills from `.agents/skills/` between the working directory and the repository root, and custom agents from `.codex/agents/*.toml` (`name`, `description`, `developer_instructions`).
 - Copilot reads `.github/copilot-instructions.md`, `AGENTS.md`, custom agents from `.github/agents/*.agent.md`, path-scoped instructions with `applyTo`, and skills from `.github/skills/`, `.claude/skills/`, and `.agents/skills/`; agentkit renders `.github/skills/` only when no other skill folder is rendered, to avoid duplicates.
 - Cursor reads `AGENTS.md` and `.cursor/rules/*.mdc`; Gemini CLI reads `GEMINI.md`, which imports `AGENTS.md`.
+- Claude Code can fork the conversation into a subagent that keeps the parent's system prompt, tools, and model; the fork's first request reuses the parent's prompt cache, and a fork cannot start another fork (checked 2026-11-29). The Codex and Copilot docs describe no fork («Forking» in [delegation.md](../operating-model/delegation.md)).
 - Skill and agent descriptions are what tools match requests against: keep the trigger first.
