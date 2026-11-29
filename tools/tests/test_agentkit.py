@@ -187,6 +187,86 @@ class CapacityTests(unittest.TestCase):
         self.assertIn("free disk", result.stdout)
 
 
+class ExcerptAndStampTests(unittest.TestCase):
+    DOC = ("---\nvolatility: stable\nreviewed: 2020-01-01\n# a comment, not a heading\n---\n# Title\n\n"
+           "## Rules\n\nKeep it.\n\n````markdown\n## Not A Heading\n```\n````\n### Detail\nMore.\n\n## Next\nLast.\n")
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.project = Path(self.tmp.name)
+        self.doc = self.project / "docs" / "rules.md"
+        self.doc.parent.mkdir()
+        self.doc.write_bytes(self.DOC.encode("utf-8"))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def cli(self, *args: str) -> tuple[int, str]:
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = agentkit.main(["--project", str(self.project), *args])
+        return code, out.getvalue()
+
+    def stamp(self) -> str:
+        code, out = self.cli("stamp", "docs/rules.md")
+        self.assertEqual(code, 0, out)
+        return out.strip()
+
+    def test_check_reports_ok_changed_and_missing(self) -> None:
+        stamp = self.stamp()
+        self.assertRegex(stamp, r"^docs/rules\.md@[0-9a-f]{12}$")
+        self.assertEqual(self.cli("stamp", "--check", stamp), (0, f"ok      {stamp}\n"))
+        self.doc.write_bytes(self.DOC.replace("\n", "\r\n").encode("utf-8"))
+        self.assertEqual(self.cli("stamp", "--check", stamp)[0], 0, "line endings alone do not change the stamp")
+        self.doc.write_bytes(self.DOC.replace("Keep it.", "Drop it.").encode("utf-8"))
+        code, out = self.cli("stamp", "--check", stamp)
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith(f"changed {stamp} (now docs/rules.md@"), out)
+        self.doc.rename(self.doc.with_name("moved.md"))
+        self.assertEqual(self.cli("stamp", "--check", stamp), (1, f"missing {stamp}\n"))
+        code, out = self.cli("stamp", "--check", "docs/rules.md")
+        self.assertEqual(code, 1)
+        self.assertIn("not a stamp", out)
+
+    def test_excerpt_prints_the_section_with_its_stamp_and_review_state(self) -> None:
+        code, out = self.cli("excerpt", "docs/rules.md#Rules")
+        self.assertEqual(code, 0, out)
+        head, _, rest = out.partition("`````\n")
+        self.assertEqual(head, f"excerpt: docs/rules.md#Rules\nstamp: {self.stamp()}\n"
+                               "freshness: stable, reviewed 2020-01-01, review due 2020-12-31 (overdue)\n")
+        body = rest.split("\n`````\n")[0]
+        self.assertTrue(body.startswith("## Rules\n"), body)
+        self.assertIn("## Not A Heading", body, "a heading inside a code fence does not end the section")
+        self.assertTrue(body.endswith("### Detail\nMore."), "a deeper heading stays in the section")
+        self.assertNotIn("## Next", body)
+        code, out = self.cli("excerpt", "docs/rules.md:7-8")
+        self.assertEqual(code, 0, out)
+        self.assertIn("excerpt: docs/rules.md:7-8\n", out)
+        self.assertIn("```\n\n## Rules\n```", out)
+
+    def test_excerpt_refuses_long_parts_and_reports_bad_references(self) -> None:
+        (self.project / "long.md").write_text("line\n" * (agentkit.EXCERPT_MAX_LINES + 1), encoding="utf-8")
+        code, out = self.cli("excerpt", "long.md")
+        self.assertEqual(code, 0, out)
+        self.assertIn("stamp: long.md@", out)
+        self.assertIn(f"not excerpted: {agentkit.EXCERPT_MAX_LINES + 1} lines", out)
+        self.assertNotIn("```", out)
+        code, out = self.cli("excerpt", "docs/rules.md#Missing")
+        self.assertEqual(code, 1)
+        self.assertIn("its sections: «Title», «Rules», «Detail», «Next»", out, "frontmatter comments are not headings")
+        outside = Path(self.tmp.name).parent / "outside.md"
+        self.assertEqual(self.cli("excerpt", str(outside))[0], 1)
+        self.assertEqual(self.cli("excerpt", "docs/rules.md:40-41")[0], 1)
+
+    def test_stamp_matches_the_kit_manifest_digest(self) -> None:
+        digests = agentkit.copy_payload(agentkit.KIT_ROOT, self.project / ".ai" / "kit")
+        code, out = self.cli("stamp", ".ai/kit/core/START.md")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(digests["core/START.md"].startswith(out.strip().split("@")[1]))
+
+
 class KitRepositoryTests(unittest.TestCase):
     def test_kit_repository_is_consistent(self) -> None:
         result = run(TOOLS / "agentkit.py", "check", cwd=agentkit.KIT_ROOT)

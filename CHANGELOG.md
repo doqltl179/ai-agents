@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+- `agentkit.py excerpt <ref>...` prints parts of files from the current checkout for a handoff packet: a Markdown section (`<path>#<Section>`, ending at the next heading of the same or a higher level, ignoring headings in frontmatter and code fences), a line range (`<path>:<start>-<end>`), or a whole file, each with its stamp and, for a file with `volatility` and `reviewed`, its review due date and whether it is overdue. A part longer than 80 lines is not printed; the output says to pass the path and stamp instead. `agentkit.py stamp <path>...` prints stamps, and `stamp --check <stamp>...` reports each one as `ok`, `changed` (with the current stamp), or `missing`, exiting 1 unless all are `ok`. A stamp is `<path>@<hash>`: the project-relative path and the first 12 hex digits of the same content hash `MANIFEST.json` records (UTF-8, CRLF→LF), so a change in line endings alone keeps it, a kit update changes it, and a stamp compares across checkouts and worktrees. Before, the kit had no identifier for the version of a document: `reviewed` changes only on verification and `VERSION` covers the whole kit, so a document quoted from an agent's earlier reading could not be checked against the file. (minor)
+
 ## [1.2.2] - 2026-11-22
 
 ### Fixed
