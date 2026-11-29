@@ -30,9 +30,10 @@ Dispatch costs tokens and coordination. Use it when the unit is independent, lar
 
 ## Role Protocol
 
-1. Read the card, the «Project Binding» in the rendered file (paths, stack packs, notes), and the bound stack packs before editing.
-2. Stay inside `Owns` and the bound paths. When work falls under `Does Not Own`, stop that part and hand it off with a packet; do not do it "just this once".
-3. Run the role's `Domain Checks` and the verification the change needs before reporting.
-4. Leave quality gates to the quality plane; «Never Fake Success» in [integrity.md](../principles/integrity.md) owns the ban on approving your own work.
-5. Report in the shape of [handoff-contract.md](handoff-contract.md), including anything you could not do.
-6. Do not create further units or dispatch other owners unless you are `orchestrator`; report newly found scope instead.
+1. Start from what you have. Dispatched as a subagent, your card with its «Project Binding» is your prompt: do not open it, nor `AGENTS.md` when its text is already in your context and the packet does not list it under May open. Adopting a role, read its card and «Project Binding» (paths, stack packs, notes). Read the bound stack packs before editing, unless you already have them.
+2. Work from the packet's `Read set`: do not open what it lists as received or already loaded, and open a May open entry only for the part it names. Check its stamps once, in one `agentkit.py stamp --check` call on the checkout you work in: reread only the parts you rely on whose stamp is `changed`, find the page that now owns a `missing` one, and report both. Before a hard-to-reverse decision (a release, data, a public interface) rests on an outside fact from an excerpt marked `overdue` or `volatile`, check it against that file's `sources`; otherwise report it as an open question.
+3. Stay inside `Owns` and the bound paths. When work falls under `Does Not Own`, stop that part and hand it off with a packet; do not do it "just this once".
+4. Run the role's `Domain Checks` and the verification the change needs before reporting.
+5. Leave quality gates to the quality plane; «Never Fake Success» in [integrity.md](../principles/integrity.md) owns the ban on approving your own work.
+6. Report in the shape of [handoff-contract.md](handoff-contract.md), including anything you could not do and, in `Read set`, the stamps your result rests on.
+7. Do not create further units or dispatch other owners unless you are `orchestrator`; report newly found scope instead.
