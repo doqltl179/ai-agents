@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: "Decomposes a request into bounded units, selects the owner for each, orders them as a dependency graph, and sequences review gates through closeout. Use when a request spans several owners or surfaces, or when the right owner is unclear; not for implementing, writing plans, or approving quality."
-tools: ["read", "search", "execute", "web"]
+tools: ["read", "search", "execute", "web", "agent"]
 ---
 <!-- agentkit:generated from core/agents/governance/orchestrator.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
