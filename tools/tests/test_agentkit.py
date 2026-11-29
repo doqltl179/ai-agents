@@ -492,6 +492,41 @@ class InstallTests(unittest.TestCase):
         start = text.find("\n## Skills\n")
         return "" if start < 0 else text[start:text.index("\n## ", start + 1)]
 
+    def test_agent_files_carry_the_protocol_sections_and_follow_them(self) -> None:
+        import tomllib
+        self.install()
+        rule = "Replaces «Packet» in handoff-contract.md: every packet also names the ticket."
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        profile.write_text(profile.read_text(encoding="utf-8").replace("[project]\n", f"[project]\nguardrails = [\"{rule}\"]\n", 1),
+                           encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        wiki = self.project / ".ai" / "kit" / "core" / "wiki" / "operating-model"
+        expected = {heading: agentkit.rewrite_links(agentkit.section_text(wiki / page, heading), wiki, self.project)
+                    for page, heading in (("delegation.md", "Role Protocol"), ("handoff-contract.md", "Packet"))}
+        loaded = "which this tool loads into your context through `CLAUDE.md`"
+        globs = {"claude": ".claude/agents/*.md", "copilot": ".github/agents/*.agent.md", "codex": ".codex/agents/*.toml"}
+        for tool, pattern in globs.items():
+            files = sorted(self.project.glob(pattern))
+            self.assertTrue(files, tool)
+            for path in files:
+                text = path.read_text(encoding="utf-8")
+                if tool == "codex":
+                    text = tomllib.loads(text)["developer_instructions"]
+                for heading, body in expected.items():
+                    self.assertIn(f"### {heading}\n\n{body}", text, path.name)
+                self.assertIn(f"replaces rules of this section:\n\n- {rule}", text, path.name)
+                self.assertEqual(loaded in text, tool == "claude", path.name)
+        files = {"claude": ".claude/agents/code-reviewer.md"}
+        (self.project / ".ai" / "kit" / "MANIFEST.json").unlink()  # so check reaches drift, as in the kit repository
+        delegation = wiki / "delegation.md"
+        delegation.write_text(delegation.read_text(encoding="utf-8").replace(
+            "Stay inside `Owns`", "Stay strictly inside `Owns`"), encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertIn("generated file out of date: .claude/agents/code-reviewer.md", check.stdout)
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        card = (self.project / files["claude"]).read_text(encoding="utf-8")
+        self.assertIn("Stay strictly inside `Owns`", card)
+
     def test_agent_cards_list_only_rendered_skills(self) -> None:
         self.install()
         self.set_switches(True, True, "none", '\n[agents]\nenabled = ["@documentation", "@release", "@evolution"]\n')

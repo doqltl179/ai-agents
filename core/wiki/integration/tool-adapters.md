@@ -24,13 +24,13 @@ Every AI tool reads a different file layout. `agentkit.py sync` renders the same
 `AGENTS.md` (the startup page plus «This Project») and `.ai/generated/catalog.md` are generated for every project. Per tool:
 
 <!-- agentkit:begin adapters -->
-| Tool | Entry | Agents | Skills | Path-scoped stack rules |
-|---|---|---|---|---|
-| `claude` | `CLAUDE.md (imports AGENTS.md)` | `.claude/agents/{name}.md` | `.claude/skills/{name}/` | `.claude/rules/stack-{id}.md (paths frontmatter)` |
-| `codex` | `AGENTS.md (read natively)` | `.codex/agents/{name}.toml` | `.agents/skills/{name}/` | — |
-| `copilot` | `.github/copilot-instructions.md (points to AGENTS.md)` | `.github/agents/{name}.agent.md` | `.github/skills/{name}/ (only when neither claude nor codex is a target; Copilot also reads their skill folders)` | `.github/instructions/stack-{id}.instructions.md (applyTo)` |
-| `cursor` | `AGENTS.md (read natively)` | — | — | `.cursor/rules/stack-{id}.mdc (globs)` |
-| `gemini` | `GEMINI.md (imports AGENTS.md)` | — | — | — |
+| Tool | Entry | Agents | Loaded into agents | Skills | Path-scoped stack rules |
+|---|---|---|---|---|---|
+| `claude` | `CLAUDE.md (imports AGENTS.md)` | `.claude/agents/{name}.md` | `CLAUDE.md` | `.claude/skills/{name}/` | `.claude/rules/stack-{id}.md (paths frontmatter)` |
+| `codex` | `AGENTS.md (read natively)` | `.codex/agents/{name}.toml` | — | `.agents/skills/{name}/` | — |
+| `copilot` | `.github/copilot-instructions.md (points to AGENTS.md)` | `.github/agents/{name}.agent.md` | — | `.github/skills/{name}/ (only when neither claude nor codex is a target; Copilot also reads their skill folders)` | `.github/instructions/stack-{id}.instructions.md (applyTo)` |
+| `cursor` | `AGENTS.md (read natively)` | — | — | — | `.cursor/rules/stack-{id}.mdc (globs)` |
+| `gemini` | `GEMINI.md (imports AGENTS.md)` | — | — | — | — |
 <!-- agentkit:end adapters -->
 
 ## Unmanaged Instruction Files
@@ -61,7 +61,7 @@ Tools also load instruction files that agentkit did not generate. `sync` and `ch
 
 | Kit concept | Rendering |
 |---|---|
-| Agent card + project binding | One agent file per tool, body = card (base card first for `extends`) + protocol links + binding |
+| Agent card + project binding | One agent file per tool, body = card (base card first for `extends`) + «Protocol» (the full text of «Role Protocol» in `delegation.md` and «Packet» in `handoff-contract.md`, and where «This Project» is) + binding |
 | `access: read-only` | Claude: `disallowedTools` removes edit tools · Copilot: `tools` limited to read, search, execute, web · Codex: `sandbox_mode = "read-only"` |
 | `tier` | `model` set only when the profile maps the tier in `[models.<tool>]` |
 | Skill | Folder copied with frontmatter reduced to `name` and `description` |
@@ -75,6 +75,7 @@ Tools also load instruction files that agentkit did not generate. `sync` and `ch
 Facts as of 2026-10-09, per the sources above:
 
 - Claude Code reads `CLAUDE.md`, and reads `AGENTS.md` only when no `CLAUDE.md` exists, so the generated `CLAUDE.md` imports `AGENTS.md`. It loads `CLAUDE.md` and `AGENTS.md` files from subdirectories when it reads files there, which is why the kit is installed as a copy without its own entry files.
+- Claude Code starts a rendered agent with the `CLAUDE.md` files the main session loads, `AGENTS.md` import included (checked 2026-11-29), so its agent files say `AGENTS.md` is loaded. The Codex and Copilot docs do not say whether their agents start with `AGENTS.md`, so their agent files only name it («Loaded into agents» above).
 - Claude Code reads project skills from `.claude/skills/` only, and path-scoped rules from `.claude/rules/` with a `paths` list.
 - Codex reads `AGENTS.md`, skills from `.agents/skills/` between the working directory and the repository root, and custom agents from `.codex/agents/*.toml` (`name`, `description`, `developer_instructions`).
 - Copilot reads `.github/copilot-instructions.md`, `AGENTS.md`, custom agents from `.github/agents/*.agent.md`, path-scoped instructions with `applyTo`, and skills from `.github/skills/`, `.claude/skills/`, and `.agents/skills/`; agentkit renders `.github/skills/` only when no other skill folder is rendered, to avoid duplicates.

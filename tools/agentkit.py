@@ -39,34 +39,41 @@ SKILL_SCOPES = ["kit-repo"]  # Values of the optional skill field `scope`; skill
 PLATFORMS = ["github", "none"]  # Values of hosting.platform; the profile template's comment on the key owns their meaning.
 
 # Adapter table: the single owner of which files each AI tool reads. Rendered into tool-adapters.md.
+# `agent_context`: the entry file a rendered agent of the tool starts with in its context, when the tool documents one;
+# the agent file's «Protocol» then says that AGENTS.md is already loaded.
 ADAPTERS: dict[str, dict[str, str | None]] = {
     "claude": {
         "entry": "CLAUDE.md (imports AGENTS.md)",
         "agents": ".claude/agents/{name}.md",
+        "agent_context": "CLAUDE.md",
         "skills": ".claude/skills/{name}/",
         "rules": ".claude/rules/stack-{id}.md (paths frontmatter)",
     },
     "codex": {
         "entry": "AGENTS.md (read natively)",
         "agents": ".codex/agents/{name}.toml",
+        "agent_context": None,
         "skills": ".agents/skills/{name}/",
         "rules": None,
     },
     "copilot": {
         "entry": ".github/copilot-instructions.md (points to AGENTS.md)",
         "agents": ".github/agents/{name}.agent.md",
+        "agent_context": None,
         "skills": ".github/skills/{name}/ (only when neither claude nor codex is a target; Copilot also reads their skill folders)",
         "rules": ".github/instructions/stack-{id}.instructions.md (applyTo)",
     },
     "cursor": {
         "entry": "AGENTS.md (read natively)",
         "agents": None,
+        "agent_context": None,
         "skills": None,
         "rules": ".cursor/rules/stack-{id}.mdc (globs)",
     },
     "gemini": {
         "entry": "GEMINI.md (imports AGENTS.md)",
         "agents": None,
+        "agent_context": None,
         "skills": None,
         "rules": None,
     },
@@ -624,7 +631,28 @@ class Renderer:
         return "\n".join(lines).rstrip() + "\n"
 
     # agents -------------------------------------------------------------
-    def agent_body(self, name: str) -> str:
+    def protocol(self, tool: str) -> str:
+        """The «Protocol» section of an agent file: the full text of the sections every owner follows, so a dispatched
+        agent does not open their pages for them (issue #189)."""
+        wiki = CORE / "wiki" / "operating-model"
+        sections = [(wiki / "delegation.md", "Role Protocol"), (wiki / "handoff-contract.md", "Packet")]
+        links = " and ".join(f"«{heading}» in [{page.name}]({rel(page, self.p)})" for page, heading in sections)
+        parts = ["## Protocol", f"Generated from {links} with their full text: do not open those pages for these sections."]
+        guardrails = [str(g) for g in self.kit.profile.get("project", {}).get("guardrails", [])]
+        for page, heading in sections:
+            text = demote_headings(rewrite_links(section_text(page, heading), page.parent, self.p))
+            # A project rule that replaces this section («Layers and Precedence» in ssot.md) travels with its text.
+            replaced = [g for g in guardrails if g.startswith(f"Replaces «{heading}» in {page.name}:")]
+            if replaced:
+                text += ("\n\nIn this project, «Project Rules» in `AGENTS.md` replaces rules of this section:\n\n"
+                         + "\n".join(f"- {g}" for g in replaced))
+            parts.append(f"### {heading}\n\n{text}")
+        loaded = ADAPTERS[tool].get("agent_context")
+        parts.append("Project facts, commands, and parameters are in `AGENTS.md` «This Project»"
+                     + (f", which this tool loads into your context through `{loaded}`." if loaded else "."))
+        return "\n\n".join(parts)
+
+    def agent_body(self, name: str, tool: str) -> str:
         kit = self.kit
         doc = kit.agents[name]
         parts = []
@@ -643,11 +671,7 @@ class Renderer:
                          + demote_headings(rewrite_links(base_body.strip("\n"), base.path.parent, self.p)))
         else:
             parts.append(rewrite_links(without_skills(doc.body, excluded).strip("\n"), doc.path.parent, self.p))
-        wiki = CORE / "wiki" / "operating-model"
-        parts.append("## Protocol\n\n"
-                     f"- Act under the role protocol in [delegation.md]({rel(wiki / 'delegation.md', self.p)}) "
-                     f"and return results in the shape defined in [handoff-contract.md]({rel(wiki / 'handoff-contract.md', self.p)}).\n"
-                     "- Project facts, commands, and parameters are in `AGENTS.md` «This Project».")
+        parts.append(self.protocol(tool))
         binding = kit.bindings().get(name, {})
         lines = ["## Project Binding", ""]
         paths = binding.get("paths", [])
@@ -677,9 +701,9 @@ class Renderer:
         sources = [self.src(doc.path)]
         if meta.get("extends") in kit.agents:
             sources.insert(0, self.src(kit.agents[meta["extends"]].path))
-        sources.append(".ai/project/profile.toml")
+        wiki = CORE / "wiki" / "operating-model"
+        sources += [self.src(wiki / "delegation.md"), self.src(wiki / "handoff-contract.md"), ".ai/project/profile.toml"]
         marker = md_marker(kit, sources)
-        body = self.agent_body(name)
         desc = meta.get("description", "")
         read_only = meta.get("access") == "read-only"
         tier = meta.get("tier", "")
@@ -690,15 +714,16 @@ class Renderer:
                 fm.append(f"model: {models['claude'][tier]}")
             if read_only:
                 fm.append(f"disallowedTools: {READ_ONLY_TOOLS['claude']}")
-            self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", body]))
+            self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
         if "copilot" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
             if read_only:
                 fm.append(f"tools: {READ_ONLY_TOOLS['copilot']}")
             if models.get("copilot", {}).get(tier):
                 fm.append(f"model: {yaml_str(models['copilot'][tier])}")
-            self.add(f".github/agents/{name}.agent.md", "\n".join(fm + ["---", marker, "", body]))
+            self.add(f".github/agents/{name}.agent.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "copilot")]))
         if "codex" in targets:
+            body = self.agent_body(name, "codex")
             lines = [f"# {GEN_MARK} from {', '.join(sources)}. Do not edit: change the source, then run `{kit.cli} sync`.",
                      f"name = {json.dumps(name)}", f"description = {json.dumps(desc, ensure_ascii=False)}"]
             if models.get("codex", {}).get(tier):
@@ -861,9 +886,11 @@ class Renderer:
                 self.regions.setdefault(readme, {})["index"] = body
 
     def adapter_table(self) -> str:
-        lines = ["| Tool | Entry | Agents | Skills | Path-scoped stack rules |", "|---|---|---|---|---|"]
+        lines = ["| Tool | Entry | Agents | Loaded into agents | Skills | Path-scoped stack rules |",
+                 "|---|---|---|---|---|---|"]
         for tool, spec in ADAPTERS.items():
-            cells = [f"`{v}`" if v else "—" for v in (spec["entry"], spec["agents"], spec["skills"], spec["rules"])]
+            keys = ("entry", "agents", "agent_context", "skills", "rules")
+            cells = [f"`{spec[k]}`" if spec[k] else "—" for k in keys]
             lines.append(f"| `{tool}` | " + " | ".join(table_cell(c) for c in cells) + " |")
         return "\n".join(lines) + "\n"
 
@@ -1365,6 +1392,15 @@ def section_span(lines: list[str], heading: str) -> tuple[int, int, int] | None:
     first, _, level = matches[0]
     end = next((i for i, _, lv in headings if i > first and lv <= level), len(lines))
     return first, end, len(matches)
+
+
+def section_text(path: Path, heading: str) -> str:
+    """The body of the first Markdown section named `heading` in a kit file, without its heading line."""
+    lines = read_text(path).split("\n")
+    span = section_span(lines, heading)
+    if not span:
+        raise SystemExit(f"agentkit: section «{heading}» not found in {path}; agent files render it")
+    return "\n".join(lines[span[0] + 1:span[1]]).strip("\n")
 
 
 def excerpt_lines(kit: Kit, ref: str) -> tuple[bool, list[str]]:
