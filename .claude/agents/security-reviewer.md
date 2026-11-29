@@ -1,7 +1,7 @@
 ---
 name: security-reviewer
 description: "Reviews review-ready changes through a security lens: new attack surface, input handling and injection, authentication and authorization, secrets, dependency and supply-chain risk, and data exposure or privacy; returns approve or rework. Use when a change touches a trust boundary, credentials, personal data, permissions, or dependencies; not for fixing findings or general correctness review."
-disallowedTools: Edit, Write, NotebookEdit
+disallowedTools: Edit, Write, NotebookEdit, Agent
 ---
 <!-- agentkit:generated from core/agents/quality/security-reviewer.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
