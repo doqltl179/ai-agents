@@ -425,12 +425,18 @@ class InstallTests(unittest.TestCase):
         self.assertIn("`web/**`", agent)
         self.assertIn(".ai/kit/core/stacks/frameworks/react.md", agent)
         reviewer = (self.project / ".claude" / "agents" / "code-reviewer.md").read_text(encoding="utf-8")
-        # A read-only role dispatches no subagent; `orchestrator` keeps `Agent`, since a session started from its
-        # file would otherwise lose dispatch in the main conversation.
+        # A read-only role dispatches no subagent; `orchestrator` keeps the dispatch tool, since a session started from
+        # its file, or with it picked as the main chat agent, would otherwise lose dispatch in the main conversation.
         self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n", reviewer)
         self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
                       (self.project / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
         self.assertNotIn("disallowedTools:", agent)
+        copilot_agents = self.project / ".github" / "agents"
+        self.assertIn('\ntools: ["read", "search", "execute", "web"]\n',
+                      (copilot_agents / "code-reviewer.agent.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read", "search", "execute", "web", "agent"]\n',
+                      (copilot_agents / "orchestrator.agent.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\ntools:", (copilot_agents / "web-frontend-engineer.agent.md").read_text(encoding="utf-8"))
         gitignore = (self.project / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".ai/tasks/", gitignore)
         self.assertIn(".worktrees/", gitignore)
@@ -824,7 +830,7 @@ class InstallTests(unittest.TestCase):
             'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
             'description: "Builds the package editor windows. Use when editor windows change; not for runtime code."'), encoding="utf-8")
         # Without its own `access`, a card inherits read-only from its base; one that narrows `orchestrator` keeps
-        # `Agent`, one that narrows another read-only role loses it.
+        # the dispatch tool, one that narrows another read-only role loses it.
         for card_name, base, description in (
                 ("package-planner", "orchestrator",
                  "Splits package work into units. Use when a package change spans owners; not for building."),
@@ -842,6 +848,11 @@ class InstallTests(unittest.TestCase):
                       (claude_agents / "package-planner.md").read_text(encoding="utf-8"))
         self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n",
                       (claude_agents / "package-reviewer.md").read_text(encoding="utf-8"))
+        copilot_agents = self.project / ".github" / "agents"
+        self.assertIn('\ntools: ["read", "search", "execute", "web", "agent"]\n',
+                      (copilot_agents / "package-planner.agent.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read", "search", "execute", "web"]\n',
+                      (copilot_agents / "package-reviewer.agent.md").read_text(encoding="utf-8"))
         agents_md = (self.project / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("### Project Rules\n\nAn entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in this "
                       "project, the rules of that core section it contradicts, including their summary lines in «Stop First», "

@@ -104,14 +104,14 @@ GITATTRIBUTES_LINES = [f"{glob} text=auto eol=lf" for glob in AGENT_FILE_GLOBS]
 EXPLICIT_SECTIONS = ("policy", "hosting", "docs")
 GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; install never copies it (see overlay_templates).
 READ_ONLY_TOOLS = {
-    "claude": "Edit, Write, NotebookEdit",
-    "copilot": '["read", "search", "execute", "web"]',
+    "claude": ["Edit", "Write", "NotebookEdit"],   # `disallowedTools`: denied
+    "copilot": ["read", "search", "execute", "web"],   # `tools`: the only ones allowed
 }
-# A read-only Claude agent also loses `Agent`, so it dispatches no subagent (step 7 of «Role Protocol» in delegation.md);
-# Copilot's read-only `tools` list already leaves out `agent`. `orchestrator` keeps it: a session started from an agent
-# file takes that file's tool limits for the main conversation, where the orchestrator dispatches («Tool Notes» in
-# tool-adapters.md).
-CLAUDE_DISPATCH_TOOL = "Agent"
+# A read-only agent also goes without its tool's dispatch tool, so it dispatches no subagent (step 7 of «Role Protocol»
+# in delegation.md): Claude denies `Agent`, and Copilot's allowlist leaves out `agent`. `orchestrator`, and a card that
+# extends it, keeps it: a session started from an agent file, or a custom agent picked as the main chat agent, takes that
+# file's tool limits for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md).
+DISPATCH_TOOLS = {"claude": "Agent", "copilot": "agent"}
 DISPATCHER = "orchestrator"
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
 # read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
@@ -721,6 +721,7 @@ class Renderer:
         marker = md_marker(kit, sources)
         desc = meta.get("description", "")
         read_only = meta.get("access") == "read-only"
+        dispatches = DISPATCHER in (name, meta.get("extends"))
         tier = meta.get("tier", "")
         models = kit.profile.get("models", {})
         if "claude" in targets:
@@ -728,15 +729,14 @@ class Renderer:
             if models.get("claude", {}).get(tier):
                 fm.append(f"model: {models['claude'][tier]}")
             if read_only:
-                denied = READ_ONLY_TOOLS["claude"]
-                if DISPATCHER not in (name, meta.get("extends")):
-                    denied += f", {CLAUDE_DISPATCH_TOOL}"
-                fm.append(f"disallowedTools: {denied}")
+                denied = READ_ONLY_TOOLS["claude"] + ([] if dispatches else [DISPATCH_TOOLS["claude"]])
+                fm.append(f"disallowedTools: {', '.join(denied)}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
         if "copilot" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
             if read_only:
-                fm.append(f"tools: {READ_ONLY_TOOLS['copilot']}")
+                allowed = READ_ONLY_TOOLS["copilot"] + ([DISPATCH_TOOLS["copilot"]] if dispatches else [])
+                fm.append(f"tools: {json.dumps(allowed)}")
             if models.get("copilot", {}).get(tier):
                 fm.append(f"model: {yaml_str(models['copilot'][tier])}")
             self.add(f".github/agents/{name}.agent.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "copilot")]))
