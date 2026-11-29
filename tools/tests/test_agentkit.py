@@ -492,6 +492,33 @@ class InstallTests(unittest.TestCase):
         start = text.find("\n## Skills\n")
         return "" if start < 0 else text[start:text.index("\n## ", start + 1)]
 
+    def test_agent_files_carry_the_protocol_sections_and_follow_them(self) -> None:
+        self.install()
+        wiki = self.project / ".ai" / "kit" / "core" / "wiki" / "operating-model"
+        protocol = agentkit.section_text(wiki / "delegation.md", "Role Protocol")
+        packet = agentkit.section_text(wiki / "handoff-contract.md", "Packet")
+        loaded = "which this tool loads into your context through `CLAUDE.md`"
+        files = {"claude": ".claude/agents/code-reviewer.md", "copilot": ".github/agents/code-reviewer.agent.md",
+                 "codex": ".codex/agents/code-reviewer.toml"}
+        for tool, relpath in files.items():
+            text = (self.project / relpath).read_text(encoding="utf-8")
+            if tool == "codex":
+                import tomllib
+                text = tomllib.loads(text)["developer_instructions"]
+            self.assertIn("### Role Protocol\n\n" + protocol.replace("](../", "](.ai/kit/core/wiki/").replace(
+                "](handoff-contract.md)", "](.ai/kit/core/wiki/operating-model/handoff-contract.md)"), text, tool)
+            self.assertIn("### Packet\n\n" + packet, text, tool)
+            self.assertEqual(loaded in text, tool == "claude", tool)
+        (self.project / ".ai" / "kit" / "MANIFEST.json").unlink()  # so check reaches drift, as in the kit repository
+        delegation = wiki / "delegation.md"
+        delegation.write_text(delegation.read_text(encoding="utf-8").replace(
+            "Stay inside `Owns`", "Stay strictly inside `Owns`"), encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertIn("generated file out of date: .claude/agents/code-reviewer.md", check.stdout)
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        card = (self.project / files["claude"]).read_text(encoding="utf-8")
+        self.assertIn("Stay strictly inside `Owns`", card)
+
     def test_agent_cards_list_only_rendered_skills(self) -> None:
         self.install()
         self.set_switches(True, True, "none", '\n[agents]\nenabled = ["@documentation", "@release", "@evolution"]\n')
