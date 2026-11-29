@@ -425,7 +425,12 @@ class InstallTests(unittest.TestCase):
         self.assertIn("`web/**`", agent)
         self.assertIn(".ai/kit/core/stacks/frameworks/react.md", agent)
         reviewer = (self.project / ".claude" / "agents" / "code-reviewer.md").read_text(encoding="utf-8")
-        self.assertIn("disallowedTools:", reviewer)
+        # A read-only role dispatches no subagent; `orchestrator` keeps `Agent`, since a session started from its
+        # file would otherwise lose dispatch in the main conversation.
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n", reviewer)
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
+                      (self.project / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
+        self.assertNotIn("disallowedTools:", agent)
         gitignore = (self.project / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".ai/tasks/", gitignore)
         self.assertIn(".worktrees/", gitignore)
@@ -818,8 +823,25 @@ class InstallTests(unittest.TestCase):
         card.write_text(card.read_text(encoding="utf-8").replace(
             'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
             'description: "Builds the package editor windows. Use when editor windows change; not for runtime code."'), encoding="utf-8")
+        # Without its own `access`, a card inherits read-only from its base; one that narrows `orchestrator` keeps
+        # `Agent`, one that narrows another read-only role loses it.
+        for card_name, base, description in (
+                ("package-planner", "orchestrator",
+                 "Splits package work into units. Use when a package change spans owners; not for building."),
+                ("package-reviewer", "code-reviewer",
+                 "Reviews package changes. Use when package code is review-ready; not for fixing findings.")):
+            self.assertEqual(run(self.script, "new", "agent", card_name, "--extends", base, cwd=self.project).returncode, 0)
+            path = self.project / ".ai" / "project" / "agents" / f"{card_name}.md"
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
+                f'description: "{description}"').replace("access: read-write\n", ""), encoding="utf-8")
         result = run(self.script, "sync", cwd=self.project)
         self.assertEqual(result.returncode, 0, result.stdout)
+        claude_agents = self.project / ".claude" / "agents"
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
+                      (claude_agents / "package-planner.md").read_text(encoding="utf-8"))
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n",
+                      (claude_agents / "package-reviewer.md").read_text(encoding="utf-8"))
         agents_md = (self.project / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("### Project Rules\n\nAn entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in this "
                       "project, the rules of that core section it contradicts, including their summary lines in «Stop First», "

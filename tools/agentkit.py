@@ -107,6 +107,12 @@ READ_ONLY_TOOLS = {
     "claude": "Edit, Write, NotebookEdit",
     "copilot": '["read", "search", "execute", "web"]',
 }
+# A read-only Claude agent also loses `Agent`, so it dispatches no subagent (step 7 of «Role Protocol» in delegation.md);
+# Copilot's read-only `tools` list already leaves out `agent`. `orchestrator` keeps it: a session started from an agent
+# file takes that file's tool limits for the main conversation, where the orchestrator dispatches («Tool Notes» in
+# tool-adapters.md).
+CLAUDE_DISPATCH_TOOL = "Agent"
+DISPATCHER = "orchestrator"
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
 # read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
 READ_ONLY_INSTRUCTIONS = {
@@ -722,7 +728,10 @@ class Renderer:
             if models.get("claude", {}).get(tier):
                 fm.append(f"model: {models['claude'][tier]}")
             if read_only:
-                fm.append(f"disallowedTools: {READ_ONLY_TOOLS['claude']}")
+                denied = READ_ONLY_TOOLS["claude"]
+                if DISPATCHER not in (name, meta.get("extends")):
+                    denied += f", {CLAUDE_DISPATCH_TOOL}"
+                fm.append(f"disallowedTools: {denied}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
         if "copilot" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
