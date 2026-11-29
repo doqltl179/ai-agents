@@ -423,7 +423,16 @@ class InstallTests(unittest.TestCase):
         self.assertIn("| `policy.integration_branch` | main |",
                       (self.project / "AGENTS.md").read_text(encoding="utf-8"))
         import tomllib
-        tomllib.loads((self.project / ".codex" / "agents" / "code-reviewer.toml").read_text(encoding="utf-8"))
+        codex_reviewer = tomllib.loads((self.project / ".codex" / "agents" / "code-reviewer.toml").read_text(encoding="utf-8"))
+        # Codex ignores `sandbox_mode` in an agent file, so a read-only card says it in its instructions instead.
+        self.assertNotIn("sandbox_mode", codex_reviewer)
+        self.assertIn("This role is read-only", codex_reviewer["developer_instructions"])
+        codex_writer = tomllib.loads((self.project / ".codex" / "agents" / "web-frontend-engineer.toml")
+                                     .read_text(encoding="utf-8"))
+        self.assertNotIn("This role is read-only", codex_writer["developer_instructions"])
+        self.assertNotIn("This role is read-only", reviewer)
+        self.assertNotIn("This role is read-only",
+                         (self.project / ".github" / "agents" / "code-reviewer.agent.md").read_text(encoding="utf-8"))
 
     def set_switches(self, issue_first: bool, worktrees: bool, platform: str, extra: str = "") -> None:
         """Rewrite the profile from its installed form with these switches set explicitly, so tests do not depend

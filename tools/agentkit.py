@@ -107,6 +107,13 @@ READ_ONLY_TOOLS = {
     "claude": "Edit, Write, NotebookEdit",
     "copilot": '["read", "search", "execute", "web"]',
 }
+# Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
+# read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
+READ_ONLY_INSTRUCTIONS = {
+    "codex": "## Access\n\nThis role is read-only: read, search, and run read-only commands, checks and tests included, "
+             "but do not change the project's files, whether with an edit tool or a shell command. Report the change you "
+             "would make instead.",
+}
 
 
 # --------------------------------------------------------------------------- utilities
@@ -652,7 +659,7 @@ class Renderer:
                      + (f", which this tool loads into your context through `{loaded}`." if loaded else "."))
         return "\n\n".join(parts)
 
-    def agent_body(self, name: str, tool: str) -> str:
+    def agent_body(self, name: str, tool: str, read_only: bool = False) -> str:
         kit = self.kit
         doc = kit.agents[name]
         parts = []
@@ -671,6 +678,8 @@ class Renderer:
                          + demote_headings(rewrite_links(base_body.strip("\n"), base.path.parent, self.p)))
         else:
             parts.append(rewrite_links(without_skills(doc.body, excluded).strip("\n"), doc.path.parent, self.p))
+        if read_only and tool in READ_ONLY_INSTRUCTIONS:
+            parts.append(READ_ONLY_INSTRUCTIONS[tool])
         parts.append(self.protocol(tool))
         binding = kit.bindings().get(name, {})
         lines = ["## Project Binding", ""]
@@ -723,13 +732,11 @@ class Renderer:
                 fm.append(f"model: {yaml_str(models['copilot'][tier])}")
             self.add(f".github/agents/{name}.agent.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "copilot")]))
         if "codex" in targets:
-            body = self.agent_body(name, "codex")
+            body = self.agent_body(name, "codex", read_only)
             lines = [f"# {GEN_MARK} from {', '.join(sources)}. Do not edit: change the source, then run `{kit.cli} sync`.",
                      f"name = {json.dumps(name)}", f"description = {json.dumps(desc, ensure_ascii=False)}"]
             if models.get("codex", {}).get(tier):
                 lines.append(f"model = {json.dumps(models['codex'][tier])}")
-            if read_only:
-                lines.append('sandbox_mode = "read-only"')
             if "'''" in body:
                 escaped = body.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
                 lines.append(f'developer_instructions = """\n{escaped}"""')

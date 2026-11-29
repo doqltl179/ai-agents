@@ -2,7 +2,7 @@
 owns: "Which files agentkit generates for each AI tool, how roles and tiers map onto tool features, and known tool behaviors that shape the adapters"
 volatility: volatile
 reviewed: 2026-10-09
-sources: ["https://code.claude.com/docs/en/sub-agents", "https://code.claude.com/docs/en/skills", "https://code.claude.com/docs/en/memory", "https://docs.github.com/en/copilot/reference/custom-agents-configuration", "https://developers.openai.com/codex/skills", "https://developers.openai.com/codex/subagents", "https://agents.md"]
+sources: ["https://code.claude.com/docs/en/sub-agents", "https://code.claude.com/docs/en/skills", "https://code.claude.com/docs/en/memory", "https://docs.github.com/en/copilot/reference/custom-agents-configuration", "https://developers.openai.com/codex/skills", "https://learn.chatgpt.com/docs/agent-configuration/subagents", "https://agents.md"]
 ---
 
 # Tool Adapters
@@ -62,7 +62,7 @@ Tools also load instruction files that agentkit did not generate. `sync` and `ch
 | Kit concept | Rendering |
 |---|---|
 | Agent card + project binding | One agent file per tool, body = card (base card first for `extends`) + «Protocol» (the full text of «Role Protocol» in `delegation.md` and «Packet» in `handoff-contract.md`, and where «This Project» is) + binding |
-| `access: read-only` | Claude: `disallowedTools` removes edit tools · Copilot: `tools` limited to read, search, execute, web · Codex: `sandbox_mode = "read-only"` |
+| `access: read-only` | Claude: `disallowedTools` removes edit tools · Copilot: `tools` limited to read, search, execute, web · Codex: an «Access» section in `developer_instructions` asks the agent not to change files, since an agent file cannot set its own sandbox («Tool Notes») |
 | `tier` | `model` set only when the profile maps the tier in `[models.<tool>]` |
 | Skill | Folder copied with frontmatter reduced to `name` and `description` |
 | Stack pack + paths | Path-scoped rule file (`stack-<id>`) where the tool supports one; otherwise reachable through bindings and the catalog |
@@ -77,7 +77,7 @@ Facts as of 2026-10-09, per the sources above:
 - Claude Code reads `CLAUDE.md`, and reads `AGENTS.md` only when no `CLAUDE.md` exists, so the generated `CLAUDE.md` imports `AGENTS.md`. It loads `CLAUDE.md` and `AGENTS.md` files from subdirectories when it reads files there, which is why the kit is installed as a copy without its own entry files.
 - Claude Code starts a rendered agent with the `CLAUDE.md` files the main session loads, `AGENTS.md` import included (checked 2026-11-29), so its agent files say `AGENTS.md` is loaded. The Codex and Copilot docs do not say whether their agents start with `AGENTS.md`, so their agent files only name it («Loaded into agents» above).
 - Claude Code reads project skills from `.claude/skills/` only, and path-scoped rules from `.claude/rules/` with a `paths` list.
-- Codex reads `AGENTS.md`, skills from `.agents/skills/` between the working directory and the repository root, and custom agents from `.codex/agents/*.toml` (`name`, `description`, `developer_instructions`).
+- Codex reads `AGENTS.md`, skills from `.agents/skills/` between the working directory and the repository root, and custom agents from `.codex/agents/*.toml` (`name`, `description`, `developer_instructions`). An agent file may also set model, feature, and skill keys, but other session settings in it, `sandbox_mode` and `approval_policy` included, do not override the parent: a subagent inherits the parent turn's sandbox and approval settings, and instructions can ask it to avoid edits without creating a read-only sandbox (checked 2026-11-29).
 - Copilot reads `.github/copilot-instructions.md`, `AGENTS.md`, custom agents from `.github/agents/*.agent.md`, path-scoped instructions with `applyTo`, and skills from `.github/skills/`, `.claude/skills/`, and `.agents/skills/`; agentkit renders `.github/skills/` only when no other skill folder is rendered, to avoid duplicates.
 - Cursor reads `AGENTS.md` and `.cursor/rules/*.mdc`; Gemini CLI reads `GEMINI.md`, which imports `AGENTS.md`.
 - Claude Code can fork the conversation into a subagent that keeps the parent's system prompt, tools, and model, so a card's `disallowedTools` and `model` do not apply to a fork. Forks are on by default. A project stops forks only with `"Agent(fork)"` in `permissions.deny`, or turns fork mode itself off with the environment variable `CLAUDE_CODE_FORK_SUBAGENT=0` (checked 2026-11-29). The kit never forks («Running An Owner» in [delegation.md](../operating-model/delegation.md)). The Codex and Copilot docs describe no fork.

@@ -1,7 +1,6 @@
 # agentkit:generated from core/agents/quality/code-reviewer.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`.
 name = "code-reviewer"
 description = "Reviews review-ready changes to code, configuration, or docs for correctness, regressions, compatibility, maintainability, test adequacy, and doc sync, and returns approve or rework. Use when a unit is implemented and verified and needs a quality gate; not for fixing the findings or security-specific review."
-sandbox_mode = "read-only"
 developer_instructions = '''
 # Code Reviewer
 
@@ -32,6 +31,10 @@ Mission: decide, from evidence, whether a change is safe to integrate, and say e
 
 ## Output
 - Findings first, ordered by severity, then open questions and verification gaps, then the disposition with the reviewed commit IDs.
+
+## Access
+
+This role is read-only: read, search, and run read-only commands, checks and tests included, but do not change the project's files, whether with an edit tool or a shell command. Report the change you would make instead.
 
 ## Protocol
 
