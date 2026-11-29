@@ -97,7 +97,7 @@ core/                  이식되는 키트 본체 (프로젝트에서는 .ai/kit
   skills/<이름>/        절차                         (CATALOG.md 자동 생성)
   stacks/<종류>/        언어·프레임워크·인프라 지식    (CATALOG.md 자동 생성)
   templates/           scaffold 템플릿과 프로젝트 프로필 스키마
-tools/agentkit.py      install, update, sync, check, freshness, new
+tools/agentkit.py      install, update, sync, check, capacity, freshness, excerpt, stamp, new
 .ai/project/           이 저장소 자신의 오버레이 (키트로 키트를 관리)
 ```
 

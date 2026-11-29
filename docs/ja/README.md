@@ -97,7 +97,7 @@ core/                  移植されるキット本体 (プロジェクトでは 
   skills/<名前>/        手順                                (CATALOG.md は自動生成)
   stacks/<種類>/        言語・フレームワーク・インフラの知識  (CATALOG.md は自動生成)
   templates/           scaffold テンプレートとプロジェクトプロフィールのスキーマ
-tools/agentkit.py      install, update, sync, check, freshness, new
+tools/agentkit.py      install, update, sync, check, capacity, freshness, excerpt, stamp, new
 .ai/project/           このリポジトリ自身のオーバーレイ (キットでキットを管理)
 ```
 
