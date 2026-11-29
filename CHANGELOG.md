@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Fixed
+- Step 7 of «Role Protocol», which every generated agent file carries, no longer lets a dispatched `orchestrator` dispatch owners: only `orchestrator` creates units, only `orchestrator` in the main session dispatches owners, and a dispatched one returns its unit plan and packets, even where the tool lets a subagent dispatch. «Running An Owner» in `delegation.md` now keeps `orchestrator` in the main session for a reason that is not a tool fact: sequencing units, gates, and closeout needs the user's decisions and approvals and every unit's state, and the user works with the main session. «Tool Notes» in `tool-adapters.md` records that a Claude Code subagent can dispatch subagents down to three layers below the main conversation by default (`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, `1` turns nesting off), that a Copilot custom agent can invoke another through the `agent` tool alias, and that the Codex docs say nothing on it. Before, the row's reason was that subagents usually cannot dispatch further, which no longer holds for Claude Code, and step 7 let any `orchestrator`, dispatched or not, dispatch owners. (patch)
+
 ## [1.3.0] - 2026-11-29
 
 ### Added
