@@ -823,18 +823,25 @@ class InstallTests(unittest.TestCase):
         card.write_text(card.read_text(encoding="utf-8").replace(
             'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
             'description: "Builds the package editor windows. Use when editor windows change; not for runtime code."'), encoding="utf-8")
-        self.assertEqual(run(self.script, "new", "agent", "package-planner", "--extends", "orchestrator",
-                             cwd=self.project).returncode, 0)
-        planner = self.project / ".ai" / "project" / "agents" / "package-planner.md"
-        planner.write_text(planner.read_text(encoding="utf-8").replace(
-            'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
-            'description: "Splits package work into units. Use when a package change spans owners; not for building."')
-            .replace("access: read-write", "access: read-only"), encoding="utf-8")
+        # Without its own `access`, a card inherits read-only from its base; one that narrows `orchestrator` keeps
+        # `Agent`, one that narrows another read-only role loses it.
+        for card_name, base, description in (
+                ("package-planner", "orchestrator",
+                 "Splits package work into units. Use when a package change spans owners; not for building."),
+                ("package-reviewer", "code-reviewer",
+                 "Reviews package changes. Use when package code is review-ready; not for fixing findings.")):
+            self.assertEqual(run(self.script, "new", "agent", card_name, "--extends", base, cwd=self.project).returncode, 0)
+            path = self.project / ".ai" / "project" / "agents" / f"{card_name}.md"
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
+                f'description: "{description}"').replace("access: read-write\n", ""), encoding="utf-8")
         result = run(self.script, "sync", cwd=self.project)
         self.assertEqual(result.returncode, 0, result.stdout)
-        # A card that narrows `orchestrator` keeps `Agent` too.
+        claude_agents = self.project / ".claude" / "agents"
         self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
-                      (self.project / ".claude" / "agents" / "package-planner.md").read_text(encoding="utf-8"))
+                      (claude_agents / "package-planner.md").read_text(encoding="utf-8"))
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n",
+                      (claude_agents / "package-reviewer.md").read_text(encoding="utf-8"))
         agents_md = (self.project / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("### Project Rules\n\nAn entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in this "
                       "project, the rules of that core section it contradicts, including their summary lines in «Stop First», "
