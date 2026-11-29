@@ -152,6 +152,16 @@ def today() -> dt.date:
     return dt.date.today()
 
 
+def parse_date(value: object) -> dt.date | None:
+    """A `YYYY-MM-DD` value as a date; None when it is missing, malformed, or impossible (2020-02-30)."""
+    if value is None or not DATE_RE.match(str(value)):
+        return None
+    try:
+        return dt.date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
 # --------------------------------------------------------------------------- frontmatter
 
 def _scalar(value: str) -> str:
@@ -964,8 +974,8 @@ def validate(kit: Kit, report: Report) -> None:
         vol, rev = doc.meta.get("volatility"), doc.meta.get("reviewed", "")
         if vol and vol not in kit.cadence:
             report.error(f"{where}: unknown volatility '{vol}'")
-        if rev and not DATE_RE.match(str(rev)):
-            report.error(f"{where}: reviewed must be YYYY-MM-DD")
+        if rev and not parse_date(rev):
+            report.error(f"{where}: reviewed must be a real date in YYYY-MM-DD")
         if doc.origin == "project" and bool(vol) != bool(rev):
             report.warn(f"{where}: freshness tracks an overlay file only with both 'volatility' and 'reviewed'; add the "
                         f"missing one or remove '{'volatility' if vol else 'reviewed'}'")
@@ -1264,12 +1274,8 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
 
 def review_due(kit: Kit, meta: dict) -> tuple[str, dt.date] | None:
     """The volatility and review due date of a file's frontmatter, or None when it is not tracked."""
-    vol, rev = meta.get("volatility"), meta.get("reviewed")
-    if not isinstance(vol, str) or vol not in kit.cadence or not DATE_RE.match(str(rev or "")):
-        return None
-    try:
-        reviewed = dt.date.fromisoformat(str(rev))
-    except ValueError:  # a well-formed but impossible date, such as 2020-02-30
+    vol, reviewed = meta.get("volatility"), parse_date(meta.get("reviewed"))
+    if not isinstance(vol, str) or vol not in kit.cadence or not reviewed:
         return None
     return vol, reviewed + dt.timedelta(days=kit.cadence[vol])
 
@@ -1301,9 +1307,9 @@ def project_file(kit: Kit, raw: str) -> tuple[Path, str] | None:
     path = Path(raw) if Path(raw).is_absolute() else kit.project / raw
     try:
         relpath = posix(path.resolve().relative_to(kit.project.resolve()))
-    except ValueError:
+        return (path, relpath) if path.is_file() else None
+    except (ValueError, OSError):  # outside the project, or a name the file system rejects
         return None
-    return (path, relpath) if path.is_file() else None
 
 
 def parse_ref(kit: Kit, ref: str) -> tuple[str, str | None, tuple[int, int] | None]:
@@ -1312,11 +1318,13 @@ def parse_ref(kit: Kit, ref: str) -> tuple[str, str | None, tuple[int, int] | No
     if project_file(kit, ref):
         return ref, None, None
     span = SPAN_RE.match(ref)
-    if span:
+    if span and project_file(kit, span["path"]):
         return span["path"], None, (int(span["start"]), int(span["end"]))
     for mark in re.finditer("#", ref):
         if project_file(kit, ref[:mark.start()]):
             return ref[:mark.start()], ref[mark.end():].strip(), None
+    if span:
+        return span["path"], None, (int(span["start"]), int(span["end"]))
     path, sep, section = ref.partition("#")
     return path, (section.strip() if sep else None), None
 
@@ -1347,6 +1355,18 @@ def markdown_headings(lines: list[str]) -> list[tuple[int, str, int]]:
     return headings
 
 
+def section_span(lines: list[str], heading: str) -> tuple[int, int, int] | None:
+    """The first and end line indexes of the first section named `heading`, which runs to the next heading of the same
+    or a higher level, and how many sections have that name; None when none does."""
+    headings = markdown_headings(lines)
+    matches = [h for h in headings if h[1] == heading]
+    if not matches:
+        return None
+    first, _, level = matches[0]
+    end = next((i for i, _, lv in headings if i > first and lv <= level), len(lines))
+    return first, end, len(matches)
+
+
 def excerpt_lines(kit: Kit, ref: str) -> tuple[bool, list[str]]:
     """The excerpt block for one reference, and whether it succeeded."""
     raw, section, span = parse_ref(kit, ref)
@@ -1361,16 +1381,14 @@ def excerpt_lines(kit: Kit, ref: str) -> tuple[bool, list[str]]:
     lines = text.split("\n")[:-1] if text.endswith("\n") else text.split("\n")
     label, body, notes = relpath, lines, []
     if section is not None:
-        headings = markdown_headings(lines)
-        matches = [h for h in headings if h[1] == section]
-        if not matches:
-            names = ", ".join(f"«{h[1]}»" for h in headings) or "none"
+        found_span = section_span(lines, section)
+        if not found_span:
+            names = ", ".join(f"«{h[1]}»" for h in markdown_headings(lines)) or "none"
             return False, [f"error: {relpath}: no section «{section}»; its sections: {names}"]
-        first, _, level = matches[0]
-        end = next((i for i, _, lv in headings if i > first and lv <= level), len(lines))
+        first, end, count = found_span
         label, body = f"{relpath}#{section}", lines[first:end]
-        if len(matches) > 1:
-            notes.append(f"note: {len(matches)} sections are named «{section}»; this is the first")
+        if count > 1:
+            notes.append(f"note: {count} sections are named «{section}»; this is the first")
     elif span:
         first, last = span
         if first < 1 or last < first or first > len(lines):

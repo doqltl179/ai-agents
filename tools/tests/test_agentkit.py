@@ -282,6 +282,10 @@ class ExcerptAndStampTests(unittest.TestCase):
         code, out = self.cli("excerpt", "docs/c#.md#Use C# here")
         self.assertEqual(code, 0, out)
         self.assertIn("excerpt: docs/c#.md#Use C# here\n", out)
+        (self.project / "phase.md").write_text("# Plan\n## Phase 1:2-3\nFirst.\n## Phase 2\n", encoding="utf-8")
+        code, out = self.cli("excerpt", "phase.md#Phase 1:2-3")
+        self.assertEqual(code, 0, out)
+        self.assertIn("## Phase 1:2-3\nFirst.\n```", out, "a section name may end like a line range")
         (self.project / "inline.md").write_text("# T\n```x``` is inline code\n## After\nText.\n", encoding="utf-8")
         code, out = self.cli("excerpt", "inline.md#After")
         self.assertEqual(code, 0, out)
@@ -290,10 +294,13 @@ class ExcerptAndStampTests(unittest.TestCase):
         self.assertIn("## In Fence", out)
         self.assertNotIn("## B", out)
         (self.project / "bin.dat").write_bytes(bytes([0xFF, 0xFE, 0]) + b"binary")
-        (self.project / "odd.md").write_text("---\nvolatility:\nreviewed: 2020-02-30\n---\n# Odd\n", encoding="utf-8")
-        code, out = self.cli("excerpt", "bin.dat", "odd.md")
+        (self.project / "empty.md").write_text("---\nvolatility:\nreviewed: 2020-01-01\n---\n# Empty\n", encoding="utf-8")
+        (self.project / "impossible.md").write_text("---\nvolatility: stable\nreviewed: 2020-02-30\n---\n# Bad Date\n",
+                                                    encoding="utf-8")
+        code, out = self.cli("excerpt", "bin.dat", "empty.md", "impossible.md")
         self.assertEqual(code, 1, out)
-        self.assertIn("error: bin.dat: not a UTF-8 text file\n\nexcerpt: odd.md\n", out, "one bad file does not stop the rest")
+        self.assertIn("error: bin.dat: not a UTF-8 text file\n\nexcerpt: empty.md\n", out, "one bad file does not stop the rest")
+        self.assertIn("excerpt: impossible.md\n", out)
         self.assertNotIn("freshness:", out)
         self.assertEqual(self.cli("stamp", "bin.dat")[0], 0)
 
@@ -319,6 +326,14 @@ class KitRepositoryTests(unittest.TestCase):
         missing = [e for e in report.errors if "missing frontmatter 'reviewed'" in e]
         self.assertIn("core/wiki/README.md: missing frontmatter 'reviewed'", missing)
         self.assertFalse([e for e in missing if e.startswith(".ai/project/")], missing)
+
+    def test_impossible_review_dates_are_errors(self) -> None:
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        page = next(doc for doc in kit.pages if doc.origin == "core")
+        page.meta["reviewed"] = "2026-02-30"
+        report = agentkit.Report()
+        agentkit.validate(kit, report)
+        self.assertIn(f"{agentkit.rel(page.path, kit.project)}: reviewed must be a real date in YYYY-MM-DD", report.errors)
 
     def test_budget_overruns_are_errors_only_in_kit_files(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
