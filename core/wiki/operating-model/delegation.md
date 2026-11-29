@@ -1,5 +1,5 @@
 ---
-owns: "How an owner is run (subagent dispatch or role adoption) and the role protocol every owner follows"
+owns: "How an owner is run (subagent dispatch, fork, or role adoption) and the role protocol every owner follows"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -23,10 +23,19 @@ Every rendered agent file links here. This page owns the protocol that is the sa
 | Tool capability | How to run the owner |
 |---|---|
 | The tool supports subagents and a rendered agent exists | Dispatch the subagent with a handoff packet; keep the main session as coordinator |
+| The tool can fork this conversation into a subagent, and the unit needs much of what this session already read | Fork it per «Forking» below; keep the main session as coordinator |
 | No subagents, or the owner is not rendered | Adopt the role: read its card, then follow this protocol in the main session |
 | The owner is `orchestrator` | Run it in the main session; subagents usually cannot dispatch further subagents, so a dispatched orchestrator returns a unit plan instead of dispatching |
 
 Dispatch costs tokens and coordination. Use it when the unit is independent, large, or benefits from a fresh context; adopt the role for small units.
+
+## Forking
+
+A fork starts with this conversation, so it rereads nothing this session already read, and its first request reuses this session's prompt cache. It costs less than a fresh subagent when the unit needs much of that context, and more when the unit needs only a few parts, which a fresh subagent receives in its packet's `Read set`.
+
+- A fork keeps this session's prompt, not the owner's card: give the card as an `agentkit.py excerpt` in the packet, and the fork adopts the role under «Role Protocol».
+- What this session read before an edit, `sync`, a merge, a pull, or a branch switch is stale in the fork too: excerpt the current version of every part the unit relies on that changed since.
+- Never fork a review gate or another independent judgment, which must not rest on the author's context; dispatch a fresh subagent.
 
 ## Role Protocol
 
