@@ -35,7 +35,7 @@ Mission: decide, from evidence, whether a change opens an exploitable path or ex
 
 ## Access
 
-This role is read-only: do not change the project's files, whether with an edit tool or a shell command. Report the change you would make instead.
+This role is read-only: read, search, and run read-only commands, checks and tests included, but do not change the project's files, whether with an edit tool or a shell command. Report the change you would make instead.
 
 ## Protocol
 

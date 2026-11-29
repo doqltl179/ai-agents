@@ -431,6 +431,8 @@ class InstallTests(unittest.TestCase):
                                      .read_text(encoding="utf-8"))
         self.assertNotIn("This role is read-only", codex_writer["developer_instructions"])
         self.assertNotIn("This role is read-only", reviewer)
+        self.assertNotIn("This role is read-only",
+                         (self.project / ".github" / "agents" / "code-reviewer.agent.md").read_text(encoding="utf-8"))
 
     def set_switches(self, issue_first: bool, worktrees: bool, platform: str, extra: str = "") -> None:
         """Rewrite the profile from its installed form with these switches set explicitly, so tests do not depend

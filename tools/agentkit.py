@@ -110,8 +110,9 @@ READ_ONLY_TOOLS = {
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
 # read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
 READ_ONLY_INSTRUCTIONS = {
-    "codex": "## Access\n\nThis role is read-only: do not change the project's files, whether with an edit tool or a "
-             "shell command. Report the change you would make instead.",
+    "codex": "## Access\n\nThis role is read-only: read, search, and run read-only commands, checks and tests included, "
+             "but do not change the project's files, whether with an edit tool or a shell command. Report the change you "
+             "would make instead.",
 }
 
 
