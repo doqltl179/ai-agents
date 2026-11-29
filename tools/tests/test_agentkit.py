@@ -493,22 +493,30 @@ class InstallTests(unittest.TestCase):
         return "" if start < 0 else text[start:text.index("\n## ", start + 1)]
 
     def test_agent_files_carry_the_protocol_sections_and_follow_them(self) -> None:
+        import tomllib
         self.install()
+        rule = "Replaces «Packet» in handoff-contract.md: every packet also names the ticket."
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        profile.write_text(profile.read_text(encoding="utf-8").replace("[project]\n", f"[project]\nguardrails = [\"{rule}\"]\n", 1),
+                           encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         wiki = self.project / ".ai" / "kit" / "core" / "wiki" / "operating-model"
-        protocol = agentkit.section_text(wiki / "delegation.md", "Role Protocol")
-        packet = agentkit.section_text(wiki / "handoff-contract.md", "Packet")
+        expected = {heading: agentkit.rewrite_links(agentkit.section_text(wiki / page, heading), wiki, self.project)
+                    for page, heading in (("delegation.md", "Role Protocol"), ("handoff-contract.md", "Packet"))}
         loaded = "which this tool loads into your context through `CLAUDE.md`"
-        files = {"claude": ".claude/agents/code-reviewer.md", "copilot": ".github/agents/code-reviewer.agent.md",
-                 "codex": ".codex/agents/code-reviewer.toml"}
-        for tool, relpath in files.items():
-            text = (self.project / relpath).read_text(encoding="utf-8")
-            if tool == "codex":
-                import tomllib
-                text = tomllib.loads(text)["developer_instructions"]
-            self.assertIn("### Role Protocol\n\n" + protocol.replace("](../", "](.ai/kit/core/wiki/").replace(
-                "](handoff-contract.md)", "](.ai/kit/core/wiki/operating-model/handoff-contract.md)"), text, tool)
-            self.assertIn("### Packet\n\n" + packet, text, tool)
-            self.assertEqual(loaded in text, tool == "claude", tool)
+        globs = {"claude": ".claude/agents/*.md", "copilot": ".github/agents/*.agent.md", "codex": ".codex/agents/*.toml"}
+        for tool, pattern in globs.items():
+            files = sorted(self.project.glob(pattern))
+            self.assertTrue(files, tool)
+            for path in files:
+                text = path.read_text(encoding="utf-8")
+                if tool == "codex":
+                    text = tomllib.loads(text)["developer_instructions"]
+                for heading, body in expected.items():
+                    self.assertIn(f"### {heading}\n\n{body}", text, path.name)
+                self.assertIn(f"replaces rules of this section:\n\n- {rule}", text, path.name)
+                self.assertEqual(loaded in text, tool == "claude", path.name)
+        files = {"claude": ".claude/agents/code-reviewer.md"}
         (self.project / ".ai" / "kit" / "MANIFEST.json").unlink()  # so check reaches drift, as in the kit repository
         delegation = wiki / "delegation.md"
         delegation.write_text(delegation.read_text(encoding="utf-8").replace(

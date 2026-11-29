@@ -638,8 +638,15 @@ class Renderer:
         sections = [(wiki / "delegation.md", "Role Protocol"), (wiki / "handoff-contract.md", "Packet")]
         links = " and ".join(f"«{heading}» in [{page.name}]({rel(page, self.p)})" for page, heading in sections)
         parts = ["## Protocol", f"Generated from {links} with their full text: do not open those pages for these sections."]
+        guardrails = [str(g) for g in self.kit.profile.get("project", {}).get("guardrails", [])]
         for page, heading in sections:
-            parts.append(f"### {heading}\n\n" + rewrite_links(section_text(page, heading), page.parent, self.p))
+            text = demote_headings(rewrite_links(section_text(page, heading), page.parent, self.p))
+            # A project rule that replaces this section («Layers and Precedence» in ssot.md) travels with its text.
+            replaced = [g for g in guardrails if g.startswith(f"Replaces «{heading}» in {page.name}:")]
+            if replaced:
+                text += ("\n\nIn this project, «Project Rules» in `AGENTS.md` replaces rules of this section:\n\n"
+                         + "\n".join(f"- {g}" for g in replaced))
+            parts.append(f"### {heading}\n\n{text}")
         loaded = ADAPTERS[tool].get("agent_context")
         parts.append("Project facts, commands, and parameters are in `AGENTS.md` «This Project»"
                      + (f", which this tool loads into your context through `{loaded}`." if loaded else "."))
@@ -1392,7 +1399,7 @@ def section_text(path: Path, heading: str) -> str:
     lines = read_text(path).split("\n")
     span = section_span(lines, heading)
     if not span:
-        raise ValueError(f"{posix(path)}: no section «{heading}», which agent files render")
+        raise SystemExit(f"agentkit: section «{heading}» not found in {path}; agent files render it")
     return "\n".join(lines[span[0] + 1:span[1]]).strip("\n")
 
 
