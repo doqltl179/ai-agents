@@ -1,6 +1,7 @@
 """Tests for tools/agentkit.py. Run: python -m unittest discover -s tools/tests -v"""
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -315,6 +316,14 @@ class KitRepositoryTests(unittest.TestCase):
     def test_kit_repository_is_consistent(self) -> None:
         result = run(TOOLS / "agentkit.py", "check", cwd=agentkit.KIT_ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_cli_line_lists_every_subcommand_but_install(self) -> None:
+        usage = agentkit.build_parser().format_usage()
+        subcommands = re.search(r"\{([a-z,]+)\}", usage).group(1).split(",")
+        self.assertIn("install", subcommands)
+        agents_md = agentkit.Renderer(agentkit.Kit(agentkit.KIT_ROOT)).render().files["AGENTS.md"]
+        line = "|".join(c for c in subcommands if c != "install")
+        self.assertIn(f"CLI: `python tools/agentkit.py <{line}>`", agents_md)
 
     def test_freshness_fields_are_required_only_in_the_kit(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
