@@ -2,7 +2,7 @@
 owns: "Which files agentkit generates for each AI tool, how roles and tiers map onto tool features, and known tool behaviors that shape the adapters"
 volatility: volatile
 reviewed: 2026-10-09
-sources: ["https://code.claude.com/docs/en/subagents", "https://code.claude.com/docs/en/skills", "https://code.claude.com/docs/en/memory", "https://docs.github.com/en/copilot/reference/custom-agents-configuration", "https://developers.openai.com/codex/skills", "https://developers.openai.com/codex/subagents", "https://agents.md"]
+sources: ["https://code.claude.com/docs/en/sub-agents", "https://code.claude.com/docs/en/skills", "https://code.claude.com/docs/en/memory", "https://docs.github.com/en/copilot/reference/custom-agents-configuration", "https://developers.openai.com/codex/skills", "https://developers.openai.com/codex/subagents", "https://agents.md"]
 ---
 
 # Tool Adapters
