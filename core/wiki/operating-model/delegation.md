@@ -24,7 +24,7 @@ The first matching row applies.
 
 | Tool capability | How to run the owner |
 |---|---|
-| The owner is `orchestrator` | Run it in the main session; subagents usually cannot dispatch further subagents, so a dispatched orchestrator returns a unit plan instead of dispatching |
+| The owner is `orchestrator` | Run it in the main session: sequencing units, gates, and closeout needs the user's decisions and approvals and every unit's state, and the user works with the main session. A dispatched orchestrator returns its unit plan and packets instead of dispatching, even where the tool lets a subagent dispatch («Tool Notes» in [tool-adapters.md](../integration/tool-adapters.md)) |
 | The tool supports subagents and a rendered agent exists | Dispatch the subagent with a handoff packet; keep the main session as coordinator |
 | No subagents, or the owner is not rendered | Adopt the role: read its card, then follow this protocol in the main session |
 
@@ -40,4 +40,4 @@ Never run an owner as a fork of this conversation, even where the tool can fork:
 4. Sync the docs your change affects, and run the role's `Domain Checks` and the verification the change needs before reporting.
 5. Leave quality gates to the quality plane; «Never Fake Success» in [integrity.md](../principles/integrity.md) owns the ban on approving your own work.
 6. Report in the shape of [handoff-contract.md](handoff-contract.md), including anything you could not do and, in `Read set`, the stamps of files outside your write set that your result rests on.
-7. Do not create further units or dispatch other owners unless you are `orchestrator`; report newly found scope instead.
+7. Do not create further units or dispatch other owners unless you are `orchestrator` in the main session; report newly found scope instead. A dispatched `orchestrator` returns its unit plan and packets («Running An Owner»).
