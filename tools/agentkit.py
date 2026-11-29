@@ -610,7 +610,7 @@ class Renderer:
                      else f"`{kit.kit_rel}/` (read-only here)")
         lines += [
             f"- Project: **{title}** — {summary}",
-            f"- Kit: version {kit.version}, {kit_where}. CLI: `{kit.cli} <sync|check|freshness|excerpt|stamp|new|update>`",
+            f"- Kit: version {kit.version}, {kit_where}. CLI: `{kit.cli} <sync|check|capacity|freshness|excerpt|stamp|new|update>`",
             "- Overlay: `.ai/project/` · Owners and skills: `.ai/generated/catalog.md` · "
             "Project wiki: `.ai/project/wiki/README.md` · Lessons: `.ai/project/lessons.md`",
             f"- Human-facing language: `{project.get('language', 'en')}`",
