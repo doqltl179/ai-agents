@@ -1265,9 +1265,13 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
 def review_due(kit: Kit, meta: dict) -> tuple[str, dt.date] | None:
     """The volatility and review due date of a file's frontmatter, or None when it is not tracked."""
     vol, rev = meta.get("volatility"), meta.get("reviewed")
-    if vol not in kit.cadence or not rev or not DATE_RE.match(str(rev)):
+    if not isinstance(vol, str) or vol not in kit.cadence or not DATE_RE.match(str(rev or "")):
         return None
-    return vol, dt.date.fromisoformat(str(rev)) + dt.timedelta(days=kit.cadence[vol])
+    try:
+        reviewed = dt.date.fromisoformat(str(rev))
+    except ValueError:  # a well-formed but impossible date, such as 2020-02-30
+        return None
+    return vol, reviewed + dt.timedelta(days=kit.cadence[vol])
 
 
 def overdue(kit: Kit, include_core: bool) -> list[tuple[dt.date, str, str]]:
@@ -1292,15 +1296,6 @@ HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 
 
-def parse_ref(ref: str) -> tuple[str, str | None, tuple[int, int] | None]:
-    """Split `<path>`, `<path>#<Section>`, or `<path>:<start>-<end>` into the path, section, and line span."""
-    span = SPAN_RE.match(ref)
-    if span:
-        return span["path"], None, (int(span["start"]), int(span["end"]))
-    path, sep, section = ref.partition("#")
-    return path, (section.strip() if sep else None), None
-
-
 def project_file(kit: Kit, raw: str) -> tuple[Path, str] | None:
     """The file and its project-relative path; stamps use that path so they compare across checkouts and worktrees."""
     path = Path(raw) if Path(raw).is_absolute() else kit.project / raw
@@ -1309,6 +1304,21 @@ def project_file(kit: Kit, raw: str) -> tuple[Path, str] | None:
     except ValueError:
         return None
     return (path, relpath) if path.is_file() else None
+
+
+def parse_ref(kit: Kit, ref: str) -> tuple[str, str | None, tuple[int, int] | None]:
+    """Split `<path>`, `<path>#<Section>`, or `<path>:<start>-<end>` into the path, section, and line span.
+    A file name may contain `#`, so the reference splits at the first `#` whose left part is a file."""
+    if project_file(kit, ref):
+        return ref, None, None
+    span = SPAN_RE.match(ref)
+    if span:
+        return span["path"], None, (int(span["start"]), int(span["end"]))
+    for mark in re.finditer("#", ref):
+        if project_file(kit, ref[:mark.start()]):
+            return ref[:mark.start()], ref[mark.end():].strip(), None
+    path, sep, section = ref.partition("#")
+    return path, (section.strip() if sep else None), None
 
 
 def stamp_of(path: Path, relpath: str) -> str:
@@ -1323,97 +1333,97 @@ def markdown_headings(lines: list[str]) -> list[tuple[int, str, int]]:
     headings, fence = [], ""
     for i in range(start, len(lines)):
         marker = FENCE_RE.match(lines[i])
-        if marker:
-            run = marker.group(1)
-            if not fence:
-                fence = run
-            elif run[0] == fence[0] and len(run) >= len(fence) and not lines[i].strip()[len(run):].strip():
+        run, rest = (marker.group(1), lines[i][marker.end():]) if marker else ("", "")
+        if fence:
+            if run[:1] == fence[0] and len(run) >= len(fence) and not rest.strip():
                 fence = ""
             continue
-        heading = None if fence else HEADING_RE.match(lines[i])
+        if run and not (run[0] == "`" and "`" in rest):  # a backtick in the info string makes it inline code
+            fence = run
+            continue
+        heading = HEADING_RE.match(lines[i])
         if heading:
             headings.append((i, heading.group(2), len(heading.group(1))))
     return headings
 
 
+def excerpt_lines(kit: Kit, ref: str) -> tuple[bool, list[str]]:
+    """The excerpt block for one reference, and whether it succeeded."""
+    raw, section, span = parse_ref(kit, ref)
+    found = project_file(kit, raw)
+    if not found:
+        return False, [f"error: {raw}: no such file inside the project"]
+    path, relpath = found
+    try:
+        text = read_text(path)
+    except UnicodeDecodeError:
+        return False, [f"error: {relpath}: not a UTF-8 text file"]
+    lines = text.split("\n")[:-1] if text.endswith("\n") else text.split("\n")
+    label, body, notes = relpath, lines, []
+    if section is not None:
+        headings = markdown_headings(lines)
+        matches = [h for h in headings if h[1] == section]
+        if not matches:
+            names = ", ".join(f"«{h[1]}»" for h in headings) or "none"
+            return False, [f"error: {relpath}: no section «{section}»; its sections: {names}"]
+        first, _, level = matches[0]
+        end = next((i for i, _, lv in headings if i > first and lv <= level), len(lines))
+        label, body = f"{relpath}#{section}", lines[first:end]
+        if len(matches) > 1:
+            notes.append(f"note: {len(matches)} sections are named «{section}»; this is the first")
+    elif span:
+        first, last = span
+        if first < 1 or last < first or first > len(lines):
+            return False, [f"error: {relpath}: lines {first}-{last} are outside its {len(lines)} lines"]
+        last = min(last, len(lines))
+        label, body = f"{relpath}:{first}-{last}", lines[first - 1:last]
+    body = list(body)
+    while body and not body[-1].strip():
+        body.pop()
+    out = [f"excerpt: {label}", f"stamp: {stamp_of(path, relpath)}"]
+    meta, _ = parse_frontmatter(text)
+    tracked = review_due(kit, meta or {})
+    if tracked:
+        vol, due = tracked
+        state = "overdue" if due < today() else "current"
+        out.append(f"freshness: {vol}, reviewed {meta['reviewed']}, review due {due.isoformat()} ({state})")
+    out += notes
+    if len(body) > EXCERPT_MAX_LINES:
+        out.append(f"not excerpted: {len(body)} lines, over the limit of {EXCERPT_MAX_LINES}; "
+                   "pass the path and stamp and name the part to read, or excerpt smaller sections")
+    else:
+        fence = "`" * max(3, max((len(run) for run in re.findall(r"`+", "\n".join(body))), default=0) + 1)
+        out += [fence, *body, fence]
+    return True, out
+
+
 def cmd_excerpt(kit: Kit, refs: list[str]) -> int:
     status = 0
     for ref in refs:
-        raw, section, span = parse_ref(ref)
-        found = project_file(kit, raw)
-        if not found:
-            print(f"error: {raw}: no such file inside the project")
-            status = 1
-            continue
-        path, relpath = found
-        text = read_text(path)
-        lines = text.split("\n")[:-1] if text.endswith("\n") else text.split("\n")
-        label, body = relpath, lines
-        if section is not None:
-            headings = markdown_headings(lines)
-            matches = [h for h in headings if h[1] == section]
-            if not matches:
-                names = ", ".join(f"«{h[1]}»" for h in headings) or "none"
-                print(f"error: {relpath}: no section «{section}»; its sections: {names}")
-                status = 1
-                continue
-            first, _, level = matches[0]
-            end = next((i for i, _, lv in headings if i > first and lv <= level), len(lines))
-            label, body = f"{relpath}#{section}", lines[first:end]
-            if len(matches) > 1:
-                print(f"note: {relpath} has {len(matches)} sections named «{section}»; excerpting the first")
-        elif span:
-            first, last = span
-            if first < 1 or last < first or first > len(lines):
-                print(f"error: {relpath}: lines {first}-{last} are outside its {len(lines)} lines")
-                status = 1
-                continue
-            last = min(last, len(lines))
-            label, body = f"{relpath}:{first}-{last}", lines[first - 1:last]
-        body = list(body)
-        while body and not body[-1].strip():
-            body.pop()
-        print(f"excerpt: {label}")
-        print(f"stamp: {stamp_of(path, relpath)}")
-        meta, _ = parse_frontmatter(text)
-        tracked = review_due(kit, meta or {})
-        if tracked:
-            vol, due = tracked
-            state = "overdue" if due < today() else "current"
-            print(f"freshness: {vol}, reviewed {meta['reviewed']}, review due {due.isoformat()} ({state})")
-        if len(body) > EXCERPT_MAX_LINES:
-            print(f"not excerpted: {len(body)} lines, over the limit of {EXCERPT_MAX_LINES}; "
-                  "pass the path and stamp and name the part to read, or excerpt smaller sections")
-        else:
-            fence = "`" * max(3, max((len(run) for run in re.findall(r"`+", "\n".join(body))), default=0) + 1)
-            print("\n".join([fence, *body, fence]))
-        print()
+        ok, lines = excerpt_lines(kit, ref)
+        status = status if ok else 1
+        print("\n".join(lines) + "\n")
     return status
 
 
 def cmd_stamp(kit: Kit, items: list[str], check: bool) -> int:
     status = 0
     for item in items:
-        stamp = STAMP_RE.match(item) if check else None
-        if check and not stamp:
+        if not check:
+            found = project_file(kit, parse_ref(kit, item)[0])
+            print(stamp_of(*found) if found else f"error: {item}: no such file inside the project")
+            status = status if found else 1
+            continue
+        stamp = STAMP_RE.match(item)
+        if not stamp:
             print(f"error: {item}: not a stamp (<path>@<hash>)")
             status = 1
             continue
-        raw = parse_ref(stamp["path"] if stamp else item)[0]
-        found = project_file(kit, raw)
-        if not check:
-            if found:
-                print(stamp_of(*found))
-            else:
-                print(f"error: {raw}: no such file inside the project")
-                status = 1
-            continue
+        found = project_file(kit, stamp["path"])
         if not found:
             print(f"missing {item}")
             status = 1
-            continue
-        current = file_hash(found[0])
-        if current.startswith(stamp["hash"]):
+        elif file_hash(found[0]).startswith(stamp["hash"]):
             print(f"ok      {item}")
         else:
             print(f"changed {item} (now {stamp_of(*found)})")
@@ -1938,7 +1948,8 @@ def main(argv: list[str] | None = None) -> int:
     fresh.add_argument("--strict", action="store_true", help="exit 1 when any file is overdue")
     fresh.add_argument("--kit", action="store_true", help="include kit files in an installed project")
     exc = sub.add_parser("excerpt", help="print sections or line ranges of files from the current checkout, "
-                                         "each with its stamp and review state, for a handoff packet")
+                                         "each with its stamp and review state, for a handoff packet; a part over "
+                                         f"{EXCERPT_MAX_LINES} lines prints its stamp only")
     exc.add_argument("refs", nargs="+", metavar="REF",
                      help="<path>, <path>#<Section> (a Markdown heading), or <path>:<start>-<end>; "
                           "paths are relative to the project root")

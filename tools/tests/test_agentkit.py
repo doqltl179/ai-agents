@@ -256,9 +256,46 @@ class ExcerptAndStampTests(unittest.TestCase):
         code, out = self.cli("excerpt", "docs/rules.md#Missing")
         self.assertEqual(code, 1)
         self.assertIn("its sections: «Title», «Rules», «Detail», «Next»", out, "frontmatter comments are not headings")
-        outside = Path(self.tmp.name).parent / "outside.md"
-        self.assertEqual(self.cli("excerpt", str(outside))[0], 1)
         self.assertEqual(self.cli("excerpt", "docs/rules.md:40-41")[0], 1)
+        with tempfile.TemporaryDirectory() as other:
+            outside = Path(other) / "outside.md"
+            outside.write_text("# Outside\n", encoding="utf-8")
+            for ref in (str(outside), str(Path("..") / Path(other).name / "outside.md")):
+                code, out = self.cli("excerpt", ref)
+                self.assertEqual(code, 1, ref)
+                self.assertIn("no such file inside the project", out)
+                self.assertEqual(self.cli("stamp", ref)[0], 1, ref)
+
+    def test_excerpt_limit_is_inclusive(self) -> None:
+        (self.project / "edge.md").write_text("line\n" * agentkit.EXCERPT_MAX_LINES, encoding="utf-8")
+        code, out = self.cli("excerpt", "edge.md")
+        self.assertEqual(code, 0, out)
+        self.assertIn("```\nline\n", out)
+        self.assertNotIn("not excerpted", out)
+
+    def test_paths_with_hash_odd_files_and_inline_backticks(self) -> None:
+        sharp = self.project / "docs" / "c#.md"
+        sharp.write_text("# C# Notes\n\n## Use C# here\nText.\n", encoding="utf-8")
+        code, out = self.cli("stamp", "docs/c#.md")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.cli("stamp", "--check", out.strip())[0], 0)
+        code, out = self.cli("excerpt", "docs/c#.md#Use C# here")
+        self.assertEqual(code, 0, out)
+        self.assertIn("excerpt: docs/c#.md#Use C# here\n", out)
+        (self.project / "inline.md").write_text("# T\n```x``` is inline code\n## After\nText.\n", encoding="utf-8")
+        code, out = self.cli("excerpt", "inline.md#After")
+        self.assertEqual(code, 0, out)
+        (self.project / "tilde.md").write_text("## A\n~~~\n## In Fence\n~~~\n## B\n", encoding="utf-8")
+        code, out = self.cli("excerpt", "tilde.md#A")
+        self.assertIn("## In Fence", out)
+        self.assertNotIn("## B", out)
+        (self.project / "bin.dat").write_bytes(bytes([0xFF, 0xFE, 0]) + b"binary")
+        (self.project / "odd.md").write_text("---\nvolatility:\nreviewed: 2020-02-30\n---\n# Odd\n", encoding="utf-8")
+        code, out = self.cli("excerpt", "bin.dat", "odd.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn("error: bin.dat: not a UTF-8 text file\n\nexcerpt: odd.md\n", out, "one bad file does not stop the rest")
+        self.assertNotIn("freshness:", out)
+        self.assertEqual(self.cli("stamp", "bin.dat")[0], 0)
 
     def test_stamp_matches_the_kit_manifest_digest(self) -> None:
         digests = agentkit.copy_payload(agentkit.KIT_ROOT, self.project / ".ai" / "kit")
