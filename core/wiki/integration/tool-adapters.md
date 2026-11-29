@@ -61,7 +61,7 @@ Tools also load instruction files that agentkit did not generate. `sync` and `ch
 
 | Kit concept | Rendering |
 |---|---|
-| Agent card + project binding | One agent file per tool, body = card (base card first for `extends`) + «Protocol» (the full text of «Role Protocol» in `delegation.md` and «Packet» in `handoff-contract.md`, and where «This Project» is) + binding |
+| Agent card + project binding | One agent file per tool, body = card (for `extends`, laid out per «Body Shape» in [agent-spec.md](../authoring/agent-spec.md)) + «Protocol» (the full text of «Role Protocol» in `delegation.md` and «Packet» in `handoff-contract.md`, and where «This Project» is) + binding |
 | `access: read-only` | Claude: `disallowedTools` removes edit tools · Copilot: `tools` limited to read, search, execute, web · Codex: an «Access» section in `developer_instructions` asks the agent not to change files, since an agent file cannot set its own sandbox («Tool Notes») |
 | `tier` | `model` set only when the profile maps the tier in `[models.<tool>]` |
 | Skill | Folder copied with frontmatter reduced to `name` and `description` |
