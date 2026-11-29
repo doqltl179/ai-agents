@@ -35,5 +35,5 @@ Dispatch costs tokens and coordination. Use it when the unit is independent, lar
 3. Stay inside `Owns` and the bound paths. When work falls under `Does Not Own`, stop that part and hand it off with a packet; do not do it "just this once".
 4. Sync the docs your change affects, and run the role's `Domain Checks` and the verification the change needs before reporting.
 5. Leave quality gates to the quality plane; «Never Fake Success» in [integrity.md](../principles/integrity.md) owns the ban on approving your own work.
-6. Report in the shape of [handoff-contract.md](handoff-contract.md), including anything you could not do and, in `Read set`, the stamps your result rests on.
+6. Report in the shape of [handoff-contract.md](handoff-contract.md), including anything you could not do and, in `Read set`, the stamps of files outside your write set that your result rests on.
 7. Do not create further units or dispatch other owners unless you are `orchestrator`; report newly found scope instead.

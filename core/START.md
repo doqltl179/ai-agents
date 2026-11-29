@@ -22,7 +22,7 @@ This project uses agentkit: a shared wiki of rules, agent roles, skills, and sta
 
 | You are about to… | Open |
 |---|---|
-| Work on one unit dispatched to you as a rendered agent | «Role Protocol» in [delegation.md](wiki/operating-model/delegation.md), unless your card already holds it; not the rows below |
+| Work on one unit dispatched to you as a rendered agent | «Role Protocol» in [delegation.md](wiki/operating-model/delegation.md), unless your card already holds it; instead of the next two rows |
 | Handle any request from start to report | [request-lifecycle.md](wiki/operating-model/request-lifecycle.md) |
 | Choose who does the work | [routing.md](wiki/operating-model/routing.md), then `.ai/generated/catalog.md` |
 | Act as an owner, delegate, or hand off | [delegation.md](wiki/operating-model/delegation.md), [handoff-contract.md](wiki/operating-model/handoff-contract.md) |
