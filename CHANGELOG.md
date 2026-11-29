@@ -10,6 +10,7 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 - The CLI line in `AGENTS.md` «This Project» lists `capacity`, which «Capacity» in `concurrency.md` has agents run before running units at the same time. Before, the line named every other command an agent runs in a project but not this one. (patch)
 - The first row of «Mappings» in `tool-adapters.md` links «Body Shape» in `agent-spec.md` for the layout of an `extends` card's agent file: the project card first, then the base card one heading level down under «Base Role», as the renderer writes it. Before, the row said the base card comes first. (patch)
 - The Codex docs addresses in the `sources` of `tool-adapters.md` and `tech-radar.md`, and in the OpenAI Codex row of the radar, point to `learn.chatgpt.com`: `https://learn.chatgpt.com/docs/build-skills` for skills and `https://learn.chatgpt.com/docs` for the docs home. Before, they pointed to `developers.openai.com/codex`, which now redirects there permanently (308), so freshness reviews and trend scans that follow `sources` depended on the redirect staying in place. (patch)
+- The command list in the CLI line of `AGENTS.md` «This Project» is generated from the subcommands `agentkit.py` defines, in their order, leaving out only `install`, which runs from a kit checkout against a target directory, not inside the project. A test fails if the line and the subcommands differ. Before, the line was a separate hand-kept string, which is how 1.3.0 shipped without `capacity`. (patch)
 
 ## [1.3.0] - 2026-11-29
 

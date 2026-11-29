@@ -610,7 +610,7 @@ class Renderer:
                      else f"`{kit.kit_rel}/` (read-only here)")
         lines += [
             f"- Project: **{title}** — {summary}",
-            f"- Kit: version {kit.version}, {kit_where}. CLI: `{kit.cli} <sync|check|capacity|freshness|excerpt|stamp|new|update>`",
+            f"- Kit: version {kit.version}, {kit_where}. CLI: `{kit.cli} <{'|'.join(project_commands())}>`",
             "- Overlay: `.ai/project/` · Owners and skills: `.ai/generated/catalog.md` · "
             "Project wiki: `.ai/project/wiki/README.md` · Lessons: `.ai/project/lessons.md`",
             f"- Human-facing language: `{project.get('language', 'en')}`",
@@ -1994,10 +1994,18 @@ def default_project() -> Path:
     return KIT_ROOT.parent.parent if KIT_ROOT.parent.name == ".ai" else KIT_ROOT
 
 
-def main(argv: list[str] | None = None) -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+# Subcommands the CLI line in AGENTS.md «This Project» leaves out: `install` runs from a kit checkout against a target
+# directory, not inside the project that the line describes.
+CLI_LINE_OMITS = frozenset({"install"})
+
+
+def project_commands() -> list[str]:
+    """The subcommands the CLI line in AGENTS.md lists, read from the parser in its order so the two cannot drift."""
+    sub = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    return [name for name in sub.choices if name not in CLI_LINE_OMITS]
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentkit", description=__doc__.split("\n")[0])
     parser.add_argument("--project", help="project root (default: inferred from the kit location)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -2033,7 +2041,14 @@ def main(argv: list[str] | None = None) -> int:
     upd = sub.add_parser("update", help="replace the installed kit with a newer version")
     upd.add_argument("--from", dest="source", help="kit repository git URL or local checkout (default: evolution.upstream)")
     upd.add_argument("--ref", help="tag or branch to install from a git URL (default: the latest vX.Y.Z release tag)")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    args = build_parser().parse_args(argv)
 
     if args.command == "install":
         return cmd_install(args.target, args.tools)
