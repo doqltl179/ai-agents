@@ -119,6 +119,9 @@ class ChangelogBetweenTests(unittest.TestCase):
             self.assertEqual(notes, "## [1.9.0] - 2026-01-01\n\n### Migration\n1. step a1\n\n"
                                     "## [1.9.1] - 2026-02-01\n\n### Fixed\n- b\n\n"
                                     "## [1.10.0] - 2026-03-01\n\n### Migration\n1. step c1\n2. step c2")
+            self.assertEqual(agentkit.changelog_between(path, "1.8.0", "1.9.1"),
+                             "## [1.9.0] - 2026-01-01\n\n### Migration\n1. step a1\n\n"
+                             "## [1.9.1] - 2026-02-01\n\n### Fixed\n- b")
             self.assertEqual(agentkit.changelog_between(path, "1.10.0", "1.10.0"), "")
             self.assertEqual(agentkit.changelog_between(Path(tmp) / "missing.md", "1.0.0", "2.0.0"), "")
 
