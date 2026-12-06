@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Changed
+- «Migration Notes» in `versioning.md` says that a Migration step that skips other steps states whether each of its conditions is judged once for the whole project or separately for each role, file, or entry the skipped steps cover. Before, the page asked only for imperative steps that name exact files, keys, and commands, and step 1 of 1.4.1's Migration left this unsaid for one of its conditions (see «Fixed»). (patch)
+
 ### Fixed
 - A project that updates from a version below 1.4.1 judges the second skip condition in step 1 of 1.4.1's Migration, that the user already named the tools the host app or the user's account adds while applying step 3 of 1.4.0's Migration, separately for each role that step 2 of 1.4.0's Migration lists, as the Migration below says; the released 1.4.1 section stays as it was, per «Changelog» in `documentation.md`. Before, step 1 did not say whether that condition holds for the whole project or for each role, while step 3 of the same Migration asks for each role: a project whose user had named such tools for `code-reviewer` alone judged the condition once for the project and skipped `role-governor`, which nobody had asked the user about. (patch)
 
