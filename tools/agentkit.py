@@ -103,16 +103,21 @@ GITATTRIBUTES_LINES = [f"{glob} text=auto eol=lf" for glob in AGENT_FILE_GLOBS]
 # so a changed default never changes a project's branches, hosting, or doc paths («Profile» in project-overlay.md).
 EXPLICIT_SECTIONS = ("policy", "hosting", "docs")
 GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; install never copies it (see overlay_templates).
+# `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
+# `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
+# from the catalog instead. `PowerShell` exists only on Windows; a listed tool a session lacks is not granted.
 READ_ONLY_TOOLS = {
-    "claude": ["Edit", "Write", "NotebookEdit"],   # `disallowedTools`: denied
-    "copilot": ["read", "search", "execute", "web"],   # `tools`: the only ones allowed
+    "claude": ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch"],
+    "copilot": ["read", "search", "execute", "web"],
 }
 # A read-only agent also goes without its tool's dispatch tool, so it dispatches no subagent (step 7 of «Role Protocol»
-# in delegation.md): Claude denies `Agent`, and Copilot's allowlist leaves out `agent`. `orchestrator`, and a card that
-# extends it, keeps it: a session started from an agent file, or a custom agent picked as the main chat agent, takes that
-# file's tool limits for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md).
+# in delegation.md): both allowlists leave out `Agent` / `agent`. `orchestrator`, and a card that extends it, keeps it:
+# a session started from an agent file, or a custom agent picked as the main chat agent, takes that file's tool limits
+# for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md). For the same reason
+# its Claude file denies only the edit tools instead of listing allowed ones, so the main conversation keeps its others.
 DISPATCH_TOOLS = {"claude": "Agent", "copilot": "agent"}
 DISPATCHER = "orchestrator"
+DISPATCHER_DENIED = {"claude": ["Edit", "Write", "NotebookEdit"]}   # `disallowedTools` of a Claude `orchestrator` file
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
 # read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
 READ_ONLY_INSTRUCTIONS = {
@@ -728,9 +733,10 @@ class Renderer:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
             if models.get("claude", {}).get(tier):
                 fm.append(f"model: {models['claude'][tier]}")
-            if read_only:
-                denied = READ_ONLY_TOOLS["claude"] + ([] if dispatches else [DISPATCH_TOOLS["claude"]])
-                fm.append(f"disallowedTools: {', '.join(denied)}")
+            if read_only and dispatches:
+                fm.append(f"disallowedTools: {', '.join(DISPATCHER_DENIED['claude'])}")
+            elif read_only:
+                fm.append(f"tools: {', '.join(READ_ONLY_TOOLS['claude'])}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
         if "copilot" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]

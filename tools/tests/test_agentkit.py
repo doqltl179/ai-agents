@@ -425,9 +425,11 @@ class InstallTests(unittest.TestCase):
         self.assertIn("`web/**`", agent)
         self.assertIn(".ai/kit/core/stacks/frameworks/react.md", agent)
         reviewer = (self.project / ".claude" / "agents" / "code-reviewer.md").read_text(encoding="utf-8")
-        # A read-only role dispatches no subagent; `orchestrator` keeps the dispatch tool, since a session started from
-        # its file, or with it picked as the main chat agent, would otherwise lose dispatch in the main conversation.
-        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n", reviewer)
+        # A read-only role gets only read, search, shell, and web tools, so no edit tool and no subagent dispatch;
+        # `orchestrator` keeps the dispatch tool and its other tools, since a session started from its file, or with it
+        # picked as the main chat agent, takes the file's tool limits for the main conversation.
+        self.assertIn("\ntools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch\n", reviewer)
+        self.assertNotIn("disallowedTools:", reviewer)
         self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
                       (self.project / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
         self.assertNotIn("disallowedTools:", agent)
@@ -846,7 +848,7 @@ class InstallTests(unittest.TestCase):
         claude_agents = self.project / ".claude" / "agents"
         self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
                       (claude_agents / "package-planner.md").read_text(encoding="utf-8"))
-        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit, Agent\n",
+        self.assertIn("\ntools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch\n",
                       (claude_agents / "package-reviewer.md").read_text(encoding="utf-8"))
         copilot_agents = self.project / ".github" / "agents"
         self.assertIn('\ntools: ["read", "search", "execute", "web", "agent"]\n',
