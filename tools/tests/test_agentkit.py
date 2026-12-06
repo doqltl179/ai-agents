@@ -877,6 +877,11 @@ class InstallTests(unittest.TestCase):
         self.assertIn("profile [bindings.code-reviewer].tools.vscode: unknown tool", check.stdout)
         self.assertIn("profile [bindings.code-reviewer].tools.codex: has no effect", check.stdout)
         self.assertIn("profile [bindings.code-reviewer].tools.claude: must be a list of tool names", check.stdout)
+        profile.write_text(profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0] +
+                           '\n[bindings.code-reviewer]\ntools = ["Read"]\n', encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("profile [bindings.code-reviewer].tools: must be a table of tool lists", check.stdout)
         profile.write_text(profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0], encoding="utf-8")
         agents_md = (self.project / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("### Project Rules\n\nAn entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in this "

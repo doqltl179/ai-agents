@@ -112,8 +112,8 @@ active = []
 # stacks = ["typescript", "react"]
 # commands = ["test_web"]      # Named commands under [commands] this role runs to verify its paths.
 # notes = "Design system components live in packages/ui."
-# tools.claude = ["mcp__unity__*"]   # Read-only roles only: tools added to the allowed-tool list of the role's file
-# tools.copilot = ["unity/*"]        # for that tool, such as an MCP server's («Mappings» in tool-adapters.md).
+# tools.claude = ["mcp__unity__*"]   # Tools, such as an MCP server's, added to the allowed-tool list of a read-only
+# tools.copilot = ["unity/*"]        # role's file; Claude orchestrator files have none («Mappings» in tool-adapters.md).
 
 # [models.<tool>]
 # Map agent tiers (deep, standard, light) to concrete models for one tool. Unset tiers use the tool default.

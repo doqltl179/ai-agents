@@ -106,7 +106,8 @@ EXPLICIT_SECTIONS = ("policy", "hosting", "docs")
 GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; install never copies it (see overlay_templates).
 # `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
 # `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
-# from the catalog instead. `PowerShell` exists only on Windows; a listed tool a session lacks is not granted.
+# from the catalog instead. A listed tool the session does not have, such as `PowerShell` where it is not turned on,
+# is not granted («Tool Notes» in tool-adapters.md).
 # `Kit.tool_allowlist` builds a card's list from these, its dispatch tool, and `tools.<tool>` in its binding.
 READ_ONLY_TOOLS = {
     "claude": ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch"],
@@ -115,9 +116,10 @@ READ_ONLY_TOOLS = {
 # A read-only agent also goes without its tool's dispatch tool, so it dispatches no subagent (step 7 of «Role Protocol»
 # in delegation.md): both allowlists leave out `Agent` / `agent`. `orchestrator`, and a card that extends it, keeps it:
 # a session started from an agent file, or a custom agent picked as the main chat agent, takes that file's tool limits
-# for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md). For the same reason
-# its Claude file denies only the edit tools instead of listing allowed ones, so the main conversation keeps its others.
-DISPATCH_TOOLS = {"claude": "Agent", "copilot": "agent"}
+# for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md). Copilot adds `agent`
+# to its list; Claude denies only the edit tools instead of listing allowed ones, so the main conversation keeps `Agent`
+# and its other tools.
+DISPATCH_TOOLS = {"copilot": "agent"}
 DISPATCHER = "orchestrator"
 DISPATCHER_DENIED = {"claude": ["Edit", "Write", "NotebookEdit"]}   # `disallowedTools` of a Claude `orchestrator` file
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
@@ -1136,9 +1138,11 @@ def validate_profile(kit: Kit, report: Report) -> None:
                 report.error(f"{where}: unknown tool")
             elif not isinstance(names, list) or not all(isinstance(n, str) and TOOL_NAME_RE.fullmatch(n) for n in names):
                 report.error(f"{where}: must be a list of tool names made of letters, digits, and _ * . / -")
+            elif tool not in READ_ONLY_TOOLS:
+                report.warn(f"{where}: has no effect, since agentkit writes no per-agent tool list for {tool}")
             elif agent in kit.agents and kit.tool_allowlist(agent, tool) is None:
-                report.warn(f"{where}: has no effect, since the {tool} file of {agent} lists no allowed tools "
-                            "(only read-only roles get a list; on claude, not orchestrator)")
+                report.warn(f"{where}: has no effect, since the {tool} file of {agent} lists no allowed tools: only "
+                            "read-only roles get a list, and on claude not orchestrator or a card that extends it")
     for stack in [*prof.get("stacks", {}).get("active", []), *prof.get("stack_paths", {})]:
         if stack not in kit.stacks:
             report.error(f"profile: unknown stack '{stack}'")
