@@ -4,6 +4,8 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-06
+
 ### Changed
 - «Migration Notes» in `versioning.md` says that a Migration step that skips other steps states whether each of its conditions is judged once for the whole project or separately for each role, file, or entry the skipped steps cover. Before, the page did not say how to state the scope of a skip condition, and step 1 of 1.4.1's Migration left it unsaid for one of its conditions (see «Fixed»). (patch)
 - `agentkit.py update` prints the changelog sections since the installed version sorted by version, oldest first, and the heading above them says to apply every Migration note in that order. Before, it printed them in the file's order, newest version first, while a version's Migration may rely on an earlier one's having run: step 1 of 1.4.1's Migration relies on the user's answers to step 3 of 1.4.0's. A project runs its installed kit's `update`, so the new order shows from the update after the one that installs this release; for that one, step 1 of the Migration below sets the order. (patch)
