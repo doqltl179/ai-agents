@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: "Reviews review-ready changes to code, configuration, or docs for correctness, regressions, compatibility, maintainability, test adequacy, and doc sync, and returns approve or rework. Use when a unit is implemented and verified and needs a quality gate; not for fixing the findings or security-specific review."
-disallowedTools: Edit, Write, NotebookEdit, Agent
+tools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch
 ---
 <!-- agentkit:generated from core/agents/quality/code-reviewer.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 

@@ -1,7 +1,7 @@
 ---
 name: role-governor
 description: "Judges the structural fitness of the agent, skill, and stack catalog and its routing: overlap, missing ownership, routing ambiguity, and boundary violations. Returns `continue` or `rework` on kit-core changes and approves new core agents and sections. Use when a catalog or routing change is proposed or no owner fits a task; not for writing docs, content quality review, or task decomposition."
-disallowedTools: Edit, Write, NotebookEdit, Agent
+tools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch
 ---
 <!-- agentkit:generated from core/agents/governance/role-governor.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
