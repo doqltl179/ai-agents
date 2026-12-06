@@ -105,6 +105,27 @@ class ReleaseTagTests(unittest.TestCase):
         self.assertIsNone(agentkit.latest_release_tag(""))
 
 
+class ChangelogBetweenTests(unittest.TestCase):
+    def test_sections_after_old_up_to_new_oldest_first(self) -> None:
+        text = ("# Changelog\n\nIntro.\n\n## [Unreleased]\n\n### Added\n- next\n\n"
+                "## [1.10.0] - 2026-03-01\n\n### Migration\n1. step c1\n2. step c2\n\n"
+                "## [1.9.1] - 2026-02-01\n\n### Fixed\n- b\n\n"
+                "## [1.9.0] - 2026-01-01\n\n### Migration\n1. step a1\n\n"
+                "## [1.8.0] - 2025-12-01\n\n### Added\n- old\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "CHANGELOG.md"
+            path.write_text(text, encoding="utf-8")
+            notes = agentkit.changelog_between(path, "1.8.0", "1.10.0")
+            self.assertEqual(notes, "## [1.9.0] - 2026-01-01\n\n### Migration\n1. step a1\n\n"
+                                    "## [1.9.1] - 2026-02-01\n\n### Fixed\n- b\n\n"
+                                    "## [1.10.0] - 2026-03-01\n\n### Migration\n1. step c1\n2. step c2")
+            self.assertEqual(agentkit.changelog_between(path, "1.8.0", "1.9.1"),
+                             "## [1.9.0] - 2026-01-01\n\n### Migration\n1. step a1\n\n"
+                             "## [1.9.1] - 2026-02-01\n\n### Fixed\n- b")
+            self.assertEqual(agentkit.changelog_between(path, "1.10.0", "1.10.0"), "")
+            self.assertEqual(agentkit.changelog_between(Path(tmp) / "missing.md", "1.0.0", "2.0.0"), "")
+
+
 class ProfileUpdateNoticeTests(unittest.TestCase):
     OLD = {"policy": {"integration_branch": "develop", "issue_first": True, "worktree_root": ".worktrees"},
            "docs": {"locales": [], "glossary": ".ai/project/wiki/glossary.md"}}
