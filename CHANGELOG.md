@@ -4,6 +4,8 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-06
+
 ### Added
 - `tools.claude` and `tools.copilot` in `[bindings.<agent>]` append tools, such as a project MCP server's (`mcp__<server>__*` on Claude Code, `<server>/*` on Copilot), to the allowed-tool list of a read-only role's agent file for that tool. `check` reports as an error an unknown tool key, an entry that is not a plain tool name, and an entry that names or matches, as a glob and ignoring case, a name the tool's docs give an edit tool or, outside `orchestrator` and a card that extends it, a dispatch tool (`Edit`, `Write`, `NotebookEdit`, `Agent`, `Task`, `Workflow` on Claude Code; `edit`, `MultiEdit`, `Write`, `NotebookEdit`, `agent`, `custom-agent`, `Task`, `runSubagent`, and the `edit/…` and `agent/…` tool sets on Copilot; `*` matches them all), so a binding cannot add back the tools that `access: read-only` and step 7 of «Role Protocol» leave out. It warns when the role's file for that tool has no list to append to: a read-write role, the Claude Code file of `orchestrator` or a card that extends it, or a tool without per-agent tool lists. The profile template's `[bindings.<agent-name>]` comment, «Profile» in `project-overlay.md`, and the `access: read-only` row of «Mappings» in `tool-adapters.md` say so. Before, a project could not give a read-only role a tool outside the kit's list. (minor)
 
