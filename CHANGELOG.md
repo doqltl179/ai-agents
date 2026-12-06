@@ -4,6 +4,8 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-06
+
 ### Fixed
 - The `access: read-only` row of «Mappings» in `tool-adapters.md` says that `tools.claude` and `tools.copilot` in a binding can add the tools of a server that the host app or the user's account adds and no project file lists. «Tool Notes» records that a Claude desktop session had the app's own servers, such as `claude-artifacts`, whose `mcp__claude-artifacts__read_artifact` reads a claude.ai artifact, and the connectors the user had connected on claude.ai. Before, step 3 of 1.4.0's Migration named only a project MCP server or a browser, and the row's example was an MCP server's; neither said that a binding can add a tool no project file lists, so such a tool was easy to miss: a project whose design source is a claude.ai artifact first answered step 3 with no extra tool for its reviewer, which then could not read that source. (patch)
 
