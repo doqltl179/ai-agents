@@ -32,6 +32,7 @@ GEN_MARK = "agentkit:generated"
 PAYLOAD = ["core", "tools/agentkit.py", "VERSION", "CHANGELOG.md", "LICENSE"]
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_*./-]+")   # A `tools.<tool>` entry in a binding: safe in a comma list and in YAML
 LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 REGION_RE = re.compile(r"(<!-- agentkit:begin (?P<name>[\w-]+) -->\n)(?P<body>.*?)(<!-- agentkit:end (?P=name) -->)", re.S)
 CONDITION_RE = re.compile(r"\{\{([a-z][a-z-]*)\|([^|{}\n]*)(?:\|([^|{}\n]*))?\}\}")
@@ -106,6 +107,7 @@ GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; instal
 # `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
 # `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
 # from the catalog instead. `PowerShell` exists only on Windows; a listed tool a session lacks is not granted.
+# `Kit.tool_allowlist` builds a card's list from these, its dispatch tool, and `tools.<tool>` in its binding.
 READ_ONLY_TOOLS = {
     "claude": ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch"],
     "copilot": ["read", "search", "execute", "web"],
@@ -418,6 +420,23 @@ class Kit:
 
     def bindings(self) -> dict[str, dict]:
         return self.profile.get("bindings", {})
+
+    def tool_allowlist(self, name: str, tool: str) -> list[str] | None:
+        """The tools `name`'s agent file for `tool` allows, or None when that file lists no allowed tools.
+
+        Only an `access: read-only` card gets a list (READ_ONLY_TOOLS), and on Claude only when it does not dispatch;
+        `tools.<tool>` in the card's binding appends tools the project needs, such as an MCP server's.
+        """
+        meta = self.agents[name].meta
+        base = self.agents[meta["extends"]].meta if meta.get("extends") in self.agents else {}
+        if meta.get("access", base.get("access")) != "read-only" or tool not in READ_ONLY_TOOLS:
+            return None
+        dispatches = DISPATCHER in (name, meta.get("extends"))
+        if dispatches and tool in DISPATCHER_DENIED:
+            return None
+        extra = self.bindings().get(name, {}).get("tools", {})
+        extra = extra.get(tool, []) if isinstance(extra, dict) else []
+        return list(dict.fromkeys(READ_ONLY_TOOLS[tool] + ([DISPATCH_TOOLS[tool]] if dispatches else []) + extra))
 
     def active_stacks(self) -> list[str]:
         ids = set(self.profile.get("stacks", {}).get("active", []))
@@ -733,15 +752,16 @@ class Renderer:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
             if models.get("claude", {}).get(tier):
                 fm.append(f"model: {models['claude'][tier]}")
-            if read_only and dispatches:
+            allowed = kit.tool_allowlist(name, "claude")
+            if allowed:
+                fm.append(f"tools: {', '.join(allowed)}")
+            elif read_only and dispatches:
                 fm.append(f"disallowedTools: {', '.join(DISPATCHER_DENIED['claude'])}")
-            elif read_only:
-                fm.append(f"tools: {', '.join(READ_ONLY_TOOLS['claude'])}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
         if "copilot" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
-            if read_only:
-                allowed = READ_ONLY_TOOLS["copilot"] + ([DISPATCH_TOOLS["copilot"]] if dispatches else [])
+            allowed = kit.tool_allowlist(name, "copilot")
+            if allowed:
                 fm.append(f"tools: {json.dumps(allowed)}")
             if models.get("copilot", {}).get(tier):
                 fm.append(f"model: {yaml_str(models['copilot'][tier])}")
@@ -1106,6 +1126,19 @@ def validate_profile(kit: Kit, report: Report) -> None:
                 report.error(f"profile [bindings.{agent}].commands: unknown command '{command}' (define it under [commands])")
             elif not prof["commands"][command]:
                 report.warn(f"profile [bindings.{agent}].commands: '{command}' is empty")
+        tools = binding.get("tools", {})
+        if not isinstance(tools, dict):
+            report.error(f"profile [bindings.{agent}].tools: must be a table of tool lists, such as tools.claude = [...]")
+            tools = {}
+        for tool, names in tools.items():
+            where = f"profile [bindings.{agent}].tools.{tool}"
+            if tool not in ADAPTERS:
+                report.error(f"{where}: unknown tool")
+            elif not isinstance(names, list) or not all(isinstance(n, str) and TOOL_NAME_RE.fullmatch(n) for n in names):
+                report.error(f"{where}: must be a list of tool names made of letters, digits, and _ * . / -")
+            elif agent in kit.agents and kit.tool_allowlist(agent, tool) is None:
+                report.warn(f"{where}: has no effect, since the {tool} file of {agent} lists no allowed tools "
+                            "(only read-only roles get a list; on claude, not orchestrator)")
     for stack in [*prof.get("stacks", {}).get("active", []), *prof.get("stack_paths", {})]:
         if stack not in kit.stacks:
             report.error(f"profile: unknown stack '{stack}'")
