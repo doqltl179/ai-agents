@@ -1,7 +1,7 @@
 ---
 name: role-governor
 description: "Judges the structural fitness of the agent, skill, and stack catalog and its routing: overlap, missing ownership, routing ambiguity, and boundary violations. Returns `continue` or `rework` on kit-core changes and approves new core agents and sections. Use when a catalog or routing change is proposed or no owner fits a task; not for writing docs, content quality review, or task decomposition."
-disallowedTools: Edit, Write, NotebookEdit
+tools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch
 ---
 <!-- agentkit:generated from core/agents/governance/role-governor.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
@@ -49,7 +49,7 @@ Generated from «Role Protocol» in [delegation.md](core/wiki/operating-model/de
 4. Sync the docs your change affects, and run the role's `Domain Checks` and the verification the change needs before reporting.
 5. Leave quality gates to the quality plane; «Never Fake Success» in [integrity.md](core/wiki/principles/integrity.md) owns the ban on approving your own work.
 6. Report in the shape of [handoff-contract.md](core/wiki/operating-model/handoff-contract.md), including anything you could not do and, in `Read set`, the stamps of files outside your write set that your result rests on.
-7. Do not create further units or dispatch other owners unless you are `orchestrator`; report newly found scope instead.
+7. Do not create further units unless you are `orchestrator`, nor dispatch other owners unless you are `orchestrator` in the main session; report newly found scope instead. A dispatched `orchestrator` returns its unit plan and packets («Running An Owner» in [delegation.md](core/wiki/operating-model/delegation.md)).
 
 ### Packet
 

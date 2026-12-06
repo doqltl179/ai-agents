@@ -1,6 +1,7 @@
 """Tests for tools/agentkit.py. Run: python -m unittest discover -s tools/tests -v"""
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -316,6 +317,14 @@ class KitRepositoryTests(unittest.TestCase):
         result = run(TOOLS / "agentkit.py", "check", cwd=agentkit.KIT_ROOT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_cli_line_lists_every_subcommand_but_install(self) -> None:
+        usage = agentkit.build_parser().format_usage()
+        subcommands = re.search(r"\{([a-z,]+)\}", usage).group(1).split(",")
+        self.assertIn("install", subcommands)
+        agents_md = agentkit.Renderer(agentkit.Kit(agentkit.KIT_ROOT)).render().files["AGENTS.md"]
+        line = "|".join(c for c in subcommands if c != "install")
+        self.assertIn(f"CLI: `python tools/agentkit.py <{line}>`", agents_md)
+
     def test_freshness_fields_are_required_only_in_the_kit(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
         for doc in kit.pages:
@@ -416,14 +425,36 @@ class InstallTests(unittest.TestCase):
         self.assertIn("`web/**`", agent)
         self.assertIn(".ai/kit/core/stacks/frameworks/react.md", agent)
         reviewer = (self.project / ".claude" / "agents" / "code-reviewer.md").read_text(encoding="utf-8")
-        self.assertIn("disallowedTools:", reviewer)
+        # A read-only role gets only read, search, shell, and web tools, so no edit tool and no subagent dispatch;
+        # `orchestrator` keeps the dispatch tool and its other tools, since a session started from its file, or with it
+        # picked as the main chat agent, takes the file's tool limits for the main conversation.
+        self.assertIn("\ntools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch\n", reviewer)
+        self.assertNotIn("disallowedTools:", reviewer)
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
+                      (self.project / ".claude" / "agents" / "orchestrator.md").read_text(encoding="utf-8"))
+        self.assertNotIn("disallowedTools:", agent)
+        copilot_agents = self.project / ".github" / "agents"
+        self.assertIn('\ntools: ["read", "search", "execute", "web"]\n',
+                      (copilot_agents / "code-reviewer.agent.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read", "search", "execute", "web", "agent"]\n',
+                      (copilot_agents / "orchestrator.agent.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\ntools:", (copilot_agents / "web-frontend-engineer.agent.md").read_text(encoding="utf-8"))
         gitignore = (self.project / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".ai/tasks/", gitignore)
         self.assertIn(".worktrees/", gitignore)
         self.assertIn("| `policy.integration_branch` | main |",
                       (self.project / "AGENTS.md").read_text(encoding="utf-8"))
         import tomllib
-        tomllib.loads((self.project / ".codex" / "agents" / "code-reviewer.toml").read_text(encoding="utf-8"))
+        codex_reviewer = tomllib.loads((self.project / ".codex" / "agents" / "code-reviewer.toml").read_text(encoding="utf-8"))
+        # Codex ignores `sandbox_mode` in an agent file, so a read-only card says it in its instructions instead.
+        self.assertNotIn("sandbox_mode", codex_reviewer)
+        self.assertIn("This role is read-only", codex_reviewer["developer_instructions"])
+        codex_writer = tomllib.loads((self.project / ".codex" / "agents" / "web-frontend-engineer.toml")
+                                     .read_text(encoding="utf-8"))
+        self.assertNotIn("This role is read-only", codex_writer["developer_instructions"])
+        self.assertNotIn("This role is read-only", reviewer)
+        self.assertNotIn("This role is read-only",
+                         (self.project / ".github" / "agents" / "code-reviewer.agent.md").read_text(encoding="utf-8"))
 
     def set_switches(self, issue_first: bool, worktrees: bool, platform: str, extra: str = "") -> None:
         """Rewrite the profile from its installed form with these switches set explicitly, so tests do not depend
@@ -800,8 +831,74 @@ class InstallTests(unittest.TestCase):
         card.write_text(card.read_text(encoding="utf-8").replace(
             'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
             'description: "Builds the package editor windows. Use when editor windows change; not for runtime code."'), encoding="utf-8")
+        # Without its own `access`, a card inherits read-only from its base; one that narrows `orchestrator` keeps
+        # the dispatch tool, one that narrows another read-only role loses it.
+        for card_name, base, description in (
+                ("package-planner", "orchestrator",
+                 "Splits package work into units. Use when a package change spans owners; not for building."),
+                ("package-reviewer", "code-reviewer",
+                 "Reviews package changes. Use when package code is review-ready; not for fixing findings.")):
+            self.assertEqual(run(self.script, "new", "agent", card_name, "--extends", base, cwd=self.project).returncode, 0)
+            path = self.project / ".ai" / "project" / "agents" / f"{card_name}.md"
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                'description: "<What it does, in one sentence>. Use when <dominant concern>; not for <neighbor concerns>."',
+                f'description: "{description}"').replace("access: read-write\n", ""), encoding="utf-8")
+        # `tools.<tool>` in a binding appends to a generated allowlist; where a file has none, check says it does nothing.
+        profile.write_text(profile.read_text(encoding="utf-8").replace(
+            'commands = ["test_editmode"]\n', 'commands = ["test_editmode"]\ntools.claude = ["mcp__unity__*"]\n') +
+            '\n[bindings.package-reviewer]\ntools.claude = ["mcp__unity__*", "Read"]\ntools.copilot = ["unity/*"]\n'
+            '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
+            encoding="utf-8")
         result = run(self.script, "sync", cwd=self.project)
         self.assertEqual(result.returncode, 0, result.stdout)
+        claude_agents = self.project / ".claude" / "agents"
+        self.assertIn("\ndisallowedTools: Edit, Write, NotebookEdit\n",
+                      (claude_agents / "package-planner.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\ntools:", (claude_agents / "package-planner.md").read_text(encoding="utf-8"))
+        self.assertIn("\ntools: Read, Grep, Glob, Bash, PowerShell, WebFetch, WebSearch, mcp__unity__*\n",
+                      (claude_agents / "package-reviewer.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\ntools:", (claude_agents / "editor-tools.md").read_text(encoding="utf-8"))
+        copilot_agents = self.project / ".github" / "agents"
+        self.assertIn('\ntools: ["read", "search", "execute", "web", "agent", "unity/*"]\n',
+                      (copilot_agents / "package-planner.agent.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read", "search", "execute", "web", "unity/*"]\n',
+                      (copilot_agents / "package-reviewer.agent.md").read_text(encoding="utf-8"))
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertIn("profile [bindings.editor-tools].tools.claude: has no effect", check.stdout)
+        self.assertIn("profile [bindings.package-planner].tools.claude: has no effect", check.stdout)
+        self.assertNotIn("[bindings.package-reviewer].tools", check.stdout)
+        self.assertNotIn("[bindings.package-planner].tools.copilot", check.stdout)
+        profile.write_text(profile.read_text(encoding="utf-8") +
+                           '\n[bindings.code-reviewer]\ntools.vscode = ["x"]\ntools.claude = ["Bash(git *)"]\ntools.codex = ["x"]\n',
+                           encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("profile [bindings.code-reviewer].tools.vscode: unknown tool", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.codex: has no effect", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.claude: must be a list of tool names", check.stdout)
+        profile.write_text(profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0] +
+                           '\n[bindings.code-reviewer]\ntools = ["Read"]\n', encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("profile [bindings.code-reviewer].tools: must be a table of tool lists", check.stdout)
+        # A read-only role's binding adds no edit tool and, unless the role dispatches, no dispatch tool, under any name.
+        base_profile = profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0]
+        profile.write_text(base_profile.replace(
+            '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
+            '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*", "Agent", "edit"]\n') +
+            '\n[bindings.code-reviewer]\ntools.claude = ["mcp__editor__*", "Edit", "task", "Workflow", "*"]\n'
+            'tools.copilot = ["editor/*", "custom-agent", "MultiEdit", "edit/*", "agent/runSubagent"]\n',
+            encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("profile [bindings.code-reviewer].tools.claude: Edit, task, Workflow, *: a read-only role gets no "
+                      "edit tool", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.copilot: custom-agent, MultiEdit, edit/*, "
+                      "agent/runSubagent: a read-only role", check.stdout)
+        self.assertIn("profile [bindings.package-planner].tools.copilot: edit: a read-only role", check.stdout)
+        self.assertNotIn("[bindings.package-reviewer].tools", check.stdout)
+        profile.write_text(base_profile, encoding="utf-8")
         agents_md = (self.project / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("### Project Rules\n\nAn entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in this "
                       "project, the rules of that core section it contradicts, including their summary lines in «Stop First», "

@@ -97,7 +97,7 @@ core/                  the kit payload (copied to .ai/kit/ in projects, read-onl
   skills/<name>/       procedures                        (CATALOG.md generated)
   stacks/<kind>/       language, framework, infra packs  (CATALOG.md generated)
   templates/           scaffolds and the project profile schema
-tools/agentkit.py      install, update, sync, check, freshness, and new
+tools/agentkit.py      install, update, sync, check, capacity, freshness, excerpt, stamp, and new
 .ai/project/           this repository's own overlay (the kit maintains itself with the kit)
 ```
 

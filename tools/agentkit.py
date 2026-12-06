@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import hashlib
 import json
 import os
@@ -32,6 +33,7 @@ GEN_MARK = "agentkit:generated"
 PAYLOAD = ["core", "tools/agentkit.py", "VERSION", "CHANGELOG.md", "LICENSE"]
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_*./-]+")   # A `tools.<tool>` entry in a binding: safe in a comma list and in YAML
 LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 REGION_RE = re.compile(r"(<!-- agentkit:begin (?P<name>[\w-]+) -->\n)(?P<body>.*?)(<!-- agentkit:end (?P=name) -->)", re.S)
 CONDITION_RE = re.compile(r"\{\{([a-z][a-z-]*)\|([^|{}\n]*)(?:\|([^|{}\n]*))?\}\}")
@@ -103,9 +105,39 @@ GITATTRIBUTES_LINES = [f"{glob} text=auto eol=lf" for glob in AGENT_FILE_GLOBS]
 # so a changed default never changes a project's branches, hosting, or doc paths («Profile» in project-overlay.md).
 EXPLICIT_SECTIONS = ("policy", "hosting", "docs")
 GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; install never copies it (see overlay_templates).
+# `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
+# `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
+# from the catalog instead. A listed tool the session does not have, such as `PowerShell` where it is not turned on,
+# is not granted («Tool Notes» in tool-adapters.md).
+# `Kit.tool_allowlist` builds a card's list from these, its dispatch tool, and `tools.<tool>` in its binding.
 READ_ONLY_TOOLS = {
-    "claude": "Edit, Write, NotebookEdit",
-    "copilot": '["read", "search", "execute", "web"]',
+    "claude": ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch"],
+    "copilot": ["read", "search", "execute", "web"],
+}
+# A read-only agent also goes without its tool's dispatch tool, so it dispatches no subagent (step 7 of «Role Protocol»
+# in delegation.md): both allowlists leave out `Agent` / `agent`. `orchestrator`, and a card that extends it, keeps it:
+# a session started from an agent file, or a custom agent picked as the main chat agent, takes that file's tool limits
+# for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md). Copilot adds `agent`
+# to its list; Claude denies only the edit tools instead of listing allowed ones, so the main conversation keeps `Agent`
+# and its other tools.
+DISPATCH_TOOLS = {"copilot": "agent"}
+DISPATCHER = "orchestrator"
+DISPATCHER_DENIED = {"claude": ["Edit", "Write", "NotebookEdit"]}   # `disallowedTools` of a Claude `orchestrator` file
+# Tools that `tools.<tool>` in a read-only role's binding may not add, by the names the tool's docs give them: the edit
+# tools always, and the dispatch tools unless the role dispatches. `check` reads a binding entry, and the tool set before
+# its first `/` (`edit/editFiles`), as a glob and compares case-insensitively, so `*` counts too («Tool Notes» in
+# tool-adapters.md).
+BINDING_DENIED = {
+    "claude": {"edit": ["Edit", "Write", "NotebookEdit"], "dispatch": ["Agent", "Task", "Workflow"]},
+    "copilot": {"edit": ["edit", "MultiEdit", "Write", "NotebookEdit"],
+                "dispatch": ["agent", "custom-agent", "Task", "runSubagent"]},
+}
+# Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
+# read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
+READ_ONLY_INSTRUCTIONS = {
+    "codex": "## Access\n\nThis role is read-only: read, search, and run read-only commands, checks and tests included, "
+             "but do not change the project's files, whether with an edit tool or a shell command. Report the change you "
+             "would make instead.",
 }
 
 
@@ -401,6 +433,31 @@ class Kit:
     def bindings(self) -> dict[str, dict]:
         return self.profile.get("bindings", {})
 
+    def tool_allowlist(self, name: str, tool: str) -> list[str] | None:
+        """The tools `name`'s agent file for `tool` allows, or None when that file lists no allowed tools.
+
+        Only an `access: read-only` card gets a list (READ_ONLY_TOOLS), and on Claude only when it does not dispatch;
+        `tools.<tool>` in the card's binding appends tools the project needs, such as an MCP server's.
+        """
+        meta = self.agents[name].meta
+        base = self.agents[meta["extends"]].meta if meta.get("extends") in self.agents else {}
+        if meta.get("access", base.get("access")) != "read-only" or tool not in READ_ONLY_TOOLS:
+            return None
+        dispatches = DISPATCHER in (name, meta.get("extends"))
+        if dispatches and tool in DISPATCHER_DENIED:
+            return None
+        extra = self.bindings().get(name, {}).get("tools", {})
+        extra = extra.get(tool, []) if isinstance(extra, dict) else []
+        return list(dict.fromkeys(READ_ONLY_TOOLS[tool] + ([DISPATCH_TOOLS[tool]] if dispatches else []) + extra))
+
+    def denied_binding_tools(self, name: str, tool: str, entries: list[str]) -> list[str]:
+        """The `entries` of `tools.<tool>` in `name`'s binding that name or match a tool a read-only role never gets."""
+        dispatches = DISPATCHER in (name, self.agents[name].meta.get("extends"))
+        denied = [d.lower() for kind, names in BINDING_DENIED.get(tool, {}).items()
+                  if kind != "dispatch" or not dispatches for d in names]
+        return [e for e in entries
+                if any(fnmatch.fnmatchcase(d, part) for part in {e.lower(), e.lower().split("/")[0]} for d in denied)]
+
     def active_stacks(self) -> list[str]:
         ids = set(self.profile.get("stacks", {}).get("active", []))
         for binding in self.bindings().values():
@@ -603,7 +660,7 @@ class Renderer:
                      else f"`{kit.kit_rel}/` (read-only here)")
         lines += [
             f"- Project: **{title}** — {summary}",
-            f"- Kit: version {kit.version}, {kit_where}. CLI: `{kit.cli} <sync|check|freshness|excerpt|stamp|new|update>`",
+            f"- Kit: version {kit.version}, {kit_where}. CLI: `{kit.cli} <{'|'.join(project_commands())}>`",
             "- Overlay: `.ai/project/` · Owners and skills: `.ai/generated/catalog.md` · "
             "Project wiki: `.ai/project/wiki/README.md` · Lessons: `.ai/project/lessons.md`",
             f"- Human-facing language: `{project.get('language', 'en')}`",
@@ -652,7 +709,7 @@ class Renderer:
                      + (f", which this tool loads into your context through `{loaded}`." if loaded else "."))
         return "\n\n".join(parts)
 
-    def agent_body(self, name: str, tool: str) -> str:
+    def agent_body(self, name: str, tool: str, read_only: bool = False) -> str:
         kit = self.kit
         doc = kit.agents[name]
         parts = []
@@ -671,6 +728,8 @@ class Renderer:
                          + demote_headings(rewrite_links(base_body.strip("\n"), base.path.parent, self.p)))
         else:
             parts.append(rewrite_links(without_skills(doc.body, excluded).strip("\n"), doc.path.parent, self.p))
+        if read_only and tool in READ_ONLY_INSTRUCTIONS:
+            parts.append(READ_ONLY_INSTRUCTIONS[tool])
         parts.append(self.protocol(tool))
         binding = kit.bindings().get(name, {})
         lines = ["## Project Binding", ""]
@@ -706,30 +765,33 @@ class Renderer:
         marker = md_marker(kit, sources)
         desc = meta.get("description", "")
         read_only = meta.get("access") == "read-only"
+        dispatches = DISPATCHER in (name, meta.get("extends"))
         tier = meta.get("tier", "")
         models = kit.profile.get("models", {})
         if "claude" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
             if models.get("claude", {}).get(tier):
                 fm.append(f"model: {models['claude'][tier]}")
-            if read_only:
-                fm.append(f"disallowedTools: {READ_ONLY_TOOLS['claude']}")
+            allowed = kit.tool_allowlist(name, "claude")
+            if allowed:
+                fm.append(f"tools: {', '.join(allowed)}")
+            elif read_only and dispatches:
+                fm.append(f"disallowedTools: {', '.join(DISPATCHER_DENIED['claude'])}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
         if "copilot" in targets:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
-            if read_only:
-                fm.append(f"tools: {READ_ONLY_TOOLS['copilot']}")
+            allowed = kit.tool_allowlist(name, "copilot")
+            if allowed:
+                fm.append(f"tools: {json.dumps(allowed)}")
             if models.get("copilot", {}).get(tier):
                 fm.append(f"model: {yaml_str(models['copilot'][tier])}")
             self.add(f".github/agents/{name}.agent.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "copilot")]))
         if "codex" in targets:
-            body = self.agent_body(name, "codex")
+            body = self.agent_body(name, "codex", read_only)
             lines = [f"# {GEN_MARK} from {', '.join(sources)}. Do not edit: change the source, then run `{kit.cli} sync`.",
                      f"name = {json.dumps(name)}", f"description = {json.dumps(desc, ensure_ascii=False)}"]
             if models.get("codex", {}).get(tier):
                 lines.append(f"model = {json.dumps(models['codex'][tier])}")
-            if read_only:
-                lines.append('sandbox_mode = "read-only"')
             if "'''" in body:
                 escaped = body.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
                 lines.append(f'developer_instructions = """\n{escaped}"""')
@@ -1084,6 +1146,24 @@ def validate_profile(kit: Kit, report: Report) -> None:
                 report.error(f"profile [bindings.{agent}].commands: unknown command '{command}' (define it under [commands])")
             elif not prof["commands"][command]:
                 report.warn(f"profile [bindings.{agent}].commands: '{command}' is empty")
+        tools = binding.get("tools", {})
+        if not isinstance(tools, dict):
+            report.error(f"profile [bindings.{agent}].tools: must be a table of tool lists, such as tools.claude = [...]")
+            tools = {}
+        for tool, names in tools.items():
+            where = f"profile [bindings.{agent}].tools.{tool}"
+            if tool not in ADAPTERS:
+                report.error(f"{where}: unknown tool")
+            elif not isinstance(names, list) or not all(isinstance(n, str) and TOOL_NAME_RE.fullmatch(n) for n in names):
+                report.error(f"{where}: must be a list of tool names made of letters, digits, and _ * . / -")
+            elif tool not in READ_ONLY_TOOLS:
+                report.warn(f"{where}: has no effect, since agentkit writes no per-agent tool list for {tool}")
+            elif agent in kit.agents and kit.tool_allowlist(agent, tool) is None:
+                report.warn(f"{where}: has no effect, since the {tool} file of {agent} lists no allowed tools: only "
+                            "read-only roles get a list, and on claude not orchestrator or a card that extends it")
+            elif agent in kit.agents and (denied := kit.denied_binding_tools(agent, tool, names)):
+                report.error(f"{where}: {', '.join(denied)}: a read-only role gets no edit tool, and no dispatch tool "
+                             f"unless it is {DISPATCHER} or extends it")
     for stack in [*prof.get("stacks", {}).get("active", []), *prof.get("stack_paths", {})]:
         if stack not in kit.stacks:
             report.error(f"profile: unknown stack '{stack}'")
@@ -1987,10 +2067,18 @@ def default_project() -> Path:
     return KIT_ROOT.parent.parent if KIT_ROOT.parent.name == ".ai" else KIT_ROOT
 
 
-def main(argv: list[str] | None = None) -> int:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+# Subcommands the CLI line in AGENTS.md «This Project» leaves out: `install` runs from a kit checkout against a target
+# directory, not inside the project that the line describes.
+CLI_LINE_OMITS = frozenset({"install"})
+
+
+def project_commands() -> list[str]:
+    """The subcommands the CLI line in AGENTS.md lists, read from the parser in its order so the two cannot drift."""
+    sub = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    return [name for name in sub.choices if name not in CLI_LINE_OMITS]
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentkit", description=__doc__.split("\n")[0])
     parser.add_argument("--project", help="project root (default: inferred from the kit location)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -2026,7 +2114,14 @@ def main(argv: list[str] | None = None) -> int:
     upd = sub.add_parser("update", help="replace the installed kit with a newer version")
     upd.add_argument("--from", dest="source", help="kit repository git URL or local checkout (default: evolution.upstream)")
     upd.add_argument("--ref", help="tag or branch to install from a git URL (default: the latest vX.Y.Z release tag)")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    args = build_parser().parse_args(argv)
 
     if args.command == "install":
         return cmd_install(args.target, args.tools)
