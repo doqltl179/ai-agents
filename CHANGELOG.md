@@ -9,11 +9,13 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 - A project that updates from a version below 1.4.1 judges the second skip condition in step 1 of 1.4.1's Migration, that the user already named the tools the host app or the user's account adds while applying step 3 of 1.4.0's Migration, separately for each role that step 2 of 1.4.0's Migration lists, as the Migration below says; the released 1.4.1 section stays as it was, per «Changelog» in `documentation.md`. Before, step 1 did not say whether that condition holds for the whole project or for each role, while step 3 of the same Migration asks for each role: a project whose user had named such tools for `code-reviewer` alone judged the condition once for the project and skipped `role-governor`, which nobody had asked the user about. (patch)
+- «Migration Notes» in `versioning.md` says to apply the Migrations of several versions from the oldest version to the newest, each in step order, because a step may rely on an earlier version's Migration having run; step 6 of `kit-update` and «Update» in `installation.md` follow it. Before, no page set that order, and step 6 said only "in order", which an agent could read as the printed order, newest version first. (patch)
 
 ### Migration
-1. Skip steps 2 and 3 when the kit version before this update was 1.4.1 or later, or when step 1 or step 2 of 1.4.0's Migration in `.ai/kit/CHANGELOG.md` leaves no role to check. Judge both conditions once for the whole project.
-2. In step 1 of 1.4.1's Migration in `.ai/kit/CHANGELOG.md`, judge the condition that the user already named the tools the host app or the user's account adds while applying step 3 of 1.4.0's Migration separately for each role that step 2 of 1.4.0's Migration lists: skip steps 2 to 5 of 1.4.1's Migration only for a role the user named those tools for, and apply them for every other role, running its steps 2 and 5 once for the project.
-3. When this update has already applied 1.4.1's Migration and skipped its steps 2 to 5 for a role for which step 2 above applies them, apply them now for that role.
+1. Apply the Migrations of the sections this update printed from the oldest version to the newest, each in step order, whatever order they were printed in: the `update` that ran was the previous kit's, which prints the newest version first, and the previous `kit-update` sets no order.
+2. Skip steps 3 and 4 when the kit version before this update was 1.4.1 or later, or when step 1 or step 2 of 1.4.0's Migration in `.ai/kit/CHANGELOG.md` leaves no role to check. Judge both conditions once for the whole project.
+3. In step 1 of 1.4.1's Migration in `.ai/kit/CHANGELOG.md`, judge the condition that the user already named the tools the host app or the user's account adds while applying step 3 of 1.4.0's Migration separately for each role that step 2 of 1.4.0's Migration lists: skip steps 2 to 5 of 1.4.1's Migration only for a role the user named those tools for, and apply them for every other role, running its steps 2 and 5 once for the project.
+4. When this update has already applied 1.4.1's Migration and skipped its steps 2 to 5 for a role for which step 3 above applies them, apply them now for that role.
 
 ## [1.4.1] - 2026-12-06
 
