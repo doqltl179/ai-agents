@@ -123,12 +123,14 @@ READ_ONLY_TOOLS = {
 DISPATCH_TOOLS = {"copilot": "agent"}
 DISPATCHER = "orchestrator"
 DISPATCHER_DENIED = {"claude": ["Edit", "Write", "NotebookEdit"]}   # `disallowedTools` of a Claude `orchestrator` file
-# Tools that `tools.<tool>` in a read-only role's binding may not add, with the names that stand for them: the edit
-# tools always, and the dispatch tool unless the role dispatches. `check` compares them case-insensitively and reads a
-# binding entry as a glob, so `*` counts too («Tool Notes» in tool-adapters.md).
+# Tools that `tools.<tool>` in a read-only role's binding may not add, by the names the tool's docs give them: the edit
+# tools always, and the dispatch tools unless the role dispatches. `check` reads a binding entry, and the tool set before
+# its first `/` (`edit/editFiles`), as a glob and compares case-insensitively, so `*` counts too («Tool Notes» in
+# tool-adapters.md).
 BINDING_DENIED = {
-    "claude": {"edit": ["Edit", "Write", "NotebookEdit"], "dispatch": ["Agent", "Task"]},
-    "copilot": {"edit": ["edit", "MultiEdit", "Write", "NotebookEdit"], "dispatch": ["agent", "custom-agent", "Task"]},
+    "claude": {"edit": ["Edit", "Write", "NotebookEdit"], "dispatch": ["Agent", "Task", "Workflow"]},
+    "copilot": {"edit": ["edit", "MultiEdit", "Write", "NotebookEdit"],
+                "dispatch": ["agent", "custom-agent", "Task", "runSubagent"]},
 }
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
 # read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
@@ -453,7 +455,8 @@ class Kit:
         dispatches = DISPATCHER in (name, self.agents[name].meta.get("extends"))
         denied = [d.lower() for kind, names in BINDING_DENIED.get(tool, {}).items()
                   if kind != "dispatch" or not dispatches for d in names]
-        return [e for e in entries if any(fnmatch.fnmatchcase(d, e.lower()) for d in denied)]
+        return [e for e in entries
+                if any(fnmatch.fnmatchcase(d, part) for part in {e.lower(), e.lower().split("/")[0]} for d in denied)]
 
     def active_stacks(self) -> list[str]:
         ids = set(self.profile.get("stacks", {}).get("active", []))

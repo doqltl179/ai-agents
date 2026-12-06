@@ -887,14 +887,15 @@ class InstallTests(unittest.TestCase):
         profile.write_text(base_profile.replace(
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*", "Agent", "edit"]\n') +
-            '\n[bindings.code-reviewer]\ntools.claude = ["mcp__x__*", "Edit", "task", "*"]\n'
-            'tools.copilot = ["x/*", "custom-agent", "MultiEdit"]\n', encoding="utf-8")
+            '\n[bindings.code-reviewer]\ntools.claude = ["mcp__editor__*", "Edit", "task", "Workflow", "*"]\n'
+            'tools.copilot = ["editor/*", "custom-agent", "MultiEdit", "edit/*", "agent/runSubagent"]\n',
+            encoding="utf-8")
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
-        self.assertIn("profile [bindings.code-reviewer].tools.claude: Edit, task, *: a read-only role gets no edit tool",
-                      check.stdout)
-        self.assertIn("profile [bindings.code-reviewer].tools.copilot: custom-agent, MultiEdit: a read-only role",
-                      check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.claude: Edit, task, Workflow, *: a read-only role gets no "
+                      "edit tool", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.copilot: custom-agent, MultiEdit, edit/*, "
+                      "agent/runSubagent: a read-only role", check.stdout)
         self.assertIn("profile [bindings.package-planner].tools.copilot: edit: a read-only role", check.stdout)
         self.assertNotIn("[bindings.package-reviewer].tools", check.stdout)
         profile.write_text(base_profile, encoding="utf-8")
