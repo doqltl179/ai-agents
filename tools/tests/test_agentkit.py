@@ -882,7 +882,22 @@ class InstallTests(unittest.TestCase):
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
         self.assertIn("profile [bindings.code-reviewer].tools: must be a table of tool lists", check.stdout)
-        profile.write_text(profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0], encoding="utf-8")
+        # A read-only role's binding adds no edit tool and, unless the role dispatches, no dispatch tool, under any name.
+        base_profile = profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0]
+        profile.write_text(base_profile.replace(
+            '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
+            '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*", "Agent", "edit"]\n') +
+            '\n[bindings.code-reviewer]\ntools.claude = ["mcp__x__*", "Edit", "task", "*"]\n'
+            'tools.copilot = ["x/*", "custom-agent", "MultiEdit"]\n', encoding="utf-8")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertIn("profile [bindings.code-reviewer].tools.claude: Edit, task, *: a read-only role gets no edit tool",
+                      check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.copilot: custom-agent, MultiEdit: a read-only role",
+                      check.stdout)
+        self.assertIn("profile [bindings.package-planner].tools.copilot: edit: a read-only role", check.stdout)
+        self.assertNotIn("[bindings.package-reviewer].tools", check.stdout)
+        profile.write_text(base_profile, encoding="utf-8")
         agents_md = (self.project / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("### Project Rules\n\nAn entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in this "
                       "project, the rules of that core section it contradicts, including their summary lines in «Stop First», "
