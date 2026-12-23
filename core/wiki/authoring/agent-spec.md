@@ -79,6 +79,8 @@ The tier never names a model. The profile maps tiers to concrete models per tool
 
 ## Frontmatter
 
+Write values per «Frontmatter Form» in [README.md](README.md).
+
 | Field | Required | Rule |
 |---|---|---|
 | `name` | yes | Lowercase kebab-case, ≤ 64 chars, equal to the file name without `.md`, unique across core and project |

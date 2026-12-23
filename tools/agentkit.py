@@ -39,6 +39,11 @@ TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_*./-]+")   # A `tools.<tool>` entry in a 
 LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 REGION_RE = re.compile(r"(<!-- agentkit:begin (?P<name>[\w-]+) -->\n)(?P<body>.*?)(<!-- agentkit:end (?P=name) -->)", re.S)
 CONDITION_RE = re.compile(r"\{\{([a-z][a-z-]*)\|([^|{}\n]*)(?:\|([^|{}\n]*))?\}\}")
+FRONTMATTER_KEY_RE = re.compile(r"""^([A-Za-z_][\w-]*(?=:)|[^\s#"'\[{-][^:]*?(?=\s*:(?:\s|$)))\s*:\s*(.*)$""")
+# The frontmatter fields the kit reads, by the shape of their value; the specs in core/wiki/authoring/ own their meaning.
+FRONTMATTER_LISTS = {"applies_to", "related", "sources"}
+FRONTMATTER_TEXTS = {"access", "category", "department", "description", "extends", "id", "kind", "name", "owns", "reviewed",
+                     "scope", "tier", "title", "volatility"}
 SKILL_SCOPES = ["kit-repo"]  # Values of the optional skill field `scope`; skill-spec.md «Frontmatter» owns their meaning.
 PROFILE_CHOICES = {  # Profile keys that take only these values; the template's comment on each key owns their meaning.
     "hosting.platform": ["github", "none"],
@@ -286,17 +291,20 @@ def parse_frontmatter(text: str, problems: list[str] | None = None) -> tuple[dic
         if not line or line.lstrip().startswith("#"):
             continue
         item = re.match(r"^(?:\s+-\s*|-\s+)(.*)$", line)
-        pair = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        pair = FRONTMATTER_KEY_RE.match(line)
         if item and open_list:
             form = _unread_form(item.group(1))
             meta[key].append(_scalar(item.group(1)))
         elif pair:
             key, value = pair.groups()
+            if key in meta:
+                problems.append(f"frontmatter line {number}: '{key}' appears a second time; keep one of the two")
             open_list, reported = not value or value.startswith("#"), False
             form = _unread_form(value)
             meta[key] = [] if open_list else _inline_list(value) if value.startswith("[") else _scalar(value)
         elif key is None or not line[0].isspace():
-            problems.append(f"frontmatter line {number}: {json.dumps(line, ensure_ascii=False)} is not `key: value`")
+            problems.append(f"frontmatter line {number}: {json.dumps(line, ensure_ascii=False)} is not `key: value`, "
+                            "with no quotes around the key")
             continue
         else:
             form = "continues on this line"
@@ -401,7 +409,15 @@ class Kit:
     def _doc(path: Path, origin: str) -> Doc:
         problems: list[str] = []
         meta, body = parse_frontmatter(read_text(path), problems)
-        return Doc(path, meta or {}, body, origin, problems)
+        meta = meta or {}
+        for key, value in meta.items():   # Give each field its shape, so that its readers can rely on it.
+            if value and key in FRONTMATTER_LISTS and isinstance(value, str):
+                problems.append(f"frontmatter '{key}' must be a list, such as `[a, b]`")
+                meta[key] = [value]
+            elif value and key in FRONTMATTER_TEXTS and isinstance(value, list):
+                problems.append(f"frontmatter '{key}' must be one value, not a list")
+                meta[key] = ", ".join(value)
+        return Doc(path, meta, body, origin, problems)
 
     def _load_named(self, what: str, core: Iterable[Path], project: Iterable[Path] = ()) -> dict[str, Doc]:
         """The docs by name. A name belongs to the first doc that has it; the others go to `duplicates`, for `validate`."""
@@ -1020,6 +1036,8 @@ def validate(kit: Kit, report: Report) -> None:
     for what, doc, first in kit.duplicates:
         report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
                      f"rename {'this one' if doc.origin == 'project' else 'one of them'}")
+        for problem in doc.problems:   # The checks below see only the doc that has the name.
+            report.error(f"{rel(doc.path, kit.project)}: {problem}")
     for doc in kit.agents.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
