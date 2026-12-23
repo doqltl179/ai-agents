@@ -49,7 +49,7 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "agents": ".claude/agents/{name}.md",
         "agent_context": "CLAUDE.md",
         "skills": ".claude/skills/{name}/",
-        "rules": ".claude/rules/stack-{id}.md (paths frontmatter)",
+        "rules": ".claude/rules/stack-{id}.md (paths frontmatter; plus excludeAgent when copilot is also a target)",
     },
     "codex": {
         "entry": "AGENTS.md (read natively)",
@@ -831,7 +831,12 @@ class Renderer:
         marker = md_marker(self.kit, sources)
         body = rewrite_links(doc.body.strip("\n"), doc.path.parent, self.p) + "\n"
         if "claude" in targets:
-            fm = ["---", "paths:"] + [f"  - {yaml_str(p)}" for p in paths] + ["---"]
+            fm = ["---", "paths:"] + [f"  - {yaml_str(p)}" for p in paths]
+            if "copilot" in targets:
+                # Copilot CLI reads `.claude/rules/` too, so without this key it loads the rule a second time next to
+                # its own `.github/instructions/` copy; Claude Code ignores the key («Tool Notes» in tool-adapters.md).
+                fm.append('excludeAgent: "cloud-agent"')
+            fm.append("---")
             self.add(f".claude/rules/{rule_id}.md", "\n".join(fm + [marker, "", body]))
         if "copilot" in targets:
             fm = ["---", f"applyTo: {yaml_str(','.join(paths))}", "---"]
