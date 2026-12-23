@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
@@ -1053,6 +1054,12 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 for relpath in relpaths:
                     self.assertIn(f"unmanaged instruction file {relpath}:", result.stdout)
+        # macOS may store a name in decomposed form, which git lists and people type in the composed one.
+        kit = agentkit.Kit(self.project)
+        for name in (relpaths[0], agentkit.unicodedata.normalize("NFD", relpaths[0])):
+            with self.subTest(name=ascii(name)), mock.patch.object(agentkit, "project_files", return_value=[relpaths[0]]):
+                self.assertEqual(agentkit.unmanaged_instruction_files(kit, {name}), [])
+                self.assertEqual(agentkit.unmanaged_instruction_files(kit, set()), [relpaths[0]])
 
     def test_byte_order_marks_are_tolerated(self) -> None:
         (self.project / ".editorconfig").write_text("root = true\n\n[*.md]\ncharset = utf-8-bom\n", encoding="utf-8")

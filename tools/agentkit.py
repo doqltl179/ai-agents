@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1367,17 +1368,23 @@ def project_files(kit: Kit) -> list[str]:
 
 
 def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
+    def composed(path: str) -> str:   # macOS may store a name in decomposed form; git then lists the composed one.
+        return unicodedata.normalize("NFC", path)
+
+    managed = {composed(path) for path in managed}
     patterns = [glob_re(p) for p in INSTRUCTION_SURFACES]
-    keep = [glob_re(p) for p in kit.profile.get("tools", {}).get("keep_unmanaged", [])]
+    keep = [glob_re(composed(p)) for p in kit.profile.get("tools", {}).get("keep_unmanaged", [])]
     worktrees = str(kit.profile.get("policy", {}).get("worktree_root", "")).strip("/")
     found = []
     for relpath in project_files(kit):
         if relpath.startswith(".ai/") or (worktrees and relpath.startswith(worktrees + "/")):
             continue
-        if relpath in managed or not any(p.match(relpath) for p in patterns) or any(k.match(relpath) for k in keep):
+        name = composed(relpath)
+        if name in managed or not any(p.match(name) for p in patterns) or any(k.match(name) for k in keep):
             continue
         path = kit.project / relpath
-        if not path.is_file():  # tracked but deleted in the working tree
+        # Tracked but deleted in the working tree, or a name this system cannot hold: Path.is_file() may raise for that.
+        if not os.path.isfile(path):
             continue
         try:
             if GEN_MARK in read_text(path):
