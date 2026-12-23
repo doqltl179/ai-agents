@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -39,7 +40,21 @@ LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 REGION_RE = re.compile(r"(<!-- agentkit:begin (?P<name>[\w-]+) -->\n)(?P<body>.*?)(<!-- agentkit:end (?P=name) -->)", re.S)
 CONDITION_RE = re.compile(r"\{\{([a-z][a-z-]*)\|([^|{}\n]*)(?:\|([^|{}\n]*))?\}\}")
 SKILL_SCOPES = ["kit-repo"]  # Values of the optional skill field `scope`; skill-spec.md «Frontmatter» owns their meaning.
-PLATFORMS = ["github", "none"]  # Values of hosting.platform; the profile template's comment on the key owns their meaning.
+PROFILE_CHOICES = {  # Profile keys that take only these values; the template's comment on each key owns their meaning.
+    "hosting.platform": ["github", "none"],
+    "policy.commit_convention": ["conventional", "none"],
+    "policy.review_gate": ["all", "non-trivial", "none"],
+}
+# What the profile template shows only in comments, because the project names the entries ("*" is any name) or repeats them.
+PROFILE_OPEN = {
+    "commands": {"*": str},
+    "release": {"packages": [{"name": str, "version_file": str, "changelog": str, "tag_pattern": str}]},
+    "stack_paths": {"*": list},
+    "bindings": {"*": {"paths": list, "stacks": list, "commands": list, "notes": str, "tools": {"*": list}}},
+    "models": {"*": {"*": str}},
+}
+TYPE_TEXT = {str: "a string", bool: "true or false, without quotes", int: "a whole number, without quotes",
+             list: "a list of strings"}
 
 # Adapter table: the single owner of which files each AI tool reads. Rendered into tool-adapters.md.
 # `agent_context`: the entry file a rendered agent of the tool starts with in its context, when the tool documents one;
@@ -475,8 +490,7 @@ class Kit:
         dispatches = DISPATCHER in (name, meta.get("extends"))
         if dispatches and tool in DISPATCHER_DENIED:
             return None
-        extra = self.bindings().get(name, {}).get("tools", {})
-        extra = extra.get(tool, []) if isinstance(extra, dict) else []
+        extra = self.bindings().get(name, {}).get("tools", {}).get(tool, [])
         return list(dict.fromkeys(READ_ONLY_TOOLS[tool] + ([DISPATCH_TOOLS[tool]] if dispatches else []) + extra))
 
     def denied_binding_tools(self, name: str, tool: str, entries: list[str]) -> list[str]:
@@ -1035,15 +1049,6 @@ def validate(kit: Kit, report: Report) -> None:
             if skill not in kit.skills:
                 report.error(f"{where}: 'Skills' names unknown skill '{skill}'")
         _check_name(doc, report, kit)
-    active_skills = set(kit.active_skills())
-    disabled = set(kit.profile.get("skills", {}).get("disabled", []))
-    for name in kit.active_agents():
-        # A skill the profile disables by name or rules out (platform, scope) is a choice, not an oversight.
-        missing = [s for s in section_names(kit.agents[name].body, "Skills")
-                   if s in kit.skills and s not in active_skills and s not in disabled and kit.skill_applies(s)]
-        if missing:
-            report.warn(f"active agent '{name}' lists inactive skill(s) {', '.join(missing)}; enable them in "
-                        "[skills] or accept that the role runs without them")
     for doc in kit.skills.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1090,9 +1095,6 @@ def validate(kit: Kit, report: Report) -> None:
             report.error(f"{where}: only project wiki pages take 'applies_to'; core path knowledge belongs in stack packs")
         if doc.meta.get("applies_to") and doc.origin == "project" and doc.path.parent != kit.overlay / "wiki" / "rules":
             report.error(f"{where}: pages with 'applies_to' load automatically and live in .ai/project/wiki/rules/")
-    start = CORE / "START.md"
-    for problem in condition_problems(parse_frontmatter(read_text(start))[1], profile_conditions(kit.profile)):
-        report.error(f"{rel(start, kit.project)}: {problem}")
     for doc in [*kit.agents.values(), *kit.skills.values(), *kit.stacks.values(), *kit.pages]:
         where = rel(doc.path, kit.project)
         for problem in doc.problems:
@@ -1105,6 +1107,22 @@ def validate(kit: Kit, report: Report) -> None:
         if doc.origin == "project" and bool(vol) != bool(rev):
             report.warn(f"{where}: freshness tracks an overlay file only with both 'volatility' and 'reviewed'; add the "
                         f"missing one or remove '{'volatility' if vol else 'reviewed'}'")
+    known = len(report.errors)
+    check_profile_shape(report, kit.user_profile, profile_schema(kit.default_profile))
+    if len(report.errors) > known:
+        return   # The checks below read the profile and rely on its types.
+    active_skills = set(kit.active_skills())
+    disabled = set(kit.profile.get("skills", {}).get("disabled", []))
+    for name in kit.active_agents():
+        # A skill the profile disables by name or rules out (platform, scope) is a choice, not an oversight.
+        missing = [s for s in section_names(kit.agents[name].body, "Skills")
+                   if s in kit.skills and s not in active_skills and s not in disabled and kit.skill_applies(s)]
+        if missing:
+            report.warn(f"active agent '{name}' lists inactive skill(s) {', '.join(missing)}; enable them in "
+                        "[skills] or accept that the role runs without them")
+    start = CORE / "START.md"
+    for problem in condition_problems(parse_frontmatter(read_text(start))[1], profile_conditions(kit.profile)):
+        report.error(f"{rel(start, kit.project)}: {problem}")
     validate_profile(kit, report)
 
 
@@ -1133,6 +1151,37 @@ def section_names(body: str, heading: str, arrow: bool = False) -> list[str]:
     return names
 
 
+def profile_schema(defaults: dict) -> dict:
+    """The type of every profile key: a type, a table of keys, or a one-item list for a list of such tables."""
+    schema = {section: {key: type(value) for key, value in values.items()} for section, values in defaults.items()}
+    return schema | {section: schema.get(section, {}) | keys for section, keys in PROFILE_OPEN.items()}
+
+
+def check_profile_shape(report: Report, values: dict, schema: dict, path: str = "") -> None:
+    """Report profile keys and sections the schema lacks as warnings, and values of another type as errors."""
+    for key, value in values.items():
+        name = f"{path}{key}"
+        expected = schema.get(key, schema.get("*"))
+        if expected is None:
+            section = not path and isinstance(value, dict)
+            near = difflib.get_close_matches(key, schema, n=1, cutoff=0.75)
+            report.warn(f"profile {f'[{name}]' if section else name}: the kit does not read this "
+                        + ("section" if section else "key") + (f"; did you mean '{near[0]}'?" if near else ""))
+        elif isinstance(expected, dict):
+            if isinstance(value, dict):
+                check_profile_shape(report, value, expected, f"{name}.")
+            else:
+                report.error(f"profile {name}: must be a table, not {toml_value(value)}")
+        elif isinstance(expected, list):
+            if isinstance(value, list) and all(isinstance(entry, dict) for entry in value):
+                for index, entry in enumerate(value):
+                    check_profile_shape(report, entry, expected[0], f"{name}[{index}].")
+            else:
+                report.error(f"profile {name}: must be a list of tables, each under its own [[{name}]]")
+        elif type(value) is not expected or (expected is list and not all(isinstance(entry, str) for entry in value)):
+            report.error(f"profile {name}: must be {TYPE_TEXT[expected]}, not {toml_value(value)}")
+
+
 def validate_profile(kit: Kit, report: Report) -> None:
     prof = kit.profile
     release = prof.get("release", {})
@@ -1152,10 +1201,11 @@ def validate_profile(kit: Kit, report: Report) -> None:
     for tool in prof.get("tools", {}).get("targets", []):
         if tool not in ADAPTERS:
             report.error(f"profile [tools].targets: unknown tool '{tool}' (supported: {', '.join(ADAPTERS)})")
-    platform = prof.get("hosting", {}).get("platform")
-    if platform not in PLATFORMS:
-        report.error(f"profile hosting.platform: {json.dumps(platform)} is not one of "
-                     f"{', '.join(json.dumps(p) for p in PLATFORMS)}")
+    for name, choices in PROFILE_CHOICES.items():
+        section, key = name.split(".")
+        value = prof.get(section, {}).get(key)
+        if value not in choices:
+            report.error(f"profile {name}: {json.dumps(value)} is not one of {', '.join(json.dumps(c) for c in choices)}")
     active = kit.active_agents(report)
     kit.active_skills(report)
     # A skill the project asks for by name, or writes itself, is not dropped silently.
@@ -1179,15 +1229,11 @@ def validate_profile(kit: Kit, report: Report) -> None:
                 report.error(f"profile [bindings.{agent}].commands: unknown command '{command}' (define it under [commands])")
             elif not prof["commands"][command]:
                 report.warn(f"profile [bindings.{agent}].commands: '{command}' is empty")
-        tools = binding.get("tools", {})
-        if not isinstance(tools, dict):
-            report.error(f"profile [bindings.{agent}].tools: must be a table of tool lists, such as tools.claude = [...]")
-            tools = {}
-        for tool, names in tools.items():
+        for tool, names in binding.get("tools", {}).items():
             where = f"profile [bindings.{agent}].tools.{tool}"
             if tool not in ADAPTERS:
                 report.error(f"{where}: unknown tool")
-            elif not isinstance(names, list) or not all(isinstance(n, str) and TOOL_NAME_RE.fullmatch(n) for n in names):
+            elif not all(TOOL_NAME_RE.fullmatch(n) for n in names):
                 report.error(f"{where}: must be a list of tool names made of letters, digits, and _ * . / -")
             elif tool not in READ_ONLY_TOOLS:
                 report.warn(f"{where}: has no effect, since agentkit writes no per-agent tool list for {tool}")
@@ -2130,6 +2176,7 @@ def cmd_update(kit: Kit, source: str | None, ref: str | None) -> int:
         print("\nChangelog since your version, oldest version first "
               "(apply every Migration note in this order):\n")
         print(notes)
+    sys.stdout.flush()   # Otherwise the output of sync comes first when stdout is a pipe.
     result = subprocess.run([sys.executable, str(KIT_ROOT / "tools" / "agentkit.py"), "sync"], cwd=kit.project)
     return result.returncode
 

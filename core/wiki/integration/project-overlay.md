@@ -32,7 +32,7 @@ reviewed: 2026-10-09
 
 ## Profile
 
-- Only keys present in the template exist; a key missing from the project profile takes the template default.
+- Only keys present in the template exist; a key missing from the project profile takes the template default. `sync` and `check` warn about any other key or section, which the kit does not read, and stop on a value of another type or outside a key's fixed values. Names the project chooses, such as further commands, are free.
 - Write every `[policy]`, `[hosting]`, and `[docs]` value the project confirmed, even one that equals the kit default. These values are the project's own branch, hosting, and document policy; an explicit value keeps it when a kit update changes a default.
 - In the other sections keep only the keys the project sets differently. A key there that repeats a default pins it: when a kit update changes that default, the project keeps the old value without noticing. `check` lists such keys.
 - `update` reports each key the profile leaves unset whose default changes, with the line that keeps the previous value; each key the profile sets that the kit no longer reads; and each key that still holds an old default the update changed.
