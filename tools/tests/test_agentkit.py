@@ -484,6 +484,38 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("This role is read-only",
                          (self.project / ".github" / "agents" / "code-reviewer.agent.md").read_text(encoding="utf-8"))
 
+    def test_claude_rules_exclude_copilot_only_when_it_has_its_own_copy(self) -> None:
+        self.install("claude,copilot")
+        self.bind()
+        page = self.project / ".ai" / "project" / "wiki" / "rules" / "packages.md"
+        page.parent.mkdir(parents=True)
+        page.write_text('---\nowns: "Rules for package code"\napplies_to: ["Packages/**", "Tools/**"]\n---\n\n# Packages\n\n'
+                        "Keep runtime code free of editor APIs.\n", encoding="utf-8")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        rules, instructions = self.project / ".claude" / "rules", self.project / ".github" / "instructions"
+
+        def frontmatter(path: Path) -> list[str]:
+            return path.read_text(encoding="utf-8").split("---\n")[1].splitlines()
+
+        # Stack packs and project pages with `applies_to` render through the same rule files.
+        names = {"stack-typescript", "stack-react", "project-packages"}
+        for targets, excluded in (('["claude", "copilot"]', True), ('["claude"]', False), ('["claude", "cursor"]', False)):
+            with self.subTest(targets=targets):
+                profile.write_text(re.sub(r"(?m)^targets = .*$", f"targets = {targets}", profile.read_text(encoding="utf-8")),
+                                   encoding="utf-8")
+                result = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual({path.stem for path in rules.glob("*.md")}, names)
+                for name in names:
+                    self.assertEqual('excludeAgent: "cloud-agent"' in frontmatter(rules / f"{name}.md"), excluded, name)
+                self.assertEqual(frontmatter(rules / "project-packages.md")[:3],
+                                 ["paths:", '  - "Packages/**"', '  - "Tools/**"'])
+                # Copilot's own copy stays, and no agent is kept out of it.
+                copies = {path.name.removesuffix(".instructions.md"): frontmatter(path)
+                          for path in instructions.glob("*.instructions.md")}
+                self.assertEqual(set(copies), names if excluded else set())
+                self.assertFalse([name for name, lines in copies.items() if any("excludeAgent" in line for line in lines)])
+
     def set_switches(self, issue_first: bool, worktrees: bool, platform: str, extra: str = "") -> None:
         """Rewrite the profile from its installed form with these switches set explicitly, so tests do not depend
         on the template defaults."""
