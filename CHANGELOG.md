@@ -59,6 +59,7 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 - Stack packs `flutter`, `dart`, and `firebase`, against Flutter 3.50, Dart 3.14, and firebase-tools 16.0.1, ahead of their due date. (patch)
 - Stack packs `github-actions`, `kubernetes`, `aws`, `docker`, `csharp`, `aspnet-core`, `typescript`, `shell`, and `rust`, against Kubernetes 1.38, .NET 11, TypeScript 7.1, PowerShell 7.7, and Compose v5, ahead of their due date. (patch)
 - Stack packs `jetpack-compose`, `react-native`, `vue`, `nextjs`, `spring-boot`, and `node-server`, against Compose UI 1.13, React Native 0.89, Expo SDK 58, `vue-router` 5, Next.js 16.5, Spring Boot 4.2, NestJS 12, and Hono 5, ahead of their due date. (patch)
+- Tech radar items Claude Code, OpenAI Codex, GitHub Copilot, Cursor, Gemini CLI, and the frontier model families, up to 45 days past their check interval. No status changed; what the scan found is filed as intake records. (patch)
 
 ### Migration
 1. When `hosting.platform` is `"github"` and `policy.release_branch` differs from `policy.integration_branch`, run `gh repo view --json mergeCommitAllowed`. When it prints `false`, ask the user to allow merge commits, and after they confirm run `gh repo edit --enable-merge-commit`.
