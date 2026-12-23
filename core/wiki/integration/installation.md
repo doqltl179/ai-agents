@@ -1,5 +1,5 @@
 ---
-owns: "Installing, adopting, updating, and removing the kit in a project, and the resulting layout"
+owns: "Installing, adopting, updating, and removing the kit in a project, the resulting layout, and the folder to start a session in"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -9,7 +9,8 @@ reviewed: 2026-10-09
 ## When
 
 - adding the kit to a project, or a project already has hand-written agent instruction files,
-- updating or removing the kit.
+- updating or removing the kit,
+- starting an AI tool in an installed project from a script, a CI job, or a subfolder.
 
 ## Route Away When
 
@@ -47,6 +48,16 @@ The kit is copied, not linked as a Git submodule: tools load instruction files f
   .ai/tasks/                   plans and idea records, not committed
   .worktrees/                  unit worktrees («Worktrees» in git-workflow.md), not committed
 ```
+
+## Start At The Project Root
+
+Start an AI tool in the project root, the folder that holds the generated `AGENTS.md`; in a unit's worktree, that is the worktree's root. A script or CI job changes to that folder before it runs `claude -p`. Why: the paths in the kit's files are relative to the root, and Claude Code started in a subfolder leaves `AGENTS.md` out until the user approves the import, which `claude -p` cannot ask for («Tool Notes» in [tool-adapters.md](tool-adapters.md)).
+
+When a Claude Code session has to start in a subfolder:
+
+1. Start an interactive terminal session there once and choose «Yes, allow external imports». «No» is preselected, and Claude Code does not ask again after it. The answer covers the user's later sessions in every subfolder of the repository, `claude -p` included.
+2. To undo a «No», open `/config` in a session started in the subfolder, select «External CLAUDE.md includes», and choose «Yes, allow external imports». A session started in the root does not list that entry.
+3. Pass `--add-dir <project root>` to `claude -p`: without it, the default permissions refuse to read the kit's pages, which lie outside the subfolder. The option does not replace the approval.
 
 ## Editor Settings
 
