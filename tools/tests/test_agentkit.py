@@ -885,17 +885,20 @@ class InstallTests(unittest.TestCase):
                         .replace("name: code-reviewer", "name: my-gate"), encoding="utf-8")
         page = core / "wiki" / "principles" / "my-rule.md"
         page.write_text('---\nowns: "A rule"\nvolatility: stable\nreviewed: 2026-01-01\n---\n\n# My Rule\n', encoding="utf-8")
+        draft = core / "wiki" / "drafts~" / "my-draft.md"   # Only a file name that ends in `~` marks an editor's copy.
+        draft.parent.mkdir()
+        shutil.copyfile(page, draft)
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         for command in (("check",), ("update", "--from", str(agentkit.KIT_ROOT))):
             with self.subTest(command=command[0]):
                 result = run(self.script, *command, cwd=self.project)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertEqual(re.findall(r"kit file added locally: (\S+)", result.stdout),
-                                 [path.relative_to(self.project).as_posix() for path in (card, page)])
+                                 [path.relative_to(self.project).as_posix() for path in (card, draft, page)])
         self.assertIn("update aborted", result.stdout)
         self.assertNotIn("kit updated", result.stdout)
-        card.unlink()
-        page.unlink()
+        for path in (card, draft, page):
+            path.unlink()
         result = run(self.script, "update", "--from", str(agentkit.KIT_ROOT), cwd=self.project)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
