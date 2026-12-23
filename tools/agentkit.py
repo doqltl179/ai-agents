@@ -194,13 +194,16 @@ def rel(path: Path, base: Path) -> str:
     return posix(os.path.relpath(path, base))
 
 
-def file_hash(path: Path) -> str:
-    data = path.read_bytes()
+def plain(data: bytes) -> bytes:
+    """Text without what a checkout or an editor adds to it: a byte-order mark and CRLF line endings."""
     try:
-        data = data.decode("utf-8-sig").replace("\r\n", "\n").encode("utf-8")
+        return data.decode("utf-8-sig").replace("\r\n", "\n").encode("utf-8")
     except UnicodeDecodeError:
-        pass
-    return hashlib.sha256(data).hexdigest()
+        return data
+
+
+def file_hash(path: Path) -> str:
+    return hashlib.sha256(plain(path.read_bytes())).hexdigest()
 
 
 def glob_re(pattern: str) -> re.Pattern[str]:
@@ -874,7 +877,7 @@ class Renderer:
         src_dir = doc.path.parent
         dest_dir = self.p / root / name
         for path in sorted(src_dir.rglob("*")):
-            if not path.is_file():
+            if not path.is_file() or LEFTOVER_RE.search(rel(path, src_dir)):
                 continue
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
             if path.name == "SKILL.md":
@@ -1043,6 +1046,7 @@ def apply_regions(text: str, regions: dict[str, str]) -> str:
 # --------------------------------------------------------------------------- validation
 
 def validate(kit: Kit, report: Report) -> None:
+    load_manifest(kit, report)
     for kind, doc, first in kit.duplicates:
         what = "stack pack id" if kind == "stack" else f"{kind} name"
         report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
@@ -1381,7 +1385,8 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
         if relpath.startswith(".ai/") or (worktrees and relpath.startswith(worktrees + "/")):
             continue
         name = composed(relpath)
-        if name in managed or not any(p.match(name) for p in patterns) or any(k.match(name) for k in keep):
+        if name in managed or not any(p.match(name) for p in patterns) or any(k.match(name) for k in keep) \
+                or LEFTOVER_RE.search(name):
             continue
         path = kit.project / relpath
         # Tracked but deleted in the working tree, or a name this system cannot hold: Path.is_file() may raise for that.
@@ -1489,9 +1494,9 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
         if not path.exists():
             report.error(f"generated file missing: {relpath} (run sync)")
             continue
-        if hand_written(kit, relpath, relpath in old):
+        if hand_written(kit, relpath, relpath in old, content):
             report.error(f"hand-written file at a generated path: {relpath} (sync refuses to overwrite it; move its "
-                         "unique content into .ai/project/, delete it, and run sync)")
+                         "unique content into .ai/project/, delete it, and run sync)" + manifest_note(kit, relpath))
             continue
         current = path.read_bytes() if isinstance(content, bytes) else read_text(path)
         if current != content:
@@ -1694,14 +1699,27 @@ def cmd_stamp(kit: Kit, items: list[str], check: bool) -> int:
     return status
 
 
-def load_manifest(kit: Kit) -> list[str]:
+def load_manifest(kit: Kit, report: Report | None = None) -> list[str]:
+    """The paths the last sync generated; none before the first one. `validate` reports a manifest that cannot be read,
+    so that sync and check stop there instead of taking every file for one they never generated."""
     path = kit.generated / "manifest.json"
     if not path.exists():
         return []
     try:
-        return json.loads(read_text(path)).get("files", [])
-    except json.JSONDecodeError:
-        return []
+        files = json.loads(read_text(path))["files"]
+        if isinstance(files, list) and all(isinstance(relpath, str) for relpath in files):
+            return files
+        problem = "'files' is not a list of paths"
+    except (KeyError, TypeError):
+        problem = "it has no 'files' list"
+    except ValueError as exc:   # Not JSON, or not UTF-8
+        problem = str(exc)
+    if report:
+        report.error(f"{rel(path, kit.project)} cannot be read ({problem}), so sync cannot tell the files it generated from "
+                     "hand-written ones. After a merge conflict, delete the marker lines and keep the entries of both "
+                     "sides as valid JSON; otherwise restore the file from git, or delete it when git has no copy: sync "
+                     "then leaves the files it no longer generates for you to delete. Then run sync")
+    return []
 
 
 MARKED_SUFFIXES = (".md", ".toml", ".mdc", ".json")
@@ -1715,22 +1733,40 @@ def carries_mark(relpath: str) -> bool:
     return path.suffix in MARKED_SUFFIXES and (path.name == "SKILL.md" or not in_skill)
 
 
-def hand_written(kit: Kit, relpath: str, managed: bool) -> bool:
+def hand_written(kit: Kit, relpath: str, managed: bool, content: str | bytes = b"") -> bool:
     """Whether the file at a generated path was written by someone else, so sync must not overwrite or delete it.
 
-    `managed` says that the last sync generated this path. There, a missing mark proves nothing for a file that is
-    rendered without one. An empty file holds nothing to protect."""
+    A file that is rendered with the mark is hand-written when the mark is missing. One that is rendered without it is
+    hand-written when the last sync did not generate this path (`managed`) and it differs from `content`, which sync
+    would write there. An empty file holds nothing to protect."""
     path = kit.project / relpath
-    if not path.is_file() or path.suffix not in MARKED_SUFFIXES or (managed and not carries_mark(relpath)):
+    if not path.is_file() or (managed and not carries_mark(relpath)):
         return False
-    content = path.read_bytes()
-    return bool(content.strip()) and GEN_MARK.encode() not in content
+    current = path.read_bytes()
+    if not current.strip():
+        return False
+    if carries_mark(relpath):
+        return GEN_MARK.encode() not in current
+    return plain(current) != plain(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+
+def skill_md(relpath: str) -> str:
+    """The SKILL.md of the rendered skill this file is part of."""
+    return "/".join([*relpath.split("/")[:3], "SKILL.md"])
 
 
 def kept_when_stale(kit: Kit, relpath: str) -> bool:
     """Whether sync leaves an existing file it no longer generates: hand-written, or part of a skill whose SKILL.md is."""
-    skill = "/".join([*relpath.split("/")[:3], "SKILL.md"])
-    return hand_written(kit, relpath if carries_mark(relpath) else skill, managed=True)
+    return hand_written(kit, relpath if carries_mark(relpath) else skill_md(relpath), managed=True)
+
+
+def manifest_note(kit: Kit, relpath: str) -> str:
+    """What to add when a file is called hand-written: without a manifest, a skill's file may be one sync wrote before."""
+    if (kit.generated / "manifest.json").exists() or carries_mark(relpath) or not (kit.project / skill_md(relpath)).is_file() \
+            or hand_written(kit, skill_md(relpath), managed=False):
+        return ""
+    return ("; .ai/generated/manifest.json is missing and sync wrote this skill's SKILL.md, so this file may be sync's own "
+            "too: then only delete it, or restore the manifest from git")
 
 
 # --------------------------------------------------------------------------- commands
@@ -1743,11 +1779,11 @@ def cmd_sync(kit: Kit) -> int:
         return report.emit()
     renderer = Renderer(kit).render()
     old = set(load_manifest(kit))
-    blocked = [relpath for relpath in renderer.files if hand_written(kit, relpath, relpath in old)]
+    blocked = [relpath for relpath, content in renderer.files.items() if hand_written(kit, relpath, relpath in old, content)]
     if blocked:
         for relpath in blocked:
             print(f"error: refusing to overwrite hand-written file {relpath}; move its unique content into "
-                  ".ai/project/ (see the kit-install skill), delete it, and run sync again")
+                  ".ai/project/ (see the kit-install skill), delete it, and run sync again" + manifest_note(kit, relpath))
         return 2
     written = 0
     for relpath, content in renderer.files.items():
