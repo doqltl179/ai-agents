@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -33,7 +34,9 @@ KIT_ROOT = Path(__file__).resolve().parent.parent
 CORE = KIT_ROOT / "core"
 GEN_MARK = "agentkit:generated"
 PAYLOAD = ["core", "tools/agentkit.py", "VERSION", "CHANGELOG.md", "LICENSE"]
-LEFTOVERS = {"__pycache__", ".DS_Store", "Thumbs.db", "desktop.ini"}  # Made by running Python or by a file manager
+# Files that Python, an operating system, or an editor leaves in any folder; nobody wrote them.
+LEFTOVER_RE = re.compile(r"(?:^|/)(?:__pycache__|\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini|\.directory|[^/]*~|\.[^/]*\.sw[a-p])(?:/|$)",
+                         re.I)
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_*./-]+")   # A `tools.<tool>` entry in a binding: safe in a comma list and in YAML
@@ -1369,17 +1372,23 @@ def project_files(kit: Kit) -> list[str]:
 
 
 def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
+    def composed(path: str) -> str:   # macOS may store a name in decomposed form; git then lists the composed one.
+        return unicodedata.normalize("NFC", path)
+
+    managed = {composed(path) for path in managed}
     patterns = [glob_re(p) for p in INSTRUCTION_SURFACES]
-    keep = [glob_re(p) for p in kit.profile.get("tools", {}).get("keep_unmanaged", [])]
+    keep = [glob_re(composed(p)) for p in kit.profile.get("tools", {}).get("keep_unmanaged", [])]
     worktrees = str(kit.profile.get("policy", {}).get("worktree_root", "")).strip("/")
     found = []
     for relpath in project_files(kit):
         if relpath.startswith(".ai/") or (worktrees and relpath.startswith(worktrees + "/")):
             continue
-        if relpath in managed or not any(p.match(relpath) for p in patterns) or any(k.match(relpath) for k in keep):
+        name = composed(relpath)
+        if name in managed or not any(p.match(name) for p in patterns) or any(k.match(name) for k in keep):
             continue
         path = kit.project / relpath
-        if not path.is_file():  # tracked but deleted in the working tree
+        # Tracked but deleted in the working tree, or a name this system cannot hold: Path.is_file() may raise for that.
+        if not os.path.isfile(path):
             continue
         try:
             if GEN_MARK in read_text(path):
@@ -1462,14 +1471,15 @@ def check_integrity(kit: Kit, report: Report) -> None:
     for relpath, digest in manifest.get("files", {}).items():
         path = KIT_ROOT / relpath
         if not path.exists():
-            report.error(f"kit file missing: {rel(path, kit.project)} (reinstall or update the kit)")
+            report.error(f"kit file missing: {rel(path, kit.project)} (restore it from git, or delete .ai/kit/ and "
+                         "install the kit again)")
         elif file_hash(path) != digest:
-            report.error(f"kit file edited locally: {rel(path, kit.project)} (kit files are read-only; "
-                         "propose the change upstream with kit-upstream-propose)")
+            report.error(f"kit file edited locally: {rel(path, kit.project)} (kit files are read-only; restore the "
+                         "original from git, and propose the change upstream with kit-upstream-propose)")
     known = {"MANIFEST.json", *manifest.get("files", {})}
     for path in sorted(p for p in KIT_ROOT.rglob("*") if p.is_file()):
         relpath = rel(path, KIT_ROOT)
-        if relpath not in known and LEFTOVERS.isdisjoint(relpath.split("/")):
+        if relpath not in known and not LEFTOVER_RE.search(relpath):
             report.error(f"kit file added locally: {rel(path, kit.project)} (kit files are read-only; move it into "
                          ".ai/project/, and propose it upstream with kit-upstream-propose when every project needs it)")
 
@@ -1898,7 +1908,7 @@ def copy_payload(src_root: Path, dest: Path) -> dict[str, str]:
         src = src_root / item
         if not src.exists():
             continue
-        files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() and LEFTOVERS.isdisjoint(p.parts))
+        files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() and not LEFTOVER_RE.search(rel(p, src)))
         for path in files:
             relpath = rel(path, src_root)
             target = dest / relpath
