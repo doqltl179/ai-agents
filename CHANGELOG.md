@@ -18,6 +18,7 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ### Reviewed
 - Stack packs `unity` and `unity-upm`, against Unity 6.7 LTS and Unity CLI 1.3.0, ahead of their due date. (patch)
+- Stack packs `pytorch`, `fastapi`, and `dbt`, against PyTorch 2.16, FastAPI 0.168, and dbt 2.0, ahead of their due date. (patch)
 
 ### Migration
 1. When `hosting.platform` is `"github"` and `policy.release_branch` differs from `policy.integration_branch`, run `gh repo view --json mergeCommitAllowed`. When it prints `false`, ask the user to allow merge commits, and after they confirm run `gh repo edit --enable-merge-commit`.
