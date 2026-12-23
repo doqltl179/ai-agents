@@ -10,7 +10,7 @@ Branch names and switches come from the profile: `policy.integration_branch`, `p
 
 ## When
 
-- before the first edit of a unit, before making a folder outside the checkout or a disposable copy of the project, and before any commit, merge, push, worktree, or branch deletion.
+- before the first edit of a unit, before setting a change aside, before making a folder outside the checkout or a disposable copy of the project, and before any commit, merge, push, worktree, or branch deletion.
 
 ## Route Away When
 
@@ -104,11 +104,11 @@ git restore -- <changed paths>
 ```
 
 - The changed paths include the files the change added; the second command removes them until the last one brings them back.
-- Go on only when `git add` succeeded: the second command overwrites every edit the index does not hold. `git add` fails and adds nothing when a path is a deletion that is already staged; leave that path out of it.
-- When the whole change is already committed, skip `git add` and give the commit before it as `--source`.
+- Go on only when `git add` succeeded: the second command overwrites every edit the index does not hold. `git add` fails and adds nothing when a path is a deletion that is already staged or committed; leave that path out of it.
+- When the change, or part of it, is already committed, give the commit before its first commit as `--source`. Skip `git add` only when no part is uncommitted.
 - Edit none of these paths until the change is back: the last command overwrites them.
 - A path the change deleted or renamed away returns as an untracked file. Delete it again, and leave it out of the last command, which otherwise fails and restores nothing.
-- Afterwards, `git diff -- <changed paths>` prints nothing.
+- Afterwards, `git status --short -- <changed paths>` shows no `??` line and nothing in its second column.
 
 To leave a change for later, commit it on the task branch.
 

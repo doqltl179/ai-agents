@@ -71,7 +71,7 @@ Files that an `update` rewrote before the section existed already hold LF, but `
 
 Instruction files the kit did not generate keep being loaded by the tools next to the kit's files. Two cases need adoption:
 
-- `sync` refuses to overwrite a hand-written file at a generated path (`AGENTS.md`, `CLAUDE.md`, a tool file), also when it replaced a file `sync` had generated; `sync` and install then exit with code 2. A file counts as hand-written when it lacks the `agentkit:generated` mark. When the profile no longer renders that path, `sync` keeps the hand-written file and reports it as in the next case.
+- `sync` refuses to overwrite a hand-written file at a generated path (`AGENTS.md`, `CLAUDE.md`, a tool file), also when it replaced a file `sync` had generated; `sync`, install, and update then exit with code 2, update after it replaced `.ai/kit/`. A file counts as hand-written when it holds text but not the `agentkit:generated` mark; a skill's supporting files are rendered without the mark, so there its `SKILL.md` decides. When the profile no longer renders that path, `sync` keeps the hand-written file and reports it as in the next case.
 - `sync` and `check` report an unmanaged instruction file elsewhere (for example path-scoped instructions, prompt files, or slash commands); the scanned locations are in «Unmanaged Instruction Files» in [tool-adapters.md](tool-adapters.md).
 
 For each file:
