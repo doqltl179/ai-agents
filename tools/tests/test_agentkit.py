@@ -869,6 +869,38 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("kit file edited locally", result.stdout)
 
+    def test_added_kit_files_fail_check_and_stop_the_update(self) -> None:
+        self.install()
+        core = self.project / ".ai" / "kit" / "core"
+        # Python, an operating system, or an editor leaves these; they are not kit files.
+        for leftover in ("tools/__pycache__/agentkit.cpython-312.pyc", "core/.DS_Store", "core/._START.md", "core/Desktop.ini",
+                         "core/.directory", "core/.START.md.swp", "core/START.md~"):
+            (core.parent / leftover).parent.mkdir(exist_ok=True)
+            (core.parent / leftover).write_bytes(b"\x00")
+        clean = run(self.script, "check", cwd=self.project)
+        self.assertEqual(clean.returncode, 0, clean.stdout)
+        card = core / "agents" / "quality" / "my-gate.md"
+        card.write_text((core / "agents" / "quality" / "code-reviewer.md").read_text(encoding="utf-8")
+                        .replace("name: code-reviewer", "name: my-gate"), encoding="utf-8")
+        page = core / "wiki" / "principles" / "my-rule.md"
+        page.write_text('---\nowns: "A rule"\nvolatility: stable\nreviewed: 2026-01-01\n---\n\n# My Rule\n', encoding="utf-8")
+        draft = core / "wiki" / "drafts~" / "my-draft.md"   # Only a file name that ends in `~` marks an editor's copy.
+        draft.parent.mkdir()
+        shutil.copyfile(page, draft)
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        for command in (("check",), ("update", "--from", str(agentkit.KIT_ROOT))):
+            with self.subTest(command=command[0]):
+                result = run(self.script, *command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(re.findall(r"kit file added locally: (\S+)", result.stdout),
+                                 [path.relative_to(self.project).as_posix() for path in (card, draft, page)])
+        self.assertIn("update aborted", result.stdout)
+        self.assertNotIn("kit updated", result.stdout)
+        for path in (card, draft, page):
+            path.unlink()
+        result = run(self.script, "update", "--from", str(agentkit.KIT_ROOT), cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_check_reports_malformed_start_conditions(self) -> None:
         self.install()
         start = self.project / ".ai" / "kit" / "core" / "START.md"
