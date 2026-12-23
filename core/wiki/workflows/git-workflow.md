@@ -43,7 +43,7 @@ Stop if the checkout is not the one expected for this step, holds changes you ca
 
 ## Worktrees
 
-Every unit runs in its own worktree when `policy.worktrees` is on, and also when it runs at the same time as another unit, whatever the policy says:
+Every unit runs in its own worktree when `policy.worktrees` is on, and also when it runs at the same time as another unit or works on someone else's fork, whatever the policy says:
 
 ```bash
 git fetch origin
