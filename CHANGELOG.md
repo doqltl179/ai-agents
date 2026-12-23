@@ -15,10 +15,14 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 - Stack pack `pytorch`: PyTorch 2.16 removes TorchScript, so the pack names the replacements and says how to read an old archive with 2.15 or earlier on Python 3.13 or earlier. Older GPUs and CUDA 12 drivers pin `torch==2.14.1` together with the `cu126` index, because 2.15 stops building CUDA 12 wheels. From 2.16 `weights_only=True` rejects checkpoints older than 1.6, and from 2.15 the wheels need Python 3.11. Before, the pack called TorchScript deprecated and told such machines to pin only the index. (patch)
 - Stack pack `dbt`: «Detect» tells v1 (`dbt-core` plus `dbt-<adapter>`), v2 (`dbt` 2.x, one binary without adapter packages), and the dbt platform's CLI (`dbt==1.0.0.*`) apart by `dbt --version` or the pinned version, and «Version Notes» lists what v2 turns into errors, such as `--models`. Before, the pack told dbt Core from the Fusion engine, which left out a project on v2. (patch)
 - Stack pack `fastapi`: the requirements of current releases (Python 3.11, Pydantic 2.9), the breaking changes from 0.132 to 0.162, and lifespan dependencies (0.166). Before, the notes stopped at 0.129. (patch)
+- Stack pack `flutter`: «Detect» tells the standalone design packages `material_ui` and `cupertino_ui` from the libraries inside the SDK, which Flutter 3.50 deprecates, and new code follows the ones the package already uses. «Pitfalls» says what breaks when one app mixes them, and «Version Notes» how to migrate. Before, the pack did not mention the split. «Verify» now checks the format of the changed files without rewriting any. (patch)
+- Stack packs `flutter` and `dart`: the code generation command drops `--delete-conflicting-outputs`, which build_runner ignores from 2.7.0 and older versions still need. (patch)
+- Stack pack `firebase`: firebase-tools 16 (Node 22+, Java 25+ for the emulators), the current Functions runtime dates and the runtimes 1st gen lacks, `firebase_core` 5.2.0 and later on Flutter 3.44+, and the end of new Firebase versions on CocoaPods. Before, the notes described firebase-tools 15 and gave every `firebase_core` 5 release the same Flutter minimum, 3.27+. (patch)
 
 ### Reviewed
 - Stack packs `unity` and `unity-upm`, against Unity 6.7 LTS and Unity CLI 1.3.0, ahead of their due date. (patch)
 - Stack packs `pytorch`, `fastapi`, and `dbt`, against PyTorch 2.16, FastAPI 0.168, and dbt 2.0, ahead of their due date. (patch)
+- Stack packs `flutter`, `dart`, and `firebase`, against Flutter 3.50, Dart 3.14, and firebase-tools 16.0.1, ahead of their due date. (patch)
 
 ### Migration
 1. When `hosting.platform` is `"github"` and `policy.release_branch` differs from `policy.integration_branch`, run `gh repo view --json mergeCommitAllowed`. When it prints `false`, ask the user to allow merge commits, and after they confirm run `gh repo edit --enable-merge-commit`.
