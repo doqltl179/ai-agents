@@ -16,7 +16,7 @@ Branch names and switches come from the profile: `policy.integration_branch`, `p
 
 - issues, pull request targets, and labels: [issues-and-prs.md](issues-and-prs.md),
 - versions, tags, promotion to the release branch, urgent fixes, and merging the release branch back: [release.md](release.md),
-- parallel units and fan-in: [concurrency.md](../operating-model/concurrency.md).
+- parallel units, stacked units, and fan-in: [concurrency.md](../operating-model/concurrency.md).
 
 ## Branch Policy
 
@@ -114,8 +114,8 @@ To leave a change for later, commit it on the task branch.
 
 ## Integrating Base Changes
 
-- To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`); a stacked unit merges its predecessor's branch instead until that merged («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
-- Rebasing is acceptable only on local, unpushed commits.
+- To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`; for a stacked unit, «Stacked Units» in [concurrency.md](../operating-model/concurrency.md) says what to merge). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
+- Rebasing is acceptable only on local, unpushed commits that no unit is stacked on.
 - Resolve conflicts by reading both sides' intent (commit messages, linked issues, docs); never drop a side silently. The `git-conflict-resolve` skill walks this.
 - Re-run verification after every merge; two passing sides do not guarantee a passing merge.
 
@@ -125,7 +125,7 @@ After `git fetch origin`, `git log --oneline origin/<base>..<branch>` lists a un
 
 - Never compare with the local `<base>`. Why: it moves only when the main checkout is updated, so the commits of other units that merged since then look like this unit's.
 - When the repository has no `origin`, skip the fetch and compare with the local `<base>`: units merge there.
-- A stacked unit compares with its predecessor's branch instead of `origin/<base>` until that merged («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)).
+- The range of a stacked unit starts at another branch: «Stacked Units» in [concurrency.md](../operating-model/concurrency.md).
 
 ## Cleanup
 
@@ -135,7 +135,7 @@ With head-branch deletion on («Repository Settings» in [issues-and-prs.md](iss
 - the worktree has no uncommitted or untracked changes,
 - no other worktree lies inside the worktree,
 - the main checkout is on the integration branch, or on the task branch for a unit without a worktree,
-- no open pull request has the branch as its base, and after a squash or rebase merge no unmerged branch is stacked on it («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)),
+- no open pull request has the branch as its base, and no unmerged branch still needs it («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)),
 - this task created the worktree and branch.
 
 ## Stop Conditions

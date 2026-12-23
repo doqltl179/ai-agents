@@ -11,6 +11,7 @@ Running units at the same time saves time only when they cannot corrupt each oth
 ## When
 
 - a request splits into two or more units,
+- starting a unit on the branch of one that has not merged yet,
 - deciding how many units or subagents to run at once on this machine,
 - one unit alone may need more memory than this machine has free.
 
@@ -45,14 +46,14 @@ Example: unit `q` edits document `a`; units `w` and `e` read `a`. Run `q` first;
 
 ## Stacked Units
 
-A unit may start on the task branch of a unit that has not merged yet, its predecessor, instead of waiting for that merge. `<predecessor>` below is the predecessor's branch: `origin/<branch>` once it is pushed, the local branch until then.
+A unit may start on the task branch of a unit that has not merged yet, its predecessor, instead of waiting for that merge. `<predecessor>` is that branch: `origin/<branch>` once all its commits are pushed, the local branch until then.
 
-- Stack on one predecessor, and only once its commits are verified. A unit that needs two unmerged units waits until one of them merged.
-- Cut the task branch from `<predecessor>` instead of the integration branch, always in a worktree of its own: the predecessor is still open.
-- Until the predecessor merges, the unit's range («Unit Range» in [git-workflow.md](../workflows/git-workflow.md)) starts at `<predecessor>`, and the unit takes in changes only from there. Why: commits taken directly from the integration branch would count as this unit's. When the unit conflicts with the integration branch, the predecessor takes that in first.
-- Both pull requests target the integration branch. Open the predecessor's first; each body names the other one and says which merges first («Pull Request Body» in [issues-and-prs.md](../workflows/issues-and-prs.md)). Until both are open, the order stands in the plan's `Depends on` column or, without a plan, in the report. With `hosting.platform = "none"`, name the order when asking for the approval of a merge.
-- Merge the predecessor with a merge commit, never by squash or rebase; where the repository allows no merge commits, wait for the merge instead of stacking. Why: squash and rebase give its commits new IDs while the stacked branch keeps the old ones, so the stacked pull request shows them again and conflicts where the predecessor changed after the stack began.
-- Once the predecessor merged, the unit is an ordinary one, with `origin/<base>` in place of `<predecessor>`. When it was squashed or rebased after all, first merge its branch and then `origin/<base>` into the stacked branch with `git-conflict-resolve`, and keep the predecessor's branch until both are in.
+- Stack on one predecessor, only once its commits are verified, and never on an urgent fix, whose pull request targets another branch. A unit that needs two unmerged units waits until one of them merged.
+- Cut the task branch from `<predecessor>` instead of the integration branch, always in a worktree of its own: the predecessor is still open. From then on, never rewrite the predecessor's commits, pushed or not: the stacked branch keeps the old ones.
+- Until the predecessor merged, `<predecessor>` takes the place of `origin/<base>` wherever the unit's range is compared («Unit Range» in [git-workflow.md](../workflows/git-workflow.md)) or the base is brought in. Why: commits taken directly from the integration branch would count as this unit's. When the unit conflicts with the integration branch, bring that into the predecessor first, then the predecessor into the unit.
+- Both pull requests target the integration branch. Open the predecessor's first; «Pull Request Body» in [issues-and-prs.md](../workflows/issues-and-prs.md) says what the two bodies record. Until both are open, the merge order stands in the plan's `Depends on` column or, without a plan, in the report. With `hosting.platform = "none"`, name the order when asking for the approval of a merge.
+- Merge the predecessor with a merge commit, never by squash or rebase; where the repository allows no merge commits, wait for the merge instead of stacking. Why: squash and rebase give its commits new IDs while the stacked branch keeps the old ones, so the stacked pull request shows them again and can conflict with them.
+- Once the predecessor merged, the unit is an ordinary one. When it was squashed or rebased after all, first merge the predecessor's last commit into the unit (its local branch or, when that is gone, `FETCH_HEAD` after `git fetch origin refs/pull/<number>/head`), then `origin/<base>`, and keep the predecessor's branch until both are in. The old commits stay in the unit's `git log`; judge its range by `git diff` from then on.
 
 ## Capacity
 
