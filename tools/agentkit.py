@@ -39,10 +39,16 @@ LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 REGION_RE = re.compile(r"(<!-- agentkit:begin (?P<name>[\w-]+) -->\n)(?P<body>.*?)(<!-- agentkit:end (?P=name) -->)", re.S)
 CONDITION_RE = re.compile(r"\{\{([a-z][a-z-]*)\|([^|{}\n]*)(?:\|([^|{}\n]*))?\}\}")
 FRONTMATTER_KEY_RE = re.compile(r"""^([A-Za-z_][\w-]*(?=:)|[^\s#"'\[{-][^:]*?(?=\s*:(?:\s|$)))\s*:\s*(.*)$""")
-# The frontmatter fields the kit reads, by the shape of their value; the specs in core/wiki/authoring/ own their meaning.
-FRONTMATTER_LISTS = {"applies_to", "related", "sources"}
-FRONTMATTER_TEXTS = {"access", "category", "department", "description", "extends", "id", "kind", "name", "owns", "reviewed",
-                     "scope", "tier", "title", "volatility"}
+# The frontmatter fields each kind of doc has, by the shape of their value; the specs in core/wiki/authoring/ own their
+# meaning. Any other field is the project's own, in whatever shape it likes.
+FRONTMATTER_TEXTS = {
+    "agent": {"name", "description", "department", "tier", "access", "volatility", "reviewed", "extends"},
+    "skill": {"name", "description", "category", "volatility", "reviewed", "scope"},
+    "stack": {"id", "title", "kind", "volatility", "reviewed"},
+    "page": {"owns", "volatility", "reviewed"},
+}
+FRONTMATTER_LISTS = {"agent": set(), "skill": set(), "stack": {"applies_to", "related", "sources"},
+                     "page": {"applies_to", "sources"}}
 SKILL_SCOPES = ["kit-repo"]  # Values of the optional skill field `scope`; skill-spec.md «Frontmatter» owns their meaning.
 PLATFORMS = ["github", "none"]  # Values of hosting.platform; the profile template's comment on the key owns their meaning.
 
@@ -289,7 +295,7 @@ def parse_frontmatter(text: str, problems: list[str] | None = None) -> tuple[dic
             meta[key] = [] if open_list else _inline_list(value) if value.startswith("[") else _scalar(value)
         elif key is None or not line[0].isspace():
             problems.append(f"frontmatter line {number}: {json.dumps(line, ensure_ascii=False)} is not `key: value`, "
-                            "with no quotes around the key")
+                            "with a space after the colon and no quotes around the key")
             continue
         else:
             form = "continues on this line"
@@ -381,38 +387,37 @@ class Kit:
         self.budgets = [(glob_re(r[0]), r[0], int(r[1]))
                         for r in parse_table(CORE / "wiki" / "operating-model" / "context-budget.md", "budgets")]
         self.profile = self._load_profile()
-        self.duplicates: list[tuple[str, Doc, Doc]] = []  # What the name is of, the doc left out, the doc that has it
-        self.agents = self._load_named("agent name", (CORE / "agents").glob("*/*.md"), (self.overlay / "agents").glob("*.md"))
-        self.skills = self._load_named("skill name", (CORE / "skills").glob("*/SKILL.md"),
-                                       (self.overlay / "skills").glob("*/SKILL.md"))
-        self.stacks = self._load_named("stack pack id", (CORE / "stacks").glob("*/*.md"))
-        self.pages = [self._doc(p, "core") for p in [CORE / "START.md", *sorted((CORE / "wiki").rglob("*.md"))]] \
-            + [self._doc(p, "project") for p in sorted((self.overlay / "wiki").rglob("*.md"))]
+        self.duplicates: list[tuple[str, Doc, Doc]] = []  # The kind, the doc left out, the doc that has the name
+        self.agents = self._load_named("agent", (CORE / "agents").glob("*/*.md"), (self.overlay / "agents").glob("*.md"))
+        self.skills = self._load_named("skill", (CORE / "skills").glob("*/SKILL.md"), (self.overlay / "skills").glob("*/SKILL.md"))
+        self.stacks = self._load_named("stack", (CORE / "stacks").glob("*/*.md"))
+        self.pages = [self._doc("page", p, "core") for p in [CORE / "START.md", *sorted((CORE / "wiki").rglob("*.md"))]] \
+            + [self._doc("page", p, "project") for p in sorted((self.overlay / "wiki").rglob("*.md"))]
 
     # loading -------------------------------------------------------------
     @staticmethod
-    def _doc(path: Path, origin: str) -> Doc:
+    def _doc(kind: str, path: Path, origin: str) -> Doc:
         problems: list[str] = []
         meta, body = parse_frontmatter(read_text(path), problems)
         meta = meta or {}
         for key, value in meta.items():   # Give each field its shape, so that its readers can rely on it.
-            if value and key in FRONTMATTER_LISTS and isinstance(value, str):
+            if value and key in FRONTMATTER_LISTS[kind] and isinstance(value, str):
                 problems.append(f"frontmatter '{key}' must be a list, such as `[a, b]`")
                 meta[key] = [value]
-            elif value and key in FRONTMATTER_TEXTS and isinstance(value, list):
+            elif value and key in FRONTMATTER_TEXTS[kind] and isinstance(value, list):
                 problems.append(f"frontmatter '{key}' must be one value, not a list")
                 meta[key] = ", ".join(value)
         return Doc(path, meta, body, origin, problems)
 
-    def _load_named(self, what: str, core: Iterable[Path], project: Iterable[Path] = ()) -> dict[str, Doc]:
+    def _load_named(self, kind: str, core: Iterable[Path], project: Iterable[Path] = ()) -> dict[str, Doc]:
         """The docs by name. A name belongs to the first doc that has it; the others go to `duplicates`, for `validate`."""
         docs: dict[str, Doc] = {}
         for path, origin in [*((p, "core") for p in sorted(core)), *((p, "project") for p in sorted(project))]:
             if path.name == "CATALOG.md":
                 continue
-            doc = self._doc(path, origin)
+            doc = self._doc(kind, path, origin)
             if doc.name in docs:
-                self.duplicates.append((what, doc, docs[doc.name]))
+                self.duplicates.append((kind, doc, docs[doc.name]))
             else:
                 docs[doc.name] = doc
         return docs
@@ -1019,7 +1024,8 @@ def apply_regions(text: str, regions: dict[str, str]) -> str:
 # --------------------------------------------------------------------------- validation
 
 def validate(kit: Kit, report: Report) -> None:
-    for what, doc, first in kit.duplicates:
+    for kind, doc, first in kit.duplicates:
+        what = "stack pack id" if kind == "stack" else f"{kind} name"
         report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
                      f"rename {'this one' if doc.origin == 'project' else 'one of them'}")
         for problem in doc.problems:   # The checks below see only the doc that has the name.

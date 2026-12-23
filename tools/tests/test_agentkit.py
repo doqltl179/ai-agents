@@ -1173,16 +1173,25 @@ class InstallTests(unittest.TestCase):
         self.assertIn("error: .ai/project/wiki/rules/code.md: frontmatter 'applies_to' must be a list, such as `[a, b]`\n",
                       result.stdout)
         self.assertIn("5 error(s)", result.stdout, "each mistake is reported once")
+        # A field that another kind of doc has is the project's own on a page.
+        card.unlink()
+        rule.write_text("---\nowns: Code rules\napplies_to: [src/**]\ncategory: [infra, db]\nscope:\n  - api\n  - web\n"
+                        "related: 0002-use-x.md\ntitle: [Draft]\nname: [a, b]\n---\n\n# Code\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        result = run(self.script, "check", cwd=self.project)
+        self.assertIn("0 error(s), 0 warning(s)", result.stdout)
 
     def test_frontmatter_shapes_cover_every_field_of_the_kit(self) -> None:
-        self.assertFalse(agentkit.FRONTMATTER_LISTS & agentkit.FRONTMATTER_TEXTS)
         kit = agentkit.Kit(agentkit.KIT_ROOT)
-        used = {key for doc in [*kit.agents.values(), *kit.skills.values(), *kit.stacks.values(), *kit.pages]
-                if doc.origin == "core" for key in doc.meta}
-        specs = {match for name in ("agent", "page", "skill", "stack") for match in re.findall(
-            r"(?m)^\| `(\w+)` \|", (agentkit.CORE / "wiki" / "authoring" / f"{name}-spec.md").read_text(encoding="utf-8")
-            .split("\n## Frontmatter\n")[1].split("\n## ")[0])}
-        self.assertEqual(used | specs, agentkit.FRONTMATTER_LISTS | agentkit.FRONTMATTER_TEXTS)
+        for kind, docs in (("agent", kit.agents.values()), ("skill", kit.skills.values()), ("stack", kit.stacks.values()),
+                           ("page", kit.pages)):
+            with self.subTest(kind=kind):
+                texts, lists = agentkit.FRONTMATTER_TEXTS[kind], agentkit.FRONTMATTER_LISTS[kind]
+                self.assertFalse(texts & lists)
+                spec = (agentkit.CORE / "wiki" / "authoring" / f"{kind}-spec.md").read_text(encoding="utf-8")
+                table = spec.split("\n## Frontmatter\n")[1].split("\n## ")[0]
+                self.assertEqual(set(re.findall(r"(?m)^\| `(\w+)` \|", table)), texts | lists)
+                self.assertLessEqual({key for doc in docs if doc.origin == "core" for key in doc.meta}, texts | lists)
 
     def test_project_names_that_core_uses_stop_sync_and_check(self) -> None:
         self.install("claude")
