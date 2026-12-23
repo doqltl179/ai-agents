@@ -33,6 +33,7 @@ KIT_ROOT = Path(__file__).resolve().parent.parent
 CORE = KIT_ROOT / "core"
 GEN_MARK = "agentkit:generated"
 PAYLOAD = ["core", "tools/agentkit.py", "VERSION", "CHANGELOG.md", "LICENSE"]
+LEFTOVERS = {"__pycache__", ".DS_Store", "Thumbs.db", "desktop.ini"}  # Made by running Python or by a file manager
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_*./-]+")   # A `tools.<tool>` entry in a binding: safe in a comma list and in YAML
@@ -1461,6 +1462,12 @@ def check_integrity(kit: Kit, report: Report) -> None:
         elif file_hash(path) != digest:
             report.error(f"kit file edited locally: {rel(path, kit.project)} (kit files are read-only; "
                          "propose the change upstream with kit-upstream-propose)")
+    known = {"MANIFEST.json", *manifest.get("files", {})}
+    for path in sorted(p for p in KIT_ROOT.rglob("*") if p.is_file()):
+        relpath = rel(path, KIT_ROOT)
+        if relpath not in known and LEFTOVERS.isdisjoint(relpath.split("/")):
+            report.error(f"kit file added locally: {rel(path, kit.project)} (kit files are read-only; move it into "
+                         ".ai/project/, and propose it upstream with kit-upstream-propose when every project needs it)")
 
 
 def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
@@ -1870,7 +1877,7 @@ def copy_payload(src_root: Path, dest: Path) -> dict[str, str]:
         src = src_root / item
         if not src.exists():
             continue
-        files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() and LEFTOVERS.isdisjoint(p.parts))
         for path in files:
             relpath = rel(path, src_root)
             target = dest / relpath
@@ -2154,7 +2161,7 @@ def cmd_update(kit: Kit, source: str | None, ref: str | None) -> int:
     check_integrity(kit, report)
     if report.errors:
         report.emit()
-        print("update aborted: restore or upstream the local kit edits first")
+        print("update aborted: undo the local changes to the kit first, as each error says")
         return 1
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(source)
