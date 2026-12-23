@@ -14,12 +14,20 @@ permissions:
 jobs:
   check:
     if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }  # the oldest version README.md supports
+          - { os: ubuntu-latest, python: "3.x" }  # the newest stable version
+          - { os: windows-latest, python: "3.x" }
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
+          check-latest: true  # "3.x" alone takes the newest version the runner image already has
       - name: Unit tests
         run: python -m unittest discover -s tools/tests -v
       - name: Kit check (schemas, links, budgets, generated drift)
@@ -32,10 +40,10 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.x"
       - name: List overdue files and tech radar items
         id: fresh
         # Without --strict the command fails only when the tool itself does, which ends the job here instead of

@@ -81,6 +81,13 @@ class FrontmatterTests(unittest.TestCase):
                 self.assertTrue(problems[0].startswith(f"frontmatter {expected}"), problems[0])
 
 
+class PathTests(unittest.TestCase):
+    def test_a_path_on_another_drive_stays_absolute(self) -> None:
+        self.assertEqual(agentkit.rel(TOOLS / "agentkit.py", agentkit.KIT_ROOT), "tools/agentkit.py")
+        with mock.patch.object(agentkit.os.path, "relpath", side_effect=ValueError("path is on mount 'D:', start on mount 'C:'")):
+            self.assertEqual(agentkit.rel(agentkit.KIT_ROOT, Path(tempfile.gettempdir())), agentkit.KIT_ROOT.as_posix())
+
+
 class LinkTests(unittest.TestCase):
     def test_rewrite_to_project_root(self) -> None:
         project = Path("/p")

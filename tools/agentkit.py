@@ -192,7 +192,11 @@ def posix(path: str | Path) -> str:
 
 
 def rel(path: Path, base: Path) -> str:
-    return posix(os.path.relpath(path, base))
+    """The path from `base`, or the full path when none leads there, as from one Windows drive to another."""
+    try:
+        return posix(os.path.relpath(path, base))
+    except ValueError:
+        return posix(os.path.abspath(path))
 
 
 def plain(data: bytes) -> bytes:
