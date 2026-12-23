@@ -67,7 +67,7 @@ Open the project with your AI tool and ask it to **run the `kit-install` skill**
 
 - reads the codebase and fills in `.ai/project/profile.toml`: the language for reports, build and test commands, the active roles, the paths and stack packs each role owns, the branches, hosting, and docs it finds, and the issue and worktree policy you choose;
 - moves the content of hand-written instruction files into `.ai/project/`, deleting those files only after you confirm;
-- proposes the repository settings the chosen workflow needs (a separate integration branch as the default branch when you choose one, automatic deletion of merged branches) and applies them only after you confirm.
+- proposes the repository settings the chosen workflow needs (a separate integration branch as the default branch when you choose one, with merge commits allowed, and automatic deletion of merged branches) and applies them only after you confirm.
 
 To configure by hand, edit `.ai/project/profile.toml` (every key is documented in `.ai/kit/core/templates/project/profile.toml`) and run `python .ai/kit/tools/agentkit.py sync`.
 

@@ -63,7 +63,7 @@ git log --oneline --no-merges origin/<integration_branch>..origin/<release_branc
 1. Cut a task branch from `origin/<integration_branch>` and run `git merge --no-ff origin/<release_branch>` on it; settle conflicts with `git-conflict-resolve`, then verify.
 2. Open its pull request into the integration branch and merge it with a merge commit, for the reason in «Promotion». With `hosting.platform = "none"`, merge it like any unit. The command above then lists nothing.
 
-When a listed commit reverts work that a promotion shipped, the merge back removes that work from the integration branch too: ask the user first whether it should stay there.
+When a listed commit reverts work that a promotion shipped, the merge back removes that work from the integration branch too: ask the user first whether it should stay there. When it should, revert that commit on the merge back's task branch before opening its pull request.
 
 ## Version Numbers
 

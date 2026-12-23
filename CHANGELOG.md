@@ -10,6 +10,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 - `release.md` gains «Urgent Fixes» and «Merge Back», and «Pull Request Targets» in `issues-and-prs.md` allows an urgent fix's task branch into the release branch once the user decided it cannot wait. `git-workflow.md`, `request-lifecycle.md`, `AGENTS.md`, `git-branch-start`, `github-pr-create`, `git-conflict-resolve`, `git-worktree-cleanup`, and the `release-manager` card, which now owns urgent-fix merges and merge backs, follow. A merge back runs on a task branch cut from the integration branch, so the release branch is never the head of a pull request, which head-branch deletion could delete. Before, `release.md` told an agent to merge the release branch back while «Pull Request Targets» forbade both that and the pull request of the urgent fix itself. (minor)
 - `release.md` says a promotion merges with a merge commit, never by squash or rebase, and `release-cut` checks it, and also checks before a release that the release branch holds no commit the integration branch lacks. «Repository Settings» in `issues-and-prs.md` lists merge commits as allowed when the two branches differ. Before, only projects without a hosting platform were told how to merge a promotion; after a squash merge, the next release listed released commits again and the next promotion could conflict. (patch)
 
+### Migration
+1. When `hosting.platform` is `"github"` and `policy.release_branch` differs from `policy.integration_branch`, run `gh repo view --json mergeCommitAllowed`. When it prints `false`, ask the user to allow merge commits, and after they confirm run `gh repo edit --enable-merge-commit`.
+
 ## [1.4.2] - 2026-12-06
 
 ### Changed
