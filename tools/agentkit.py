@@ -1376,7 +1376,7 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
             report.error(f"generated file out of date: {relpath} (run sync)")
     for relpath in old:
         if relpath not in renderer.files and (kit.project / relpath).exists():
-            if hand_written(kit, relpath, managed=True):
+            if kept_when_stale(kit, relpath):
                 report.error(f"hand-written file still listed as generated: {relpath} (run sync; it keeps the file)")
             else:
                 report.error(f"stale generated file: {relpath} (run sync)")
@@ -1597,10 +1597,18 @@ def hand_written(kit: Kit, relpath: str, managed: bool) -> bool:
     """Whether the file at a generated path was written by someone else, so sync must not overwrite or delete it.
 
     `managed` says that the last sync generated this path. There, a missing mark proves nothing for a file that is
-    rendered without one."""
+    rendered without one. An empty file holds nothing to protect."""
     path = kit.project / relpath
-    return (path.is_file() and path.suffix in MARKED_SUFFIXES and (carries_mark(relpath) or not managed)
-            and GEN_MARK.encode() not in path.read_bytes())
+    if not path.is_file() or path.suffix not in MARKED_SUFFIXES or (managed and not carries_mark(relpath)):
+        return False
+    content = path.read_bytes()
+    return bool(content.strip()) and GEN_MARK.encode() not in content
+
+
+def kept_when_stale(kit: Kit, relpath: str) -> bool:
+    """Whether sync leaves an existing file it no longer generates: hand-written, or part of a skill whose SKILL.md is."""
+    skill = "/".join([*relpath.split("/")[:3], "SKILL.md"])
+    return hand_written(kit, relpath if carries_mark(relpath) else skill, managed=True)
 
 
 # --------------------------------------------------------------------------- commands
@@ -1633,7 +1641,7 @@ def cmd_sync(kit: Kit) -> int:
     removed = 0
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
-        if hand_written(kit, relpath, managed=True):
+        if path.exists() and kept_when_stale(kit, relpath):
             print(f"kept hand-written file {relpath}, which sync no longer generates")
         elif path.exists():
             path.unlink()

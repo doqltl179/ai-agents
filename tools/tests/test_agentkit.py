@@ -750,8 +750,8 @@ class InstallTests(unittest.TestCase):
                 for path, content in written.items():
                     self.assertIn(wanted.format(path.relative_to(self.project).as_posix()), result.stdout)
                     self.assertEqual(path.read_bytes(), content)
-        for path in written:
-            path.unlink()
+        claude_md.unlink()
+        agent.write_bytes(b"")  # an interrupted write leaves nothing to protect
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
         self.assertIn("@AGENTS.md", claude_md.read_text(encoding="utf-8"))
@@ -794,6 +794,20 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(sync.returncode, 0, sync.stdout)
         self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "two\n")
         self.assertFalse((rendered / "data.json").exists())
+        # Supporting files carry no mark, so a hand-written SKILL.md protects the ones beside it.
+        shutil.copytree(skill, skill.with_name("other"))
+        other = skill.with_name("other") / "SKILL.md"
+        other.write_text(other.read_text(encoding="utf-8").replace("name: demo", "name: other"), encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (rendered / "SKILL.md").write_text("# Mine\n", encoding="utf-8")
+        (rendered / "notes.md").write_text("mine\n", encoding="utf-8")
+        shutil.rmtree(skill)
+        shutil.rmtree(skill.with_name("other"))
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "mine\n")
+        self.assertIn("kept hand-written file .claude/skills/demo/notes.md", sync.stdout)
+        self.assertFalse(rendered.with_name("other").exists())
 
     def test_minimal_profile_takes_defaults(self) -> None:
         self.install()
