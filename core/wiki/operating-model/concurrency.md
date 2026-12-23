@@ -11,7 +11,8 @@ Running units at the same time saves time only when they cannot corrupt each oth
 ## When
 
 - a request splits into two or more units,
-- deciding how many units or subagents to run at once on this machine.
+- deciding how many units or subagents to run at once on this machine,
+- one unit alone may need more memory than this machine has free.
 
 ## Route Away When
 
@@ -51,6 +52,7 @@ Every concurrent unit starts local processes: language servers, builds, test run
 3. Run at most the smallest of: the recommendation for the heaviest class among the ready units, `policy.max_parallel_units` when it is above 0, and the node budget.
 4. Re-check before each new wave. When memory pressure appears (swapping, killed processes, builds suddenly much slower), finish running units before starting more, and lower the limit.
 5. When capacity cannot be measured, run `heavy` units one at a time and at most two `standard` units together.
+6. A unit whose measured need is above the memory available now does not start as it is. An earlier run of the same step measures it: its peak use, or, when it ran alone and was killed for lack of memory, more than was available then. Split the unit with `work-decompose` into parts that each fit, start, and finish on their own, handing results on through files; a part that needs what another part holds in memory is still the same unit. When it cannot be split, stop and report the need and the available memory: which programs to close is the user's decision. When only the class figure below suggests that a unit does not fit, that is an estimate: follow what `agentkit.py capacity` prints for the class.
 
 <!-- agentkit:table capacity -->
 | Cost class | Memory per unit (GB) | Units per CPU core | Typical work |

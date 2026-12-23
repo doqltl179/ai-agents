@@ -22,7 +22,7 @@ This project uses agentkit: a shared wiki of rules, agent roles, skills, and sta
 | Act as an owner, delegate, or hand off | [delegation.md](core/wiki/operating-model/delegation.md), [handoff-contract.md](core/wiki/operating-model/handoff-contract.md) |
 | Plan non-trivial work | [planning.md](core/wiki/workflows/planning.md) |
 | Decide how much a change may touch | [change-scope.md](core/wiki/workflows/change-scope.md) |
-| Run several units or agents at the same time | [concurrency.md](core/wiki/operating-model/concurrency.md) |
+| Run several units or agents at the same time, or one step that may not fit in memory | [concurrency.md](core/wiki/operating-model/concurrency.md) |
 | Add a dependency, change a public interface, or migrate data | [code-changes.md](core/wiki/workflows/code-changes.md) |
 | Start a unit (worktree, task branch) or commit | [git-workflow.md](core/wiki/workflows/git-workflow.md) |
 | Open or handle an issue or pull request | [issues-and-prs.md](core/wiki/workflows/issues-and-prs.md) |
