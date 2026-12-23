@@ -1022,6 +1022,8 @@ def validate(kit: Kit, report: Report) -> None:
     for what, doc, first in kit.duplicates:
         report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
                      f"rename {'this one' if doc.origin == 'project' else 'one of them'}")
+        for problem in doc.problems:   # The checks below see only the doc that has the name.
+            report.error(f"{rel(doc.path, kit.project)}: {problem}")
     for doc in kit.agents.values():
         m = doc.meta
         where = rel(doc.path, kit.project)

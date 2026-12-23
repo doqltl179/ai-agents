@@ -1196,7 +1196,7 @@ class InstallTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
         card.write_text('---\nname: code-reviewer\ndescription: "Reviews x. Use when y; not for z."\ndepartment: quality\n'
                         "tier: standard\naccess: read-only\n---\n\n# Reviewer\n", encoding="utf-8")
-        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: git\n---\n\n# Commit\n',
+        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Commit\n',
                          encoding="utf-8")
         for path in nameless:
             path.write_text('---\ndescription: "Does x. Use when y."\ncategory: docs\n---\n\n# X\n', encoding="utf-8")
@@ -1208,6 +1208,8 @@ class InstallTests(unittest.TestCase):
                               "(also .ai/kit/core/agents/quality/code-reviewer.md)", result.stdout)
                 self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: duplicate skill name 'git-commit' "
                               "(also .ai/kit/core/skills/git-commit/SKILL.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: frontmatter line 4: 'category' starts a block",
+                              result.stdout, "the other mistakes of a duplicate show in the same run")
                 self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
                 self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)
         self.assertEqual([path.read_text(encoding="utf-8") for path in rendered], before)
