@@ -135,7 +135,7 @@ With head-branch deletion on («Repository Settings» in [issues-and-prs.md](iss
 Stop and report instead of improvising when:
 
 - a commit is about to land on a protected branch, other than the empty bootstrap commit «Branch Policy» allows or the approved merge of «Scaling The Order» in request-lifecycle.md or of «Promotion» or «Urgent Fixes» in release.md with `hosting.platform = "none"`, or project files are about to be edited in the main checkout while `policy.worktrees` is on or another unit runs at the same time,
-- the branch or worktree does not match the unit or the naming pattern,
+- the branch or worktree does not match the unit, or a branch the unit created does not match the naming pattern,
 - local and remote state diverged, or a push would overwrite remote work,
 - files cannot be attributed to the current concern,
 - verification or a required review is missing for what is about to be pushed.
