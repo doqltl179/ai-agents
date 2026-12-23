@@ -1023,6 +1023,38 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((rendered / "run.sh").read_bytes(), b"from the overlay\n")
         self.assertEqual((rendered / "empty.txt").read_bytes(), b"from the overlay\n")
         self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        # Without the manifest, sync cannot know that it wrote run.sh itself, so the message names that cause.
+        (self.project / ".ai" / "generated" / "manifest.json").unlink()
+        (skill / "run.sh").write_bytes(b"changed in the overlay\n")
+        for command, code in (("check", 1), ("sync", 2)):
+            with self.subTest(command=command, manifest="missing"):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertRegex(result.stdout, r"demo/run\.sh.*; \.ai/generated/manifest\.json is missing")
+
+    def test_leftovers_in_a_skill_folder_are_no_skill_files(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "scripts" / "main.py").write_text("x = 1\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        leftovers = (".DS_Store", "scripts/__pycache__/main.cpython-312.pyc")
+        for folder, content in ((skill, b"source"), (rendered, b"rendered")):  # Both copies ran, or were opened.
+            for relpath in leftovers:
+                (folder / relpath).parent.mkdir(exist_ok=True)
+                (folder / relpath).write_bytes(content)
+        for command in ("check", "sync"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("warning:", result.stdout)
+        files = agentkit.json.loads((self.project / ".ai/generated/manifest.json").read_text(encoding="utf-8"))["files"]
+        self.assertEqual([path for path in files if "/demo/" in path],
+                         [".claude/skills/demo/SKILL.md", ".claude/skills/demo/scripts/main.py"])
 
     def test_unreadable_manifest_is_named_as_the_cause(self) -> None:
         self.install("claude")

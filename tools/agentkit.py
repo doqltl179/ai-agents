@@ -876,7 +876,7 @@ class Renderer:
         src_dir = doc.path.parent
         dest_dir = self.p / root / name
         for path in sorted(src_dir.rglob("*")):
-            if not path.is_file():
+            if not path.is_file() or LEFTOVER_RE.search(rel(path, src_dir)):
                 continue
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
             if path.name == "SKILL.md":
@@ -1384,7 +1384,8 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
         if relpath.startswith(".ai/") or (worktrees and relpath.startswith(worktrees + "/")):
             continue
         name = composed(relpath)
-        if name in managed or not any(p.match(name) for p in patterns) or any(k.match(name) for k in keep):
+        if name in managed or not any(p.match(name) for p in patterns) or any(k.match(name) for k in keep) \
+                or LEFTOVER_RE.search(name):
             continue
         path = kit.project / relpath
         # Tracked but deleted in the working tree, or a name this system cannot hold: Path.is_file() may raise for that.
@@ -1493,7 +1494,7 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
             continue
         if hand_written(kit, relpath, relpath in old, content):
             report.error(f"hand-written file at a generated path: {relpath} (sync refuses to overwrite it; move its "
-                         "unique content into .ai/project/, delete it, and run sync)")
+                         "unique content into .ai/project/, delete it, and run sync)" + manifest_note(kit, relpath))
             continue
         current = path.read_bytes() if isinstance(content, bytes) else read_text(path)
         if current != content:
@@ -1714,7 +1715,8 @@ def load_manifest(kit: Kit, report: Report | None = None) -> list[str]:
     if report:
         report.error(f"{rel(path, kit.project)} cannot be read ({problem}), so sync cannot tell the files it generated from "
                      "hand-written ones. After a merge conflict, delete the marker lines and keep the entries of both "
-                     "sides as valid JSON; otherwise restore the file from git. Then run sync")
+                     "sides as valid JSON; otherwise restore the file from git, or delete it when git has no copy: sync "
+                     "then leaves the files it no longer generates for you to delete. Then run sync")
     return []
 
 
@@ -1746,10 +1748,23 @@ def hand_written(kit: Kit, relpath: str, managed: bool, content: str | bytes = b
     return plain(current) != plain(content if isinstance(content, bytes) else content.encode("utf-8"))
 
 
+def skill_md(relpath: str) -> str:
+    """The SKILL.md of the rendered skill this file is part of."""
+    return "/".join([*relpath.split("/")[:3], "SKILL.md"])
+
+
 def kept_when_stale(kit: Kit, relpath: str) -> bool:
     """Whether sync leaves an existing file it no longer generates: hand-written, or part of a skill whose SKILL.md is."""
-    skill = "/".join([*relpath.split("/")[:3], "SKILL.md"])
-    return hand_written(kit, relpath if carries_mark(relpath) else skill, managed=True)
+    return hand_written(kit, relpath if carries_mark(relpath) else skill_md(relpath), managed=True)
+
+
+def manifest_note(kit: Kit, relpath: str) -> str:
+    """What to add when a file is called hand-written: without a manifest, a skill's file may be one sync wrote before."""
+    if (kit.generated / "manifest.json").exists() or carries_mark(relpath) or not (kit.project / skill_md(relpath)).is_file() \
+            or hand_written(kit, skill_md(relpath), managed=False):
+        return ""
+    return ("; .ai/generated/manifest.json is missing and sync wrote this skill's SKILL.md, so this file may be sync's own "
+            "too: then only delete it, or restore the manifest from git")
 
 
 # --------------------------------------------------------------------------- commands
@@ -1766,7 +1781,7 @@ def cmd_sync(kit: Kit) -> int:
     if blocked:
         for relpath in blocked:
             print(f"error: refusing to overwrite hand-written file {relpath}; move its unique content into "
-                  ".ai/project/ (see the kit-install skill), delete it, and run sync again")
+                  ".ai/project/ (see the kit-install skill), delete it, and run sync again" + manifest_note(kit, relpath))
         return 2
     written = 0
     for relpath, content in renderer.files.items():
