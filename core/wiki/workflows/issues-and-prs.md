@@ -31,8 +31,9 @@ The workflow assumes these hosting settings. Changing them affects everyone usin
 | Branches | `policy.integration_branch` and `policy.release_branch` exist on the remote | Units start from and return to the integration branch; promotion targets the release branch |
 | Default branch | `policy.integration_branch` | New pull requests target it, and closing keywords close issues when a unit merges |
 | Delete head branches after merge | on | A merged task branch disappears, so every unit starts fresh from the latest integration branch instead of reusing an old branch |
+| Merge commits | allowed, when the two branches differ | A promotion and a merge back need them («Promotion» and «Merge Back» in [release.md](release.md)) |
 
-On GitHub: `gh repo edit --default-branch <integration_branch> --delete-branch-on-merge`; confirm with `gh repo view --json defaultBranchRef,deleteBranchOnMerge`. When one of the two branches is missing, create it from the other and push it, after confirmation; when there is no other, ask the user which branch to start from. Branch protection rules (required reviews or checks) are the user's decision.
+On GitHub: `gh repo edit --default-branch <integration_branch> --delete-branch-on-merge`, plus `--enable-merge-commit` when merge commits are off; confirm with `gh repo view --json defaultBranchRef,deleteBranchOnMerge,mergeCommitAllowed`. When one of the two branches is missing, create it from the other and push it, after confirmation; when there is no other, ask the user which branch to start from. Branch protection rules (required reviews or checks, blocked deletion) are the user's decision.
 
 ## Issue Body
 
@@ -75,10 +76,11 @@ Register as an issue: work deliberately deferred, defects or doc/code mismatches
 
 | Head | Base | When |
 |---|---|---|
-| A unit's task branch | `policy.integration_branch` | Every unit, always |
-| `policy.integration_branch` | `policy.release_branch` | A promotion, only as part of a requested release ([release.md](release.md)) |
+| A unit's task branch | `policy.integration_branch` | Every unit except an urgent fix; also to merge the release branch back («Merge Back» in [release.md](release.md)) |
+| `policy.integration_branch` | `policy.release_branch` | A promotion, only as part of a requested release (release.md) |
+| An urgent fix's task branch | `policy.release_branch` | Only after the user decided that the fix cannot wait for a promotion («Urgent Fixes» in release.md) |
 
-No other combination. A pull request from a task branch into the release branch is a stop condition, not a shortcut. Pass `--base` explicitly; the platform's default base may be the release branch.
+No other combination. Without that decision, a pull request from a task branch into the release branch is a stop condition, not a shortcut. The release branch is never the head: with head-branch deletion on, the platform can delete it when the pull request merges. Pass `--base` explicitly; the platform's default base may be the release branch.
 
 ## Pull Request Body
 

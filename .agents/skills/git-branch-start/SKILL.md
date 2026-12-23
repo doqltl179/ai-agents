@@ -19,7 +19,8 @@ description: "Start a unit's workspace: run the preflight in the main checkout, 
 ## Inputs
 - The unit's issue number and title, or a one-line goal when it has no issue, and its branch `<type>` per «Branch Policy» in [git-workflow.md](core/wiki/workflows/git-workflow.md).
 - Whether the unit runs at the same time as another unit, from the plan or the dispatch packet; «Worktrees» in [git-workflow.md](core/wiki/workflows/git-workflow.md) decides whether it needs a worktree.
-- From the profile: `policy.integration_branch`, `policy.worktrees`, `policy.worktree_root`, `policy.branch_pattern`, `policy.protected_branches`.
+- Whether the unit is an urgent fix («Urgent Fixes» in [release.md](core/wiki/workflows/release.md)): steps 4 and 5 then create its branch from `origin/<release_branch>` instead of `origin/<integration_branch>`.
+- From the profile: `policy.integration_branch`, `policy.release_branch`, `policy.worktrees`, `policy.worktree_root`, `policy.branch_pattern`, `policy.protected_branches`.
 
 ## Steps
 1. In the main checkout, run «Preflight» in [git-workflow.md](core/wiki/workflows/git-workflow.md). If anything is unexpected, stop per «Stop Conditions» and report the exact output; do not stash, reset, or discard work this task did not create.
@@ -31,5 +32,5 @@ description: "Start a unit's workspace: run the preflight in the main checkout, 
 7. Confirm `git branch --show-current` prints `<name>` and `git status --short` prints nothing.
 
 ## Output
-- The worktree path (or "in place"), the task branch name, the issue number when the unit has one, and the integration-branch commit it starts from (`git rev-parse --short HEAD`).
+- The worktree path (or "in place"), the task branch name, the issue number when the unit has one, and the commit it starts from (`git rev-parse --short HEAD`).
 - Any preflight finding that stopped or changed the procedure.
