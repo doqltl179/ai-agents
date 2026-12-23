@@ -31,6 +31,9 @@ Applies when maintaining the kit repository; in an installed project this page i
 
 ## Watchlist
 
+`agentkit.py freshness` lists the items whose next check is overdue.
+
+<!-- agentkit:table watchlist -->
 | Item | Kind | Status | Sources | Kit files affected | Last checked | Check every (days) |
 |---|---|---|---|---|---|---|
 | Claude Code | AI tool | `supported` | [docs](https://code.claude.com/docs/en/overview), [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) | `tools/agentkit.py` adapters, [tool-adapters.md](../integration/tool-adapters.md) | 2026-10-09 | 30 |

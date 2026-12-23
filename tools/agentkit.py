@@ -32,6 +32,7 @@ import tomllib  # noqa: E402
 
 KIT_ROOT = Path(__file__).resolve().parent.parent
 CORE = KIT_ROOT / "core"
+RADAR = CORE / "wiki" / "evolution" / "tech-radar.md"
 GEN_MARK = "agentkit:generated"
 PAYLOAD = ["core", "tools/agentkit.py", "VERSION", "CHANGELOG.md", "LICENSE"]
 # Files that Python, an operating system, or an editor leaves in any folder; nobody wrote them. Only `__pycache__` counts
@@ -1140,6 +1141,8 @@ def validate(kit: Kit, report: Report) -> None:
         if doc.origin == "project" and bool(vol) != bool(rev):
             report.warn(f"{where}: freshness tracks an overlay file only with both 'volatility' and 'reviewed'; add the "
                         f"missing one or remove '{'volatility' if vol else 'reviewed'}'")
+    for problem in radar_items(kit)[1]:
+        report.error(problem)
     known = len(report.errors)
     check_profile_shape(report, kit.user_profile, profile_schema(kit.default_profile))
     if len(report.errors) > known:
@@ -1533,6 +1536,22 @@ def overdue(kit: Kit, include_core: bool) -> list[tuple[dt.date, str, str]]:
     return sorted(rows)
 
 
+def radar_items(kit: Kit) -> tuple[list[tuple[dt.date, str, str]], list[str]]:
+    """The due date, interval, and name of each tech radar item, and a problem for each row that cannot be read.
+
+    Empty in an installed project: its radar is read-only, and scanning is the kit repository's work.
+    """
+    items, problems = [], []
+    for cells in parse_table(RADAR, "watchlist") if kit.kit_repo else []:
+        checked = parse_date(cells[-2]) if len(cells) > 2 else None
+        if checked and cells[-1].isdecimal():
+            items.append((checked + dt.timedelta(days=int(cells[-1])), f"{cells[-1]} days", f"tech radar: {cells[0]}"))
+        else:
+            problems.append(f"{rel(RADAR, kit.project)}: watchlist item '{cells[0]}' must end with the date of its last "
+                            "check in YYYY-MM-DD and a number of days")
+    return sorted(items), problems
+
+
 # --------------------------------------------------------------------------- excerpts and stamps
 
 STAMP_LEN = 12           # Hex digits of file_hash in a stamp; MANIFEST.json holds the full digest of the same hash.
@@ -1845,12 +1864,17 @@ def cmd_check(kit: Kit) -> int:
 
 def cmd_freshness(kit: Kit, show_all: bool, strict: bool, include_kit: bool) -> int:
     rows = overdue(kit, include_core=kit.kit_repo or include_kit)
-    late = [r for r in rows if r[0] < today()]
-    shown = rows if show_all else late
-    for due, vol, path in shown:
+    items, problems = radar_items(kit)
+    if problems:
+        raise SystemExit("agentkit: " + "\n".join(problems))
+    late = [r for r in [*rows, *items] if r[0] < today()]
+    for due, every, name in [*rows, *items] if show_all else late:
         status = "OVERDUE" if due < today() else "ok"
-        print(f"{status:8} due {due.isoformat()}  {vol:9} {path}")
-    print(f"{len(late)} overdue of {len(rows)} tracked file(s)")
+        print(f"{status:8} due {due.isoformat()}  {every:9} {name}")
+    late_items = sum(due < today() for due, _, _ in items)
+    print(f"{len(late) - late_items} overdue of {len(rows)} tracked file(s)")
+    if items:
+        print(f"{late_items} overdue of {len(items)} tech radar item(s)" + (" (run kit-trend-scan)" if late_items else ""))
     return 1 if strict and late else 0
 
 
@@ -2284,9 +2308,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("sync", help="render every generated file from the kit and the project overlay")
     sub.add_parser("check", help="validate sources, links, budgets, drift, and kit integrity")
     sub.add_parser("capacity", help="report CPU and memory and the recommended number of concurrent units")
-    fresh = sub.add_parser("freshness", help="list files due or overdue for review")
-    fresh.add_argument("--all", action="store_true", help="show every tracked file, not only overdue ones")
-    fresh.add_argument("--strict", action="store_true", help="exit 1 when any file is overdue")
+    fresh = sub.add_parser("freshness", help="list files overdue for review and, in the kit repository, tech radar "
+                                               "items overdue for a scan")
+    fresh.add_argument("--all", action="store_true", help="show everything tracked, not only what is overdue")
+    fresh.add_argument("--strict", action="store_true", help="exit 1 when anything is overdue")
     fresh.add_argument("--kit", action="store_true", help="include kit files in an installed project")
     exc = sub.add_parser("excerpt", help="print sections or line ranges of files from the current checkout, "
                                          "each with its stamp and review state, for a handoff packet; a part over "
