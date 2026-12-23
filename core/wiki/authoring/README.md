@@ -19,8 +19,8 @@ Open this section before adding or changing any agent-facing file in `core/` or 
 
 ## Frontmatter Form
 
-`agentkit.py` reads only this part of YAML; `sync` and `check` stop on any other form in a file of the four types.
+`agentkit.py` reads only a part of YAML in the files of the four types:
 
-- One `key: value` per line, starting at the left margin. Put the value in double quotes when it holds special characters.
+- One `key: value` per line, starting at the left margin, with a space after the colon and no quotes around the key. Put the value in double quotes when it holds special characters. No key appears twice.
 - A list is `[a, b]` on one line, or `- item` lines below `key:`.
-- Not read: a block scalar (`|` or `>`), a value that runs over several lines, and nested keys.
+- `sync` and `check` stop on a block scalar (`|` or `>`), a value that runs over several lines, and nested keys.
