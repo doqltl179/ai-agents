@@ -17,7 +17,7 @@ description: "Bring base-branch changes into a task branch by merging, read the 
 - Resolving needs a decision about product behavior → pause per «Stop, Pause, or Proceed» in [integrity.md](core/wiki/principles/integrity.md).
 
 ## Inputs
-- The head (task) branch and its base: the one its pull request names or, before there is one, the one «Pull Request Targets» in [issues-and-prs.md](core/wiki/workflows/issues-and-prs.md) gives (`policy.integration_branch`, except for an urgent fix).
+- The head (task) branch and its base: the one its pull request names or, before there is one, the one «Pull Request Targets» in [issues-and-prs.md](core/wiki/workflows/issues-and-prs.md) gives (`policy.integration_branch`, except for an urgent fix). For a stacked unit («Stacked Units» in [concurrency.md](core/wiki/operating-model/concurrency.md)), step 2 merges `<predecessor>` instead while that has not merged; when the unit conflicts with the base, run this skill on the predecessor first. When the predecessor was squashed or rebased, run it twice: for the predecessor's last commit, then for `origin/<base>`.
 - The linked pull request and issues, if any.
 - The verification commands for the affected change types.
 

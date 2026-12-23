@@ -43,5 +43,6 @@ This page owns the order of steps. Each step links to the page or skill that own
 - With `hosting.platform = "none"`, `github-issue-create` is not rendered: an item that a step, page, or skill would register with it, such as a leftover, a follow-up, or a deferred change, is listed in the unit's report to the user instead, and in its plan while the unit runs, when it has one.
 - With `policy.worktrees` off, step 5 cuts the task branch in the current checkout, unless «Worktrees» in [git-workflow.md](../workflows/git-workflow.md) still gives the unit a worktree.
 - An urgent fix takes the release branch in place of the integration branch in steps 5 and 11: «Urgent Fixes» in [release.md](../workflows/release.md).
+- A unit stacked on an unmerged one starts from that unit's branch in step 5: «Stacked Units» in [concurrency.md](concurrency.md).
 - Promotion from the integration branch to the release branch is never part of a unit; it is a release, started only on request ([release.md](../workflows/release.md)).
 - Device, deployment, or other long-running runs happen only when the request or the plan names them.

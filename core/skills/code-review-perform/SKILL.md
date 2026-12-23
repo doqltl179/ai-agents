@@ -24,7 +24,7 @@ reviewed: 2026-10-09
 
 ## Steps
 1. Apply «Review Protocol» in [review.md](../../wiki/workflows/review.md) throughout.
-2. Pin the target to exact commit IDs: `git rev-parse <base> <head>` and `git log --oneline <base>..<head>`. For a pull request, read the head SHA from `gh pr view <number> --json headRefOid,baseRefName`. Record the IDs; never review a branch name that can move.
+2. Pin the target to exact commit IDs. For a unit or a pull request, compare as «Unit Range» in [git-workflow.md](../../wiki/workflows/git-workflow.md) says: `git fetch origin`, then `git rev-parse origin/<base> <head>`; a pull request's `<head>` and `<base>` come from `gh pr view <number> --json headRefOid,baseRefName`. For a stacked unit whose predecessor has not merged, `<predecessor>` takes the place of `origin/<base>` («Stacked Units» in [concurrency.md](../../wiki/operating-model/concurrency.md)). Record the two IDs, use them for `<base>` and `<head>` from here on, and list the commits: `git log --oneline <base>..<head>`. Never review a branch name that can move.
 3. Read the intent and acceptance criteria before the diff, so every finding is judged against what was asked.
 4. Read the diff: `git diff --stat <base>...<head>`, then each file in full. Open callers and contracts of any changed function whose use is not visible in the diff.
 5. Name the riskiest claim (the change most likely to be wrong and costly) and run the cheapest check that would expose it, choosing from `commands.test`, `commands.typecheck`, `commands.lint`, or `commands.build`. Record it per «Evidence Format» in [verification.md](../../wiki/workflows/verification.md); if it cannot run, follow «When Verification Cannot Run» on the same page.

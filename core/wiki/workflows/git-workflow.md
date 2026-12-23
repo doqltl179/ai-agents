@@ -1,5 +1,5 @@
 ---
-owns: "Local Git policy: branch roles, preflight, per-unit worktrees and task branches, the work folders units make, commit convention, staging, setting changes aside, integrating base changes, cleanup, and stop conditions"
+owns: "Local Git policy: branch roles, preflight, per-unit worktrees and task branches, the work folders units make, commit convention, staging, setting changes aside, integrating base changes, a unit's range, cleanup, and stop conditions"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -16,13 +16,13 @@ Branch names and switches come from the profile: `policy.integration_branch`, `p
 
 - issues, pull request targets, and labels: [issues-and-prs.md](issues-and-prs.md),
 - versions, tags, promotion to the release branch, urgent fixes, and merging the release branch back: [release.md](release.md),
-- parallel units and fan-in: [concurrency.md](../operating-model/concurrency.md).
+- parallel units, stacked units, and fan-in: [concurrency.md](../operating-model/concurrency.md).
 
 ## Branch Policy
 
 | Branch | Role |
 |---|---|
-| `policy.integration_branch` | Development. Every unit starts from it and its pull request targets it, except an urgent fix («Urgent Fixes» in [release.md](release.md)) |
+| `policy.integration_branch` | Development. Every unit starts from it and its pull request targets it, except an urgent fix («Urgent Fixes» in [release.md](release.md)); a stacked unit starts from another unit's task branch («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)) |
 | `policy.release_branch` | Release. When it differs from the integration branch, changes arrive only through a promotion from it or an urgent fix («Promotion» and «Urgent Fixes» in release.md) |
 | Task branch | One per unit, named by `policy.branch_pattern`, in the unit's own worktree when «Worktrees» gives it one |
 
@@ -43,7 +43,7 @@ Stop if the checkout is not the one expected for this step, holds changes you ca
 
 ## Worktrees
 
-Every unit runs in its own worktree when `policy.worktrees` is on, and also when it runs at the same time as another unit, whatever the policy says:
+Every unit runs in its own worktree when `policy.worktrees` is on, and also when it runs at the same time as another unit or works on a pull request from someone else's fork (`github-pr-review-respond` then creates it, from that pull request), whatever the policy says:
 
 ```bash
 git fetch origin
@@ -75,7 +75,7 @@ A work folder holds what a unit makes for its own run and throws away afterward:
 
 ## Task Branch
 
-Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The one exception is an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)). To build on an unmerged unit, stack the new branch on that unit's branch and state the merge order in both pull requests.
+Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The two exceptions are an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)), and a stacked unit, cut from the unmerged unit it builds on («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)).
 
 ## Commit Convention
 
@@ -114,10 +114,18 @@ To leave a change for later, commit it on the task branch.
 
 ## Integrating Base Changes
 
-- To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
-- Rebasing is acceptable only on local, unpushed commits.
+- To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`; for a stacked unit, «Stacked Units» in [concurrency.md](../operating-model/concurrency.md) says what to merge). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
+- Rebasing is acceptable only on local, unpushed commits that no unit is stacked on.
 - Resolve conflicts by reading both sides' intent (commit messages, linked issues, docs); never drop a side silently. The `git-conflict-resolve` skill walks this.
 - Re-run verification after every merge; two passing sides do not guarantee a passing merge.
+
+## Unit Range
+
+After `git fetch origin`, `git log --oneline origin/<base>..<branch>` lists a unit's commits and `git diff origin/<base>...<branch>` shows its whole change. `<base>` is the branch the unit's pull request targets («Pull Request Targets» in [issues-and-prs.md](issues-and-prs.md)).
+
+- Never compare with the local `<base>`. Why: it moves only when the main checkout is updated, so the commits of other units that merged since then look like this unit's.
+- When the repository has no `origin`, skip the fetch and compare with the local `<base>`: units merge there.
+- The range of a stacked unit starts at another branch: «Stacked Units» in [concurrency.md](../operating-model/concurrency.md).
 
 ## Cleanup
 
@@ -127,15 +135,15 @@ With head-branch deletion on («Repository Settings» in [issues-and-prs.md](iss
 - the worktree has no uncommitted or untracked changes,
 - no other worktree lies inside the worktree,
 - the main checkout is on the integration branch, or on the task branch for a unit without a worktree,
-- no open pull request is stacked on the branch,
+- no open pull request has the branch as its base, and no unmerged branch still needs it («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)),
 - this task created the worktree and branch.
 
 ## Stop Conditions
 
 Stop and report instead of improvising when:
 
-- a commit is about to land on a protected branch, other than the empty bootstrap commit «Branch Policy» allows or the approved merge of «Scaling The Order» in request-lifecycle.md or of «Promotion» or «Urgent Fixes» in release.md with `hosting.platform = "none"`, or project files are about to be edited in the main checkout while `policy.worktrees` is on or another unit runs at the same time,
-- the branch or worktree does not match the unit or the naming pattern,
+- a commit is about to land on a protected branch, other than the empty bootstrap commit «Branch Policy» allows or the approved merge of «Scaling The Order» in request-lifecycle.md or of «Promotion» or «Urgent Fixes» in release.md with `hosting.platform = "none"`, or project files are about to be edited in the main checkout while «Worktrees» gives the unit a worktree,
+- the branch or worktree does not match the unit, or a task branch cut for it does not match the naming pattern,
 - local and remote state diverged, or a push would overwrite remote work,
 - files cannot be attributed to the current concern,
 - verification or a required review is missing for what is about to be pushed.

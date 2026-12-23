@@ -37,6 +37,45 @@ class FrontmatterTests(unittest.TestCase):
         self.assertIsNone(meta)
         self.assertEqual(body, "# Title\n")
 
+    def problems(self, block: str) -> list[str]:
+        problems: list[str] = []
+        meta, _ = agentkit.parse_frontmatter(f"---\n{block}\nlast: x\n---\n", problems)
+        self.assertEqual(meta["last"], "x", "reading goes on after a problem")
+        return problems
+
+    def test_forms_that_are_read(self) -> None:
+        for block in ("a: b", "a: \"b: c\"", "a: 'it''s'", "a: [b, \"c, d\"]", "a:\n  - b\n  - \"c\"", "a:\n- b\n- c",
+                      "a:   # why\n  - b", "# note\n\na: b", "a:", "작성일: 2026-01-01", "last updated: b", "1st: b", "a.b : c",
+                      "a:b"):
+            with self.subTest(block=block):
+                self.assertEqual(self.problems(block), [])
+        self.assertEqual(agentkit.parse_frontmatter("---\na:  # why\n- b\n- c\n---\n")[0], {"a": ["b", "c"]})
+        self.assertEqual(agentkit.parse_frontmatter("---\nlast updated : b: c\n작성일: d\n---\n")[0],
+                         {"last updated": "b: c", "작성일": "d"})
+
+    def test_forms_that_are_not_read_are_reported_once_per_key(self) -> None:
+        cases = (("a: >-\n  b\n  c: d\n  - e", "line 2: 'a' starts a block scalar"),
+                 ("a: |\n  b\n\n  c", "line 2: 'a' starts a block scalar"),
+                 ("a: |2+\n    b", "line 2: 'a' starts a block scalar"),
+                 ("a:\n  - >\n    b\n  - c", "line 3: 'a' starts a block scalar"),
+                 ("a: b\n  c\n  d", "line 3: 'a' continues on this line"),
+                 ("a: b\n  - c", "line 3: 'a' continues on this line"),
+                 ("a:\n  b: c\n  d: e", "line 3: 'a' continues on this line"),
+                 ("a: \"b\n  c\"", "line 2: 'a' opens with `\"` but the line does not end with `\"`"),
+                 ("a: [b,\n  c]", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a: [\"b\"]  # c", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a b", 'line 2: "a b" is not `key: value`'),
+                 ("a: b\n- c", 'line 3: "- c" is not `key: value`'),
+                 ("a: b\n- c: d", 'line 3: "- c: d" is not `key: value`'),
+                 ('"a": b', 'line 2: "\\"a\\": b" is not `key: value`'),
+                 ("see https://e.com", 'line 2: "see https://e.com" is not `key: value`'),
+                 ("a: b\na: c", "line 3: 'a' appears a second time"))
+        for block, expected in cases:
+            with self.subTest(block=block):
+                problems = self.problems(block)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith(f"frontmatter {expected}"), problems[0])
+
 
 class LinkTests(unittest.TestCase):
     def test_rewrite_to_project_root(self) -> None:
@@ -173,6 +212,66 @@ class ProfileUpdateNoticeTests(unittest.TestCase):
         self.assertEqual(agentkit.toml_value({"README.md": "docs/{locale}/README.md"}),
                          '{ "README.md" = "docs/{locale}/README.md" }')
         self.assertEqual(agentkit.toml_value(0), "0")
+
+
+class ProfileShapeTests(unittest.TestCase):
+    TEMPLATE = agentkit.CORE / "templates" / "project" / "profile.toml"
+
+    def shape(self, text: str) -> agentkit.Report:
+        report = agentkit.Report()
+        schema = agentkit.profile_schema(agentkit.tomllib.loads(self.TEMPLATE.read_text(encoding="utf-8")))
+        agentkit.check_profile_shape(report, agentkit.tomllib.loads(text), schema)
+        return report
+
+    def test_template_and_project_named_entries_fit(self) -> None:
+        own = ('[commands]\ntest_editmode = "unity"\n[stack_paths]\npython = ["src/**"]\n[models.claude]\ndeep = "opus"\n'
+               '[bindings.x]\npaths = ["a/**"]\nstacks = []\ncommands = ["test"]\nnotes = "n"\ntools.claude = ["mcp__x__*"]\n'
+               '[[release.packages]]\nname = "a"\nversion_file = "b"\nchangelog = "c"\ntag_pattern = "a/v{version}"\n')
+        for text in (self.TEMPLATE.read_text(encoding="utf-8"), own, ""):
+            report = self.shape(text)
+            self.assertEqual((report.errors, report.warnings), ([], []))
+
+    def test_template_shows_every_key_of_the_open_parts(self) -> None:
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        for key in (*agentkit.PROFILE_OPEN["bindings"]["*"], *agentkit.PROFILE_OPEN["release"]["packages"][0]):
+            self.assertRegex(text, rf"(?m)^# {key}\b[.\w]* = ")
+        for section in agentkit.PROFILE_OPEN:
+            self.assertRegex(text, rf"(?m)^(# )?\[+{section}\b")
+
+    def test_unknown_keys_and_sections_are_warnings(self) -> None:
+        cases = (('[policy]\nintegration_brnch = "develop"',
+                  "profile policy.integration_brnch: the kit does not read this key; did you mean 'integration_branch'?"),
+                 ('[hostng]\nplatform = "github"', "profile [hostng]: the kit does not read this section; did you mean 'hosting'?"),
+                 ('[docs]\nlocales = ["ko"]', "profile docs.locales: the kit does not read this key"),   # Close to nothing
+                 ('[bindings.x]\npath = ["a/**"]',
+                  "profile bindings.x.path: the kit does not read this key; did you mean 'paths'?"),
+                 ('[[release.packages]]\nversion = "a"', "profile release.packages[0].version: the kit does not read this key"),
+                 ("qqq = 1", "profile qqq: the kit does not read this key"))
+        for text, expected in cases:
+            with self.subTest(text=text):
+                report = self.shape(text)
+                self.assertEqual(report.errors, [])
+                self.assertEqual(len(report.warnings), 1, report.warnings)
+                self.assertEqual(report.warnings[0], expected)
+
+    def test_values_of_another_type_are_errors(self) -> None:
+        cases = (('[policy]\nissue_first = "false"', 'policy.issue_first: must be true or false, without quotes, not "false"'),
+                 ('[policy]\nmax_parallel_units = "2"', 'policy.max_parallel_units: must be a whole number, without quotes, not "2"'),
+                 ("[policy]\nmax_parallel_units = true", "policy.max_parallel_units: must be a whole number, without quotes, not true"),
+                 ("[hosting]\nplatform = false", "hosting.platform: must be a string, not false"),
+                 ('[agents]\nenabled = "*"', 'agents.enabled: must be a list of strings, not "*"'),
+                 ("[hosting]\narea_labels = [1]", "hosting.area_labels: must be a list of strings, not [1]"),
+                 ('[commands]\nown = ["a"]', 'commands.own: must be a string, not ["a"]'),
+                 ('[stack_paths]\npython = "src/**"', 'stack_paths.python: must be a list of strings, not "src/**"'),
+                 ('[bindings.x]\npaths = "a/**"', 'bindings.x.paths: must be a list of strings, not "a/**"'),
+                 ('[bindings]\nx = ["a"]', 'bindings.x: must be a table, not ["a"]'),
+                 ("[models.claude]\ndeep = 1", "models.claude.deep: must be a string, not 1"),
+                 ('[release]\npackages = ["a"]', "release.packages: must be a list of tables, each under its own [[release.packages]]"),
+                 ("policy = 1", "policy: must be a table, not 1"))
+        for text, expected in cases:
+            with self.subTest(text=text):
+                report = self.shape(text)
+                self.assertEqual((report.errors, report.warnings), ([f"profile {expected}"], []))
 
 
 class OverlayTemplateTests(unittest.TestCase):
@@ -373,15 +472,20 @@ class KitRepositoryTests(unittest.TestCase):
         self.assertEqual([e.split(":")[0] for e in report.errors], ["core/START.md"])
         self.assertEqual(sorted(w.split(":")[0] for w in report.warnings), [".ai/project/lessons.md", "AGENTS.md"])
 
-    def test_platform_must_be_github_or_none(self) -> None:
-        for value, ok in (("github", True), ("none", True), ("gitlab", False), ("", False), ("None", False)):
-            with self.subTest(platform=value):
-                kit = agentkit.Kit(agentkit.KIT_ROOT)
-                kit.profile["hosting"]["platform"] = value
-                report = agentkit.Report()
-                agentkit.validate_profile(kit, report)
-                errors = [e for e in report.errors if e.startswith("profile hosting.platform:")]
-                self.assertEqual(errors, [] if ok else [f'profile hosting.platform: "{value}" is not one of "github", "none"'])
+    def test_keys_with_fixed_values(self) -> None:
+        cases = (("hosting", "platform", ("github", "none"), ("gitlab", "", "None")),
+                 ("policy", "commit_convention", ("conventional", "none"), ("convetional", "")),
+                 ("policy", "review_gate", ("all", "non-trivial", "none"), ("sometimes", "nontrivial", "")))
+        for section, key, allowed, refused in cases:
+            for value in (*allowed, *refused):
+                with self.subTest(key=key, value=value):
+                    kit = agentkit.Kit(agentkit.KIT_ROOT)
+                    kit.profile[section][key] = value
+                    report = agentkit.Report()
+                    agentkit.validate_profile(kit, report)
+                    choices = ", ".join(f'"{choice}"' for choice in allowed)
+                    self.assertEqual([e for e in report.errors if e.startswith(f"profile {section}.{key}:")],
+                                     [] if value in allowed else [f'profile {section}.{key}: "{value}" is not one of {choices}'])
 
     def test_new_core_scaffolds_keep_freshness_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -399,6 +503,21 @@ class KitRepositoryTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     meta, _ = agentkit.parse_frontmatter(path.read_text(encoding="utf-8"))
                     self.assertTrue({"volatility", "reviewed"} <= set(meta), path)
+
+    def test_duplicate_core_names_are_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for part in ("core", "tools"):
+                shutil.copytree(agentkit.KIT_ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
+            for kind, first, second in (("agents", "quality", "governance"), ("stacks", "languages", "frameworks")):
+                name = "code-reviewer.md" if kind == "agents" else "python.md"
+                shutil.copy(root / "core" / kind / first / name, root / "core" / kind / second / name)
+            result = run(root / "tools" / "agentkit.py", "check", cwd=root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("error: core/agents/quality/code-reviewer.md: duplicate agent name 'code-reviewer' "
+                          "(also core/agents/governance/code-reviewer.md)", result.stdout)
+            self.assertIn("error: core/stacks/languages/python.md: duplicate stack pack id 'python' "
+                          "(also core/stacks/frameworks/python.md)", result.stdout)
 
     def test_carries_mark_matches_what_the_renderer_writes(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
@@ -530,23 +649,23 @@ class InstallTests(unittest.TestCase):
         self.install()
         lifecycle = "[request-lifecycle.md](.ai/kit/core/wiki/operating-model/request-lifecycle.md)"
         git_workflow = "[git-workflow.md](.ai/kit/core/wiki/workflows/git-workflow.md)"
-        urgent = "an urgent fix uses the release branch instead"
+        exceptions = "an urgent fix uses the release branch instead, and a stacked unit starts from the branch it builds on"
         cases = [
             ((True, True, "github"),
              f"- Each unit: issue first, its own worktree from the integration branch, pull request back into it; "
-             f"{urgent} — {lifecycle}",
+             f"{exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch or edit files in the main checkout — {git_workflow}"),
             ((True, False, "github"),
              "- Each unit: issue first, its own task branch (in its own worktree when units run at the same time) from the "
-             f"integration branch, pull request back into it; {urgent} — {lifecycle}",
+             f"integration branch, pull request back into it; {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch — {git_workflow}"),
             ((True, True, "none"),
              "- Each unit: its own worktree from the integration branch, merged back with a recorded merge commit after "
-             f"the user approves («Scaling The Order»); {urgent} — {lifecycle}",
+             f"the user approves («Scaling The Order»); {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch or edit files in the main checkout — {git_workflow}"),
             ((False, False, "none"),
              "- Each unit: its own task branch (in its own worktree when units run at the same time) from the integration "
-             f"branch, merged back with a recorded merge commit after the user approves («Scaling The Order»); {urgent} — {lifecycle}",
+             f"branch, merged back with a recorded merge commit after the user approves («Scaling The Order»); {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch — {git_workflow}"),
         ]
         for switches, unit_line, commit_line in cases:
@@ -1019,7 +1138,7 @@ class InstallTests(unittest.TestCase):
                            '\n[bindings.code-reviewer]\ntools = ["Read"]\n', encoding="utf-8")
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
-        self.assertIn("profile [bindings.code-reviewer].tools: must be a table of tool lists", check.stdout)
+        self.assertIn('profile bindings.code-reviewer.tools: must be a table, not ["Read"]', check.stdout)
         # A read-only role's binding adds no edit tool and, unless the role dispatches, no dispatch tool, under any name.
         base_profile = profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0]
         profile.write_text(base_profile.replace(
@@ -1070,11 +1189,140 @@ class InstallTests(unittest.TestCase):
         self.assertIn("| `docs.translations` | README.md → docs/{lang}/README.md |", agents_md)
         self.assertNotIn("docs.locale_pattern", agents_md)
         self.assertIn("| `release.packages` | core |", agents_md)
-        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertIn("warning: profile docs.translations: the kit does not read this key\n0 error(s), 1 warning(s)", check.stdout)
         profile.write_text(base + '\n[[release.packages]]\nname = "core"\nversion_file = "core/package.json"\ntag_pattern = "core"\n',
                            encoding="utf-8")
         out = run(self.script, "check", cwd=self.project).stdout
         self.assertIn("tag_pattern must contain {version}", out)
+
+    def test_frontmatter_that_is_not_read_stops_sync_and_check(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, skill, page = (overlay / "agents" / "my-role.md", overlay / "skills" / "my-skill" / "SKILL.md",
+                             overlay / "wiki" / "facts.md")
+        for path in (card, skill, page):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname: my-role\ndescription: >-\n  Reviews x. Use when y;\n  not for z.\ndepartment: quality\n"
+                        "tier: standard\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        skill.write_text("---\nname: my-skill\ndescription: |\n  Does x.\n  Use when y.\ncategory: docs\n---\n\n# My Skill\n",
+                         encoding="utf-8")
+        page.write_text("---\nowns: Facts about x\n  and y\n---\n\n# Facts\n", encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                errors = [line for line in result.stdout.split("\n") if line.startswith("error:")]
+                self.assertEqual(len(errors), 3, errors)
+                self.assertIn("error: .ai/project/agents/my-role.md: frontmatter line 3: 'description' starts a block scalar",
+                              result.stdout)
+                self.assertIn("error: .ai/project/skills/my-skill/SKILL.md: frontmatter line 3: 'description' starts a block",
+                              result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 3: 'owns' continues on this line",
+                              result.stdout)
+        self.assertFalse((self.project / ".claude" / "agents" / "my-role.md").exists())
+
+    def test_frontmatter_fields_of_the_wrong_shape_are_errors(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, rule = overlay / "agents" / "my-role.md", overlay / "wiki" / "rules" / "code.md"
+        for path in (card, rule):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname:\n- my-role\ndescription:\n- Reviews x. Use when y; not for z.\ndepartment:\n- quality\n"
+                        "tier: [standard]\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        rule.write_text("---\nowns: Code rules\napplies_to: src/**\n---\n\n# Code\n", encoding="utf-8")
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+        for key in ("name", "description", "department", "tier"):
+            self.assertIn(f"error: .ai/project/agents/my-role.md: frontmatter '{key}' must be one value, not a list\n",
+                          result.stdout)
+        self.assertIn("error: .ai/project/wiki/rules/code.md: frontmatter 'applies_to' must be a list, such as `[a, b]`\n",
+                      result.stdout)
+        self.assertIn("5 error(s)", result.stdout, "each mistake is reported once")
+        # A field that another kind of doc has is the project's own on a page.
+        card.unlink()
+        rule.write_text("---\nowns: Code rules\napplies_to: [src/**]\ncategory: [infra, db]\nscope:\n  - api\n  - web\n"
+                        "related: 0002-use-x.md\ntitle: [Draft]\nname: [a, b]\n---\n\n# Code\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        result = run(self.script, "check", cwd=self.project)
+        self.assertIn("0 error(s), 0 warning(s)", result.stdout)
+
+    def test_frontmatter_shapes_cover_every_field_of_the_kit(self) -> None:
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        for kind, docs in (("agent", kit.agents.values()), ("skill", kit.skills.values()), ("stack", kit.stacks.values()),
+                           ("page", kit.pages)):
+            with self.subTest(kind=kind):
+                texts, lists = agentkit.FRONTMATTER_TEXTS[kind], agentkit.FRONTMATTER_LISTS[kind]
+                self.assertFalse(texts & lists)
+                spec = (agentkit.CORE / "wiki" / "authoring" / f"{kind}-spec.md").read_text(encoding="utf-8")
+                table = spec.split("\n## Frontmatter\n")[1].split("\n## ")[0]
+                self.assertEqual(set(re.findall(r"(?m)^\| `(\w+)` \|", table)), texts | lists)
+                self.assertLessEqual({key for doc in docs if doc.origin == "core" for key in doc.meta}, texts | lists)
+
+    def test_project_names_that_core_uses_stop_sync_and_check(self) -> None:
+        self.install("claude")
+        rendered = [self.project / ".claude" / "agents" / "code-reviewer.md",
+                    self.project / ".claude" / "skills" / "git-commit" / "SKILL.md"]
+        before = [path.read_text(encoding="utf-8") for path in rendered]
+        overlay = self.project / ".ai" / "project"
+        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-commit" / "SKILL.md"
+        nameless = [overlay / "skills" / name / "SKILL.md" for name in ("one", "two")]
+        for path in (card, skill, *nameless):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text('---\nname: code-reviewer\ndescription: "Reviews x. Use when y; not for z."\ndepartment: quality\n'
+                        "tier: standard\naccess: read-only\n---\n\n# Reviewer\n", encoding="utf-8")
+        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Commit\n',
+                         encoding="utf-8")
+        for path in nameless:
+            path.write_text('---\ndescription: "Does x. Use when y."\ncategory: docs\n---\n\n# X\n', encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("error: .ai/project/agents/code-reviewer.md: duplicate agent name 'code-reviewer' "
+                              "(also .ai/kit/core/agents/quality/code-reviewer.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: duplicate skill name 'git-commit' "
+                              "(also .ai/kit/core/skills/git-commit/SKILL.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: frontmatter line 4: 'category' starts a block",
+                              result.stdout, "the other mistakes of a duplicate show in the same run")
+                self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
+                self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)
+        self.assertEqual([path.read_text(encoding="utf-8") for path in rendered], before)
+
+    def test_profile_mistakes_are_reported_by_sync_and_check(self) -> None:
+        self.install("claude")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        base = profile.read_text(encoding="utf-8")
+        before = (self.project / "AGENTS.md").read_text(encoding="utf-8")
+        cases = ((1, '[hosting]\nplatform = "github"\n[policy]\nissue_first = "false"\nworktrees = "false"\n',
+                  ("error: profile policy.issue_first: must be true or false", "error: profile policy.worktrees: must be true or")),
+                 (1, '[policy]\nreview_gate = "sometimes"\ncommit_convention = "convetional"\n',
+                  ('error: profile policy.review_gate: "sometimes" is not one of "all", "non-trivial", "none"',
+                   'error: profile policy.commit_convention: "convetional" is not one of "conventional", "none"')),
+                 (0, '[policy]\nintegration_brnch = "develop"\n[hostng]\nplatform = "github"\n',
+                  ("warning: profile policy.integration_brnch: the kit does not read this key; did you mean",
+                   "warning: profile [hostng]: the kit does not read this section; did you mean 'hosting'?")))
+        for code, text, expected in cases:
+            profile.write_text(f"{base}\n{text}", encoding="utf-8")
+            for command in ("sync", "check"):
+                with self.subTest(command=command, text=text):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    for message in expected:
+                        self.assertIn(message, result.stdout)
+            if code:
+                self.assertEqual((self.project / "AGENTS.md").read_text(encoding="utf-8"), before)
+        # A wrong type stops only the checks that read the profile: the errors of other files still show, so one run lists both.
+        (self.project / ".ai" / "project" / "wiki" / "facts.md").write_text("---\nowns: >-\n  Facts\n---\n\n# Facts\n",
+                                                                             encoding="utf-8")
+        for text in ("policy = 1", "skills = 1", "bindings = 1"):
+            with self.subTest(text=text):
+                profile.write_text(f"{text}\n{base}", encoding="utf-8")
+                result = run(self.script, "check", cwd=self.project)
+                self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+                self.assertIn(f"error: profile {text.split()[0]}: must be a table, not 1\n", result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 2: 'owns' starts a block scalar", result.stdout)
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -37,8 +39,33 @@ TOOL_NAME_RE = re.compile(r"[A-Za-z0-9_*./-]+")   # A `tools.<tool>` entry in a 
 LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)\s]+)((?:\s+\"[^\"]*\")?\))")
 REGION_RE = re.compile(r"(<!-- agentkit:begin (?P<name>[\w-]+) -->\n)(?P<body>.*?)(<!-- agentkit:end (?P=name) -->)", re.S)
 CONDITION_RE = re.compile(r"\{\{([a-z][a-z-]*)\|([^|{}\n]*)(?:\|([^|{}\n]*))?\}\}")
+FRONTMATTER_KEY_RE = re.compile(r"""^([A-Za-z_][\w-]*(?=:)|[^\s#"'\[{-][^:]*?(?=\s*:(?:\s|$)))\s*:\s*(.*)$""")
+# The frontmatter fields each kind of doc has, by the shape of their value; the specs in core/wiki/authoring/ own their
+# meaning. Any other field is the project's own, in whatever shape it likes.
+FRONTMATTER_TEXTS = {
+    "agent": {"name", "description", "department", "tier", "access", "volatility", "reviewed", "extends"},
+    "skill": {"name", "description", "category", "volatility", "reviewed", "scope"},
+    "stack": {"id", "title", "kind", "volatility", "reviewed"},
+    "page": {"owns", "volatility", "reviewed"},
+}
+FRONTMATTER_LISTS = {"agent": set(), "skill": set(), "stack": {"applies_to", "related", "sources"},
+                     "page": {"applies_to", "sources"}}
 SKILL_SCOPES = ["kit-repo"]  # Values of the optional skill field `scope`; skill-spec.md «Frontmatter» owns their meaning.
-PLATFORMS = ["github", "none"]  # Values of hosting.platform; the profile template's comment on the key owns their meaning.
+PROFILE_CHOICES = {  # Profile keys that take only these values; the template's comment on each key owns their meaning.
+    "hosting.platform": ["github", "none"],
+    "policy.commit_convention": ["conventional", "none"],
+    "policy.review_gate": ["all", "non-trivial", "none"],
+}
+# What the profile template shows only in comments, because the project names the entries ("*" is any name) or repeats them.
+PROFILE_OPEN = {
+    "commands": {"*": str},
+    "release": {"packages": [{"name": str, "version_file": str, "changelog": str, "tag_pattern": str}]},
+    "stack_paths": {"*": list},
+    "bindings": {"*": {"paths": list, "stacks": list, "commands": list, "notes": str, "tools": {"*": list}}},
+    "models": {"*": {"*": str}},
+}
+TYPE_TEXT = {str: "a string", bool: "true or false, without quotes", int: "a whole number, without quotes",
+             list: "a list of strings"}
 
 # Adapter table: the single owner of which files each AI tool reads. Rendered into tool-adapters.md.
 # `agent_context`: the entry file a rendered agent of the tool starts with in its context, when the tool documents one;
@@ -235,8 +262,22 @@ def _inline_list(value: str) -> list[str]:
     return [_scalar(item) for item in items if item.strip()]
 
 
-def parse_frontmatter(text: str) -> tuple[dict | None, str]:
-    """Parse the flat YAML subset the kit uses: scalars, inline lists, and dash lists."""
+def _unread_form(value: str) -> str | None:
+    """How a one-line frontmatter value is written when agentkit does not read that form, else None."""
+    if value.startswith(("|", ">")):
+        return "starts a block scalar (`|` or `>`)"
+    closing = {"[": "]", '"': '"', "'": "'"}.get(value[:1])
+    if closing and (len(value) < 2 or not value.endswith(closing)):
+        return f"opens with `{value[0]}` but the line does not end with `{closing}`"
+    return None
+
+
+def parse_frontmatter(text: str, problems: list[str] | None = None) -> tuple[dict | None, str]:
+    """Parse the flat YAML subset the kit uses: one-line scalars, inline lists, and dash lists.
+
+    `problems` collects a message for each key whose value has another form and for each other line that fits nowhere.
+    The result is wrong or incomplete there, so `validate` reports the messages as errors.
+    """
     if not text.startswith("---\n"):
         return None, text
     end = text.find("\n---\n", 3)
@@ -247,26 +288,36 @@ def parse_frontmatter(text: str) -> tuple[dict | None, str]:
             return None, text
     block, body = text[4:end], text[end + 5:]
     meta: dict = {}
+    problems = [] if problems is None else problems
     key = None
-    for line in block.split("\n"):
-        if not line.strip() or line.lstrip().startswith("#"):
+    open_list = False   # Nothing follows `key:` on its line, so dash items belong to it.
+    reported = False    # `key` has a message already; its other lines need none.
+    for number, line in enumerate(block.split("\n"), 2):
+        line = line.rstrip()
+        if not line or line.lstrip().startswith("#"):
             continue
-        item = re.match(r"^\s+-\s*(.*)$", line)
-        if item and key is not None:
-            if not isinstance(meta.get(key), list):
-                meta[key] = []
+        item = re.match(r"^(?:\s+-\s*|-\s+)(.*)$", line)
+        pair = FRONTMATTER_KEY_RE.match(line)
+        if item and open_list:
+            form = _unread_form(item.group(1))
             meta[key].append(_scalar(item.group(1)))
+        elif pair:
+            key, value = pair.groups()
+            if key in meta:
+                problems.append(f"frontmatter line {number}: '{key}' appears a second time; keep one of the two")
+            open_list, reported = not value or value.startswith("#"), False
+            form = _unread_form(value)
+            meta[key] = [] if open_list else _inline_list(value) if value.startswith("[") else _scalar(value)
+        elif key is None or not line[0].isspace():
+            problems.append(f"frontmatter line {number}: {json.dumps(line, ensure_ascii=False)} is not `key: value`, "
+                            "with a space after the colon and no quotes around the key")
             continue
-        match = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
-        if not match:
-            continue
-        key, value = match.group(1), match.group(2)
-        if value == "":
-            meta[key] = []
-        elif value.strip().startswith("["):
-            meta[key] = _inline_list(value)
         else:
-            meta[key] = _scalar(value)
+            form = "continues on this line"
+        if form and not reported:
+            problems.append(f"frontmatter line {number}: '{key}' {form}, which agentkit does not read; write the value on "
+                            "one line, in double quotes when it holds special characters, or a list as `- item` lines")
+            reported = True
     return meta, body
 
 
@@ -282,10 +333,12 @@ class Doc:
     meta: dict
     body: str
     origin: str  # "core" or "project"
+    problems: list[str] = field(default_factory=list)  # From parse_frontmatter
 
     @property
     def name(self) -> str:
-        return self.meta.get("name") or self.meta.get("id") or self.path.stem
+        return (self.meta.get("name") or self.meta.get("id")
+                or (self.path.parent.name if self.path.name == "SKILL.md" else self.path.stem))
 
 
 @dataclass
@@ -349,27 +402,39 @@ class Kit:
         self.budgets = [(glob_re(r[0]), r[0], int(r[1]))
                         for r in parse_table(CORE / "wiki" / "operating-model" / "context-budget.md", "budgets")]
         self.profile = self._load_profile()
-        self.agents = self._load_named(sorted((CORE / "agents").glob("*/*.md")), "core") \
-            | self._load_named(sorted((self.overlay / "agents").glob("*.md")), "project")
-        self.skills = self._load_named(sorted((CORE / "skills").glob("*/SKILL.md")), "core") \
-            | self._load_named(sorted((self.overlay / "skills").glob("*/SKILL.md")), "project")
-        self.stacks = self._load_named(sorted(p for p in (CORE / "stacks").glob("*/*.md")), "core")
-        self.pages = [self._doc(p, "core") for p in [CORE / "START.md", *sorted((CORE / "wiki").rglob("*.md"))]] \
-            + [self._doc(p, "project") for p in sorted((self.overlay / "wiki").rglob("*.md"))]
+        self.duplicates: list[tuple[str, Doc, Doc]] = []  # The kind, the doc left out, the doc that has the name
+        self.agents = self._load_named("agent", (CORE / "agents").glob("*/*.md"), (self.overlay / "agents").glob("*.md"))
+        self.skills = self._load_named("skill", (CORE / "skills").glob("*/SKILL.md"), (self.overlay / "skills").glob("*/SKILL.md"))
+        self.stacks = self._load_named("stack", (CORE / "stacks").glob("*/*.md"))
+        self.pages = [self._doc("page", p, "core") for p in [CORE / "START.md", *sorted((CORE / "wiki").rglob("*.md"))]] \
+            + [self._doc("page", p, "project") for p in sorted((self.overlay / "wiki").rglob("*.md"))]
 
     # loading -------------------------------------------------------------
     @staticmethod
-    def _doc(path: Path, origin: str) -> Doc:
-        meta, body = parse_frontmatter(read_text(path))
-        return Doc(path, meta or {}, body, origin)
+    def _doc(kind: str, path: Path, origin: str) -> Doc:
+        problems: list[str] = []
+        meta, body = parse_frontmatter(read_text(path), problems)
+        meta = meta or {}
+        for key, value in meta.items():   # Give each field its shape, so that its readers can rely on it.
+            if value and key in FRONTMATTER_LISTS[kind] and isinstance(value, str):
+                problems.append(f"frontmatter '{key}' must be a list, such as `[a, b]`")
+                meta[key] = [value]
+            elif value and key in FRONTMATTER_TEXTS[kind] and isinstance(value, list):
+                problems.append(f"frontmatter '{key}' must be one value, not a list")
+                meta[key] = ", ".join(value)
+        return Doc(path, meta, body, origin, problems)
 
-    def _load_named(self, paths: list[Path], origin: str) -> dict[str, Doc]:
+    def _load_named(self, kind: str, core: Iterable[Path], project: Iterable[Path] = ()) -> dict[str, Doc]:
+        """The docs by name. A name belongs to the first doc that has it; the others go to `duplicates`, for `validate`."""
         docs: dict[str, Doc] = {}
-        for path in paths:
+        for path, origin in [*((p, "core") for p in sorted(core)), *((p, "project") for p in sorted(project))]:
             if path.name == "CATALOG.md":
                 continue
-            doc = self._doc(path, origin)
-            docs[doc.name] = doc
+            doc = self._doc(kind, path, origin)
+            if doc.name in docs:
+                self.duplicates.append((kind, doc, docs[doc.name]))
+            else:
+                docs[doc.name] = doc
         return docs
 
     def _load_profile(self) -> dict:
@@ -446,8 +511,7 @@ class Kit:
         dispatches = DISPATCHER in (name, meta.get("extends"))
         if dispatches and tool in DISPATCHER_DENIED:
             return None
-        extra = self.bindings().get(name, {}).get("tools", {})
-        extra = extra.get(tool, []) if isinstance(extra, dict) else []
+        extra = self.bindings().get(name, {}).get("tools", {}).get(tool, [])
         return list(dict.fromkeys(READ_ONLY_TOOLS[tool] + ([DISPATCH_TOOLS[tool]] if dispatches else []) + extra))
 
     def denied_binding_tools(self, name: str, tool: str, entries: list[str]) -> list[str]:
@@ -974,7 +1038,12 @@ def apply_regions(text: str, regions: dict[str, str]) -> str:
 # --------------------------------------------------------------------------- validation
 
 def validate(kit: Kit, report: Report) -> None:
-    names_seen: dict[str, Path] = {}
+    for kind, doc, first in kit.duplicates:
+        what = "stack pack id" if kind == "stack" else f"{kind} name"
+        report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
+                     f"rename {'this one' if doc.origin == 'project' else 'one of them'}")
+        for problem in doc.problems:   # The checks below see only the doc that has the name.
+            report.error(f"{rel(doc.path, kit.project)}: {problem}")
     for doc in kit.agents.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1003,17 +1072,7 @@ def validate(kit: Kit, report: Report) -> None:
         for skill in section_names(doc.body, "Skills"):
             if skill not in kit.skills:
                 report.error(f"{where}: 'Skills' names unknown skill '{skill}'")
-        _check_name(doc, names_seen, report, kit)
-    active_skills = set(kit.active_skills())
-    disabled = set(kit.profile.get("skills", {}).get("disabled", []))
-    for name in kit.active_agents():
-        # A skill the profile disables by name or rules out (platform, scope) is a choice, not an oversight.
-        missing = [s for s in section_names(kit.agents[name].body, "Skills")
-                   if s in kit.skills and s not in active_skills and s not in disabled and kit.skill_applies(s)]
-        if missing:
-            report.warn(f"active agent '{name}' lists inactive skill(s) {', '.join(missing)}; enable them in "
-                        "[skills] or accept that the role runs without them")
-    names_seen = {}
+        _check_name(doc, report, kit)
     for doc in kit.skills.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1028,7 +1087,7 @@ def validate(kit: Kit, report: Report) -> None:
             report.error(f"{where}: unknown scope '{m['scope']}' (allowed: {', '.join(SKILL_SCOPES)})")
         if len(m.get("description", "")) > 600:
             report.error(f"{where}: description longer than 600 characters")
-        _check_name(doc, names_seen, report, kit)
+        _check_name(doc, report, kit)
     for doc in kit.stacks.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1060,11 +1119,10 @@ def validate(kit: Kit, report: Report) -> None:
             report.error(f"{where}: only project wiki pages take 'applies_to'; core path knowledge belongs in stack packs")
         if doc.meta.get("applies_to") and doc.origin == "project" and doc.path.parent != kit.overlay / "wiki" / "rules":
             report.error(f"{where}: pages with 'applies_to' load automatically and live in .ai/project/wiki/rules/")
-    start = CORE / "START.md"
-    for problem in condition_problems(parse_frontmatter(read_text(start))[1], profile_conditions(kit.profile)):
-        report.error(f"{rel(start, kit.project)}: {problem}")
     for doc in [*kit.agents.values(), *kit.skills.values(), *kit.stacks.values(), *kit.pages]:
         where = rel(doc.path, kit.project)
+        for problem in doc.problems:
+            report.error(f"{where}: {problem}")
         vol, rev = doc.meta.get("volatility"), doc.meta.get("reviewed", "")
         if vol and vol not in kit.cadence:
             report.error(f"{where}: unknown volatility '{vol}'")
@@ -1073,6 +1131,22 @@ def validate(kit: Kit, report: Report) -> None:
         if doc.origin == "project" and bool(vol) != bool(rev):
             report.warn(f"{where}: freshness tracks an overlay file only with both 'volatility' and 'reviewed'; add the "
                         f"missing one or remove '{'volatility' if vol else 'reviewed'}'")
+    known = len(report.errors)
+    check_profile_shape(report, kit.user_profile, profile_schema(kit.default_profile))
+    if len(report.errors) > known:
+        return   # The checks below read the profile and rely on its types.
+    active_skills = set(kit.active_skills())
+    disabled = set(kit.profile.get("skills", {}).get("disabled", []))
+    for name in kit.active_agents():
+        # A skill the profile disables by name or rules out (platform, scope) is a choice, not an oversight.
+        missing = [s for s in section_names(kit.agents[name].body, "Skills")
+                   if s in kit.skills and s not in active_skills and s not in disabled and kit.skill_applies(s)]
+        if missing:
+            report.warn(f"active agent '{name}' lists inactive skill(s) {', '.join(missing)}; enable them in "
+                        "[skills] or accept that the role runs without them")
+    start = CORE / "START.md"
+    for problem in condition_problems(parse_frontmatter(read_text(start))[1], profile_conditions(kit.profile)):
+        report.error(f"{rel(start, kit.project)}: {problem}")
     validate_profile(kit, report)
 
 
@@ -1081,14 +1155,10 @@ def freshness_keys(doc: Doc) -> tuple[str, ...]:
     return ("volatility", "reviewed") if doc.origin == "core" else ()
 
 
-def _check_name(doc: Doc, seen: dict[str, Path], report: Report, kit: Kit) -> None:
+def _check_name(doc: Doc, report: Report, kit: Kit) -> None:
     name = doc.meta.get("name", "")
-    where = rel(doc.path, kit.project)
     if name and (not NAME_RE.match(name) or len(name) > 64):
-        report.error(f"{where}: name must be lowercase kebab-case, at most 64 characters")
-    if name in seen:
-        report.error(f"{where}: duplicate name '{name}' (also {rel(seen[name], kit.project)})")
-    seen[name] = doc.path
+        report.error(f"{rel(doc.path, kit.project)}: name must be lowercase kebab-case, at most 64 characters")
 
 
 def section_names(body: str, heading: str, arrow: bool = False) -> list[str]:
@@ -1103,6 +1173,37 @@ def section_names(body: str, heading: str, arrow: bool = False) -> list[str]:
             line = line.split("→", 1)[1]
         names += [n for n in re.findall(r"`([^`]+)`", line) if NAME_RE.match(n)]
     return names
+
+
+def profile_schema(defaults: dict) -> dict:
+    """The type of every profile key: a type, a table of keys, or a one-item list for a list of such tables."""
+    schema = {section: {key: type(value) for key, value in values.items()} for section, values in defaults.items()}
+    return schema | {section: schema.get(section, {}) | keys for section, keys in PROFILE_OPEN.items()}
+
+
+def check_profile_shape(report: Report, values: dict, schema: dict, path: str = "") -> None:
+    """Report profile keys and sections the schema lacks as warnings, and values of another type as errors."""
+    for key, value in values.items():
+        name = f"{path}{key}"
+        expected = schema.get(key, schema.get("*"))
+        if expected is None:
+            section = not path and isinstance(value, dict)
+            near = difflib.get_close_matches(key, schema, n=1, cutoff=0.75)
+            report.warn(f"profile {f'[{name}]' if section else name}: the kit does not read this "
+                        + ("section" if section else "key") + (f"; did you mean '{near[0]}'?" if near else ""))
+        elif isinstance(expected, dict):
+            if isinstance(value, dict):
+                check_profile_shape(report, value, expected, f"{name}.")
+            else:
+                report.error(f"profile {name}: must be a table, not {toml_value(value)}")
+        elif isinstance(expected, list):
+            if isinstance(value, list) and all(isinstance(entry, dict) for entry in value):
+                for index, entry in enumerate(value):
+                    check_profile_shape(report, entry, expected[0], f"{name}[{index}].")
+            else:
+                report.error(f"profile {name}: must be a list of tables, each under its own [[{name}]]")
+        elif type(value) is not expected or (expected is list and not all(isinstance(entry, str) for entry in value)):
+            report.error(f"profile {name}: must be {TYPE_TEXT[expected]}, not {toml_value(value)}")
 
 
 def validate_profile(kit: Kit, report: Report) -> None:
@@ -1124,10 +1225,11 @@ def validate_profile(kit: Kit, report: Report) -> None:
     for tool in prof.get("tools", {}).get("targets", []):
         if tool not in ADAPTERS:
             report.error(f"profile [tools].targets: unknown tool '{tool}' (supported: {', '.join(ADAPTERS)})")
-    platform = prof.get("hosting", {}).get("platform")
-    if platform not in PLATFORMS:
-        report.error(f"profile hosting.platform: {json.dumps(platform)} is not one of "
-                     f"{', '.join(json.dumps(p) for p in PLATFORMS)}")
+    for name, choices in PROFILE_CHOICES.items():
+        section, key = name.split(".")
+        value = prof.get(section, {}).get(key)
+        if value not in choices:
+            report.error(f"profile {name}: {json.dumps(value)} is not one of {', '.join(json.dumps(c) for c in choices)}")
     active = kit.active_agents(report)
     kit.active_skills(report)
     # A skill the project asks for by name, or writes itself, is not dropped silently.
@@ -1151,15 +1253,11 @@ def validate_profile(kit: Kit, report: Report) -> None:
                 report.error(f"profile [bindings.{agent}].commands: unknown command '{command}' (define it under [commands])")
             elif not prof["commands"][command]:
                 report.warn(f"profile [bindings.{agent}].commands: '{command}' is empty")
-        tools = binding.get("tools", {})
-        if not isinstance(tools, dict):
-            report.error(f"profile [bindings.{agent}].tools: must be a table of tool lists, such as tools.claude = [...]")
-            tools = {}
-        for tool, names in tools.items():
+        for tool, names in binding.get("tools", {}).items():
             where = f"profile [bindings.{agent}].tools.{tool}"
             if tool not in ADAPTERS:
                 report.error(f"{where}: unknown tool")
-            elif not isinstance(names, list) or not all(isinstance(n, str) and TOOL_NAME_RE.fullmatch(n) for n in names):
+            elif not all(TOOL_NAME_RE.fullmatch(n) for n in names):
                 report.error(f"{where}: must be a list of tool names made of letters, digits, and _ * . / -")
             elif tool not in READ_ONLY_TOOLS:
                 report.warn(f"{where}: has no effect, since agentkit writes no per-agent tool list for {tool}")
@@ -2102,6 +2200,7 @@ def cmd_update(kit: Kit, source: str | None, ref: str | None) -> int:
         print("\nChangelog since your version, oldest version first "
               "(apply every Migration note in this order):\n")
         print(notes)
+    sys.stdout.flush()   # Otherwise the output of sync comes first when stdout is a pipe.
     result = subprocess.run([sys.executable, str(KIT_ROOT / "tools" / "agentkit.py"), "sync"], cwd=kit.project)
     return result.returncode
 
