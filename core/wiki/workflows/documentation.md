@@ -1,21 +1,23 @@
 ---
-owns: "Human-facing project documentation policy: doc sync with behavior, changelog entries, specifications, and decision records"
+owns: "Human-facing project documentation policy: doc sync with behavior, changelog entries, specifications, decision records, and imported copies of outside documents"
 volatility: evolving
 reviewed: 2026-10-09
 ---
 
 # Documentation
 
-Human-facing project docs: README, guides, API references, changelog, specifications, and decision records. Agent-facing docs (kit and overlay) follow [authoring/README.md](../authoring/README.md) instead. Paths come from `docs.*` in the profile.
+Human-facing project docs: README, guides, API references, changelog, specifications, decision records, and imported copies of outside documents. Agent-facing docs (kit and overlay) follow [authoring/README.md](../authoring/README.md) instead. Paths come from `docs.*` in the profile.
 
 ## When
 
 - a change alters behavior, a public interface, configuration, or setup steps,
-- writing a specification or a decision record.
+- writing a specification or a decision record,
+- bringing a document that is maintained outside the repository into it, or editing near such a copy.
 
 ## Route Away When
 
 - the steps of syncing docs after a change: the `project-docs-sync` skill,
+- the steps of importing an outside document and of comparing its versions: the `document-import` and `document-change-analyze` skills,
 - release-time changelog finalization: [release.md](release.md).
 
 ## Doc Sync Rule
@@ -44,3 +46,24 @@ Human-facing project docs: README, guides, API references, changelog, specificat
 - Architecture decisions live in `docs.adr_dir` as `NNNN-<kebab-title>.md`, numbered sequentially.
 - Each record states context, options with trade-offs, decision, consequences, and status: `proposed`, `accepted`, `superseded by NNNN`, or `deprecated`.
 - Never rewrite an accepted record; write a new one that supersedes it and update the old record's status line only.
+
+## Imported Documents
+
+An imported document is a Markdown copy of a document that someone maintains outside the repository, such as a planning document or a requirements sheet in PDF or spreadsheet form, kept so that agents can read it, search it, and compare its versions. It is input to a specification, not one: «Specifications» governs what the project writes from it.
+
+- Each outside document has one copy, updated in place, so Git holds its versions.
+- The outside original owns the content. Below the header, a copy holds only what the converter produced: neither a hand correction nor «Doc Sync Rule» edits it. A correction goes to the original's author and arrives with the next import. Why: the next import overwrites a hand edit, and a comparison shows it as the author's change.
+- Every version of a copy is made by the command in its `converter` field, never by a model reading the original and writing it out. Why: another converter or a rewritten text changes wording and layout the author did not touch, and a comparison then reports changes nobody made.
+- The project chooses the converter when it imports its first document; one it does not have yet is a new dependency («Dependencies» in [code-changes.md](code-changes.md)). To change the converter later, first convert the version the repository holds again with the new one and commit that alone.
+- Copies live together in one folder outside `.ai/project/`, whose pages have their own format and line budgets.
+- Do not commit the original file: Git cannot compare it, and the header already names it.
+- An import shows the text to everyone who can read the repository. Ask the user before the first import of a document that is marked confidential, and before any first import into a public repository.
+
+A copy starts with this frontmatter:
+
+| Field | Value |
+|---|---|
+| `source` | The original's file name as received |
+| `version` | The version the original states, otherwise its date |
+| `imported` | The date of the import, `YYYY-MM-DD` |
+| `converter` | The exact command with its options, with `<original>` in place of the file's path |
