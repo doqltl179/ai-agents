@@ -25,6 +25,7 @@ Human-facing project docs: README, guides, API references, changelog, specificat
 - A change that alters documented behavior updates the owning doc in the same unit of work. The change owner does it; `technical-writer` owns docs-only work and wording passes.
 - Document only verified behavior. Examples must match real signatures and run as written.
 - Each fact has one owning doc; other docs link to it.
+- A copy of an outside document is not synced: «Imported Documents» governs it.
 
 ## Changelog
 
@@ -51,13 +52,14 @@ Human-facing project docs: README, guides, API references, changelog, specificat
 
 An imported document is a Markdown copy of a document that someone maintains outside the repository, such as a planning document or a requirements sheet in PDF or spreadsheet form, kept so that agents can read it, search it, and compare its versions. It is input to a specification, not one: «Specifications» governs what the project writes from it.
 
-- Each outside document has one copy, updated in place, so Git holds its versions.
+- Each outside document has one copy, updated in place, so Git holds its versions. Its file name is in kebab-case and carries no version. Copies live together in one folder outside `.ai/project/`, whose pages have their own format and line budgets.
 - The outside original owns the content. Below the header, a copy holds only what the converter produced: neither a hand correction nor «Doc Sync Rule» edits it. A correction goes to the original's author and arrives with the next import. Why: the next import overwrites a hand edit, and a comparison shows it as the author's change.
-- Every version of a copy is made by the command in its `converter` field, never by a model reading the original and writing it out. Why: another converter or a rewritten text changes wording and layout the author did not touch, and a comparison then reports changes nobody made.
-- The project chooses the converter when it imports its first document; one it does not have yet is a new dependency («Dependencies» in [code-changes.md](code-changes.md)). To change the converter later, first convert the version the repository holds again with the new one and commit that alone.
-- Copies live together in one folder outside `.ai/project/`, whose pages have their own format and line budgets.
+- Every version of a copy is made by the command in its `converter` field, never by a model reading the original and writing it out. Why: a rewritten text changes wording and layout the author did not touch, and a comparison then reports changes nobody made.
+- The project chooses a converter for each format when it imports the first document of that format; one it does not have yet is a new dependency («Dependencies» in [code-changes.md](code-changes.md)).
+- Another converter, or another version of the same one, also changes the output. Before it makes a new version of a document, use it to make the version the repository holds again, from that version's original, and merge that as a unit of its own. When that original is no longer available, import the new version and say in the commit that the difference includes the change of converter.
 - Do not commit the original file: Git cannot compare it, and the header already names it.
-- An import shows the text to everyone who can read the repository. Ask the user before the first import of a document that is marked confidential, and before any first import into a public repository.
+- An import shows the text to everyone who can read the repository. Ask the user before a document's first import into a public repository, and before importing a version marked confidential unless they already allowed that for this document.
+- «Secrets And Sensitive Data» in [integrity.md](../principles/integrity.md) applies to a copy and comes before the rule against hand edits. When the converted text holds secrets or personal data, do not write the copy: ask the user for an original without them, or for a filter that becomes part of the `converter` command, so that every later version passes through it.
 
 A copy starts with this frontmatter:
 
@@ -66,4 +68,5 @@ A copy starts with this frontmatter:
 | `source` | The original's file name as received |
 | `version` | The version the original states, otherwise its date |
 | `imported` | The date of the import, `YYYY-MM-DD` |
-| `converter` | The exact command with its options, with `<original>` in place of the file's path |
+| `converter` | The converter's name and version, then the exact command with its options, with `<original>` and `<output>` in place of the paths |
+| `gaps` | The pages or sheets whose content is not in the copy, for example `page 7 (image only)`, otherwise `none` |
