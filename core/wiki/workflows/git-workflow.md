@@ -22,11 +22,11 @@ Branch names and switches come from the profile: `policy.integration_branch`, `p
 
 | Branch | Role |
 |---|---|
-| `policy.integration_branch` | Development. Every unit starts from it and its pull request targets it |
-| `policy.release_branch` | Release. When it differs from the integration branch, changes arrive only through a promotion from it («Promotion» in [release.md](release.md)) |
+| `policy.integration_branch` | Development. Every unit starts from it and its pull request targets it, except an urgent fix («Urgent Fixes» in [release.md](release.md)) |
+| `policy.release_branch` | Release. When it differs from the integration branch, changes arrive only through a promotion from it or an urgent fix («Promotion» and «Urgent Fixes» in release.md) |
 | Task branch | One per unit, named by `policy.branch_pattern`, in the unit's own worktree when «Worktrees» gives it one |
 
-- Never commit directly to a branch in `policy.protected_branches`; changes arrive through merged pull requests or, with `hosting.platform = "none"`, through the approved merge commit of «Scaling The Order» in [request-lifecycle.md](../operating-model/request-lifecycle.md) or of «Promotion» in [release.md](release.md). The one exception is a repository with no commit yet: `kit-install` makes a single empty bootstrap commit directly on its first branch, and the installation unit's pull request, or its merge commit with `hosting.platform = "none"`, names that commit.
+- Never commit directly to a branch in `policy.protected_branches`; changes arrive through merged pull requests or, with `hosting.platform = "none"`, through the approved merge commit of «Scaling The Order» in [request-lifecycle.md](../operating-model/request-lifecycle.md) or of «Promotion» or «Urgent Fixes» in [release.md](release.md). The one exception is a repository with no commit yet: `kit-install` makes a single empty bootstrap commit directly on its first branch, and the installation unit's pull request, or its merge commit with `hosting.platform = "none"`, names that commit.
 - With `policy.commit_convention = "conventional"`, the branch `<type>` is one of `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, and the scope matches the commit scope. Otherwise `<type>` is a short lowercase word for the kind of change, such as `fix` or `feat`.
 - One task branch carries one bounded unit and, when `policy.issue_first` is on, one issue.
 
@@ -50,7 +50,7 @@ git fetch origin
 git worktree add --no-track -b <branch> <worktree_root>/<branch-with-slashes-as-dashes> origin/<integration_branch>
 ```
 
-- The main checkout stays on the integration branch, clean. Use it only to coordinate: read, create issues and worktrees, merge a unit or a promotion when `hosting.platform = "none"` («Scaling The Order» in [request-lifecycle.md](../operating-model/request-lifecycle.md), «Promotion» in [release.md](release.md)), keep a multi-unit plan and idea records in its ignored `.ai/tasks/`. Never edit project files there. Why: `git-worktree-cleanup` switches the main checkout to the integration branch after each merge, which would move a unit working there.
+- The main checkout stays on the integration branch, clean. Use it only to coordinate: read, create issues and worktrees, merge a unit, a promotion, or an urgent fix when `hosting.platform = "none"` («Scaling The Order» in [request-lifecycle.md](../operating-model/request-lifecycle.md), «Promotion» and «Urgent Fixes» in [release.md](release.md)), keep a multi-unit plan and idea records in its ignored `.ai/tasks/`. Never edit project files there. Why: `git-worktree-cleanup` switches the main checkout to the integration branch after each merge, which would move a unit working there.
 - Run every command of the unit inside its worktree. Dependencies and build outputs are per worktree; install them there with `commands.install`.
 - Never share a worktree between units or reuse one for a different branch.
 - `--no-track` keeps the task branch from tracking the integration branch; the first `git push -u origin <branch>` sets its own upstream.
@@ -75,7 +75,7 @@ A work folder holds what a unit makes for its own run and throws away afterward:
 
 ## Task Branch
 
-Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. To build on an unmerged unit, stack the new branch on that unit's branch and state the merge order in both pull requests.
+Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The one exception is an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)). To build on an unmerged unit, stack the new branch on that unit's branch and state the merge order in both pull requests.
 
 ## Commit Convention
 
@@ -134,7 +134,7 @@ With head-branch deletion on («Repository Settings» in [issues-and-prs.md](iss
 
 Stop and report instead of improvising when:
 
-- a commit is about to land on a protected branch, other than the empty bootstrap commit «Branch Policy» allows or the approved merge of «Scaling The Order» in request-lifecycle.md or of «Promotion» in release.md with `hosting.platform = "none"`, or project files are about to be edited in the main checkout while `policy.worktrees` is on or another unit runs at the same time,
+- a commit is about to land on a protected branch, other than the empty bootstrap commit «Branch Policy» allows or the approved merge of «Scaling The Order» in request-lifecycle.md or of «Promotion» or «Urgent Fixes» in release.md with `hosting.platform = "none"`, or project files are about to be edited in the main checkout while `policy.worktrees` is on or another unit runs at the same time,
 - the branch or worktree does not match the unit or the naming pattern,
 - local and remote state diverged, or a push would overwrite remote work,
 - files cannot be attributed to the current concern,

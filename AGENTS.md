@@ -30,7 +30,7 @@ This project uses agentkit: a shared wiki of rules, agent roles, skills, and sta
 | Review a change | [review.md](core/wiki/workflows/review.md) |
 | Change human-facing docs | [documentation.md](core/wiki/workflows/documentation.md) |
 | Translate text into another language | [translation.md](core/wiki/workflows/translation.md) |
-| Release, or promote the integration branch to the release branch | [release.md](core/wiki/workflows/release.md) |
+| Release, promote the integration branch to the release branch, or urgently fix a released version | [release.md](core/wiki/workflows/release.md) |
 | Edit agent docs (kit or overlay) | [authoring/README.md](core/wiki/authoring/README.md) |
 | Store a fact, lesson, or decision | [memory-policy.md](core/wiki/operating-model/memory-policy.md) |
 | Keep the kit current, or adopt outside guidance | [evolution/README.md](core/wiki/evolution/README.md) |

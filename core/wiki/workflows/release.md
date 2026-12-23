@@ -1,5 +1,5 @@
 ---
-owns: "Project release policy: what a release unit is, its scope (whole repository or separately versioned packages), promotion from the integration branch to the release branch, version numbers, changelog finalization, tags and notes, and publishing"
+owns: "Project release policy: what a release unit is, its scope (whole repository or separately versioned packages), promotion from the integration branch to the release branch, urgent fixes and merging them back, version numbers, changelog finalization, tags and notes, and publishing"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -10,7 +10,8 @@ Releases of the project the kit is installed in. Kit releases follow [versioning
 
 ## When
 
-- the user asks for a release, a version bump, a tag, or publication.
+- the user asks for a release, a version bump, a tag, or publication,
+- a released version needs a fix before the next release, or the release branch holds a commit the integration branch lacks.
 
 ## Route Away When
 
@@ -23,7 +24,7 @@ Releases of the project the kit is installed in. Kit releases follow [versioning
 - The version commit is made on a task branch like any other change, in its own worktree when «Worktrees» in [git-workflow.md](git-workflow.md) gives the unit one, and merged into the integration branch through a pull request.
 - When `policy.release_branch` equals `policy.integration_branch`, tag that merged commit.
 - When they differ, promote: open a pull request from the integration branch into the release branch, and after it merges tag the resulting commit on the release branch.
-- When the release branch receives a commit the integration branch lacks (an urgent fix merged there with the user's approval), merge the release branch back into the integration branch in the same release unit.
+- Before a release starts, the integration branch holds every commit of the release branch, per the check in «Merge Back».
 
 ## Release Scope
 
@@ -35,8 +36,34 @@ Releases of the project the kit is installed in. Kit releases follow [versioning
 
 - A promotion pull request carries everything merged into the integration branch since the last promotion; its body lists the included pull requests and, when the project keeps a changelog, the changelog section.
 - Open one only on request, when no unit planned for the release is still open and the integration branch's head is verified: CI passed on it, or with `hosting.ci = false` the full verification (every relevant `commands.*`) passed on a fresh checkout of it, with the results in the promotion pull request body.
+- Merge a promotion with a merge commit, never by squash or rebase; when the platform does not allow merge commits, ask the user to allow them. Why: squash and rebase give the released changes new commit IDs, so the next release lists them again and the next promotion can conflict. After it merges, `git merge-base --is-ancestor <promoted commit> origin/<release_branch>` succeeds, where `<promoted commit>` is the integration branch's head that was promoted; when it fails, do «Merge Back» before the next release.
 - Promotion without a version bump is allowed when the project does not version its releases; the rest of this page still applies.
 - With `hosting.platform = "none"` there is no promotion pull request: under the same conditions, after the user approves the merge and the push, switch the main checkout to the release branch and bring it up to date (`git pull --ff-only` when it has a remote), merge the integration branch into it with `git merge --no-ff`, put in the merge commit body what the promotion pull request body would hold, push the release branch when it has a remote, and switch back to the integration branch.
+
+## Urgent Fixes
+
+An urgent fix is one a released version needs before the next promotion can bring it. It exists only when the release branch differs from the integration branch. Whether the fix cannot wait is the user's decision: get it before starting.
+
+- The fix is a release unit of its own. Cut its task branch from `origin/<release_branch>`, and open its pull request into the release branch. Why: the integration branch may hold work that is not ready to ship.
+- The branch carries only the fix, its tests and docs, and, when the project versions its releases, the version bump and the changelog section for that version.
+- After it merges, tag the resulting commit on the release branch per «Tags And Notes», then do «Merge Back» under the same issue. Clean up both task branches after that: until then, the integration branch lacks the fix.
+- With `hosting.platform = "none"`, merge the task branch into the release branch the way «Promotion» merges the integration branch there, after the same approval.
+
+## Merge Back
+
+Bring a commit that only the release branch holds into the integration branch before any other release. Why: until then, new work starts without it, and the next promotion can conflict. To find such commits:
+
+```bash
+git fetch origin
+git log --oneline --no-merges origin/<integration_branch>..origin/<release_branch>
+```
+
+`--no-merges` leaves out the merge commits of earlier promotions, which only the release branch holds. When the command lists anything:
+
+1. Cut a task branch from `origin/<integration_branch>` and run `git merge --no-ff origin/<release_branch>` on it; settle conflicts with `git-conflict-resolve`, then verify.
+2. Open its pull request into the integration branch and merge it with a merge commit, for the reason in «Promotion». With `hosting.platform = "none"`, merge it like any unit. The command above then lists nothing.
+
+Never open a pull request whose head is the release branch. Why: with head-branch deletion on («Repository Settings» in [issues-and-prs.md](issues-and-prs.md)), the platform can delete the release branch when that pull request merges.
 
 ## Version Numbers
 

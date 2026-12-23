@@ -16,7 +16,7 @@ description: "Open a pull request for a finished task branch: confirm branch sta
 - Responding to review comments on an existing pull request → `github-pr-review-respond`.
 
 ## Inputs
-- The task branch name and its base (`policy.integration_branch` in the profile).
+- The task branch name and its base per «Pull Request Targets» in [issues-and-prs.md](core/wiki/workflows/issues-and-prs.md): `policy.integration_branch` in the profile, except for an urgent fix.
 - The unit's issue number (required when `policy.issue_first` is on) and any other linked issues.
 - Verification commands and their results from this task.
 
