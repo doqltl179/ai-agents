@@ -45,10 +45,13 @@ class FrontmatterTests(unittest.TestCase):
 
     def test_forms_that_are_read(self) -> None:
         for block in ("a: b", "a: \"b: c\"", "a: 'it''s'", "a: [b, \"c, d\"]", "a:\n  - b\n  - \"c\"", "a:\n- b\n- c",
-                      "a:   # why\n  - b", "# note\n\na: b", "a:"):
+                      "a:   # why\n  - b", "# note\n\na: b", "a:", "작성일: 2026-01-01", "last updated: b", "1st: b", "a.b : c",
+                      "a:b"):
             with self.subTest(block=block):
                 self.assertEqual(self.problems(block), [])
         self.assertEqual(agentkit.parse_frontmatter("---\na:  # why\n- b\n- c\n---\n")[0], {"a": ["b", "c"]})
+        self.assertEqual(agentkit.parse_frontmatter("---\nlast updated : b: c\n작성일: d\n---\n")[0],
+                         {"last updated": "b: c", "작성일": "d"})
 
     def test_forms_that_are_not_read_are_reported_once_per_key(self) -> None:
         cases = (("a: >-\n  b\n  c: d\n  - e", "line 2: 'a' starts a block scalar"),
@@ -62,7 +65,11 @@ class FrontmatterTests(unittest.TestCase):
                  ("a: [b,\n  c]", "line 2: 'a' opens with `[` but the line does not end with `]`"),
                  ("a: [\"b\"]  # c", "line 2: 'a' opens with `[` but the line does not end with `]`"),
                  ("a b", 'line 2: "a b" is not `key: value`'),
-                 ("a: b\n- c", 'line 3: "- c" is not `key: value`'))
+                 ("a: b\n- c", 'line 3: "- c" is not `key: value`'),
+                 ("a: b\n- c: d", 'line 3: "- c: d" is not `key: value`'),
+                 ('"a": b', 'line 2: "\\"a\\": b" is not `key: value`'),
+                 ("see https://e.com", 'line 2: "see https://e.com" is not `key: value`'),
+                 ("a: b\na: c", "line 3: 'a' appears a second time"))
         for block, expected in cases:
             with self.subTest(block=block):
                 problems = self.problems(block)
@@ -1133,6 +1140,34 @@ class InstallTests(unittest.TestCase):
                 self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 3: 'owns' continues on this line",
                               result.stdout)
         self.assertFalse((self.project / ".claude" / "agents" / "my-role.md").exists())
+
+    def test_frontmatter_fields_of_the_wrong_shape_are_errors(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, rule = overlay / "agents" / "my-role.md", overlay / "wiki" / "rules" / "code.md"
+        for path in (card, rule):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname:\n- my-role\ndescription:\n- Reviews x. Use when y; not for z.\ndepartment:\n- quality\n"
+                        "tier: [standard]\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        rule.write_text("---\nowns: Code rules\napplies_to: src/**\n---\n\n# Code\n", encoding="utf-8")
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+        for key in ("name", "description", "department", "tier"):
+            self.assertIn(f"error: .ai/project/agents/my-role.md: frontmatter '{key}' must be one value, not a list\n",
+                          result.stdout)
+        self.assertIn("error: .ai/project/wiki/rules/code.md: frontmatter 'applies_to' must be a list, such as `[a, b]`\n",
+                      result.stdout)
+        self.assertIn("5 error(s)", result.stdout, "each mistake is reported once")
+
+    def test_frontmatter_shapes_cover_every_field_of_the_kit(self) -> None:
+        self.assertFalse(agentkit.FRONTMATTER_LISTS & agentkit.FRONTMATTER_TEXTS)
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        used = {key for doc in [*kit.agents.values(), *kit.skills.values(), *kit.stacks.values(), *kit.pages]
+                if doc.origin == "core" for key in doc.meta}
+        specs = {match for name in ("agent", "page", "skill", "stack") for match in re.findall(
+            r"(?m)^\| `(\w+)` \|", (agentkit.CORE / "wiki" / "authoring" / f"{name}-spec.md").read_text(encoding="utf-8")
+            .split("\n## Frontmatter\n")[1].split("\n## ")[0])}
+        self.assertEqual(used | specs, agentkit.FRONTMATTER_LISTS | agentkit.FRONTMATTER_TEXTS)
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()

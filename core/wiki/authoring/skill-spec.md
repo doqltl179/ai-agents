@@ -48,6 +48,8 @@ A skill links to the policy it applies instead of restating it. Example: `git-co
 
 ## Frontmatter
 
+Write values per «Frontmatter Form» in [README.md](README.md).
+
 | Field | Required | Rule |
 |---|---|---|
 | `name` | yes | Lowercase kebab-case, ≤ 64 chars, equal to the folder name, unique across core and project. Prefix `git-`, `github-`, or `kit-` for those categories |
