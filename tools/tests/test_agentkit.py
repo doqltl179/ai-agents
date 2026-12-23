@@ -37,6 +37,38 @@ class FrontmatterTests(unittest.TestCase):
         self.assertIsNone(meta)
         self.assertEqual(body, "# Title\n")
 
+    def problems(self, block: str) -> list[str]:
+        problems: list[str] = []
+        meta, _ = agentkit.parse_frontmatter(f"---\n{block}\nlast: x\n---\n", problems)
+        self.assertEqual(meta["last"], "x", "reading goes on after a problem")
+        return problems
+
+    def test_forms_that_are_read(self) -> None:
+        for block in ("a: b", "a: \"b: c\"", "a: 'it''s'", "a: [b, \"c, d\"]", "a:\n  - b\n  - \"c\"", "a:\n- b\n- c",
+                      "a:   # why\n  - b", "# note\n\na: b", "a:"):
+            with self.subTest(block=block):
+                self.assertEqual(self.problems(block), [])
+        self.assertEqual(agentkit.parse_frontmatter("---\na:  # why\n- b\n- c\n---\n")[0], {"a": ["b", "c"]})
+
+    def test_forms_that_are_not_read_are_reported_once_per_key(self) -> None:
+        cases = (("a: >-\n  b\n  c: d\n  - e", "line 2: 'a' starts a block scalar"),
+                 ("a: |\n  b\n\n  c", "line 2: 'a' starts a block scalar"),
+                 ("a: |2+\n    b", "line 2: 'a' starts a block scalar"),
+                 ("a:\n  - >\n    b\n  - c", "line 3: 'a' starts a block scalar"),
+                 ("a: b\n  c\n  d", "line 3: 'a' continues on this line"),
+                 ("a: b\n  - c", "line 3: 'a' continues on this line"),
+                 ("a:\n  b: c\n  d: e", "line 3: 'a' continues on this line"),
+                 ("a: \"b\n  c\"", "line 2: 'a' opens with `\"` but the line does not end with `\"`"),
+                 ("a: [b,\n  c]", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a: [\"b\"]  # c", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a b", 'line 2: "a b" is not `key: value`'),
+                 ("a: b\n- c", 'line 3: "- c" is not `key: value`'))
+        for block, expected in cases:
+            with self.subTest(block=block):
+                problems = self.problems(block)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith(f"frontmatter {expected}"), problems[0])
+
 
 class LinkTests(unittest.TestCase):
     def test_rewrite_to_project_root(self) -> None:
@@ -1075,6 +1107,32 @@ class InstallTests(unittest.TestCase):
                            encoding="utf-8")
         out = run(self.script, "check", cwd=self.project).stdout
         self.assertIn("tag_pattern must contain {version}", out)
+
+    def test_frontmatter_that_is_not_read_stops_sync_and_check(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, skill, page = (overlay / "agents" / "my-role.md", overlay / "skills" / "my-skill" / "SKILL.md",
+                             overlay / "wiki" / "facts.md")
+        for path in (card, skill, page):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname: my-role\ndescription: >-\n  Reviews x. Use when y;\n  not for z.\ndepartment: quality\n"
+                        "tier: standard\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        skill.write_text("---\nname: my-skill\ndescription: |\n  Does x.\n  Use when y.\ncategory: docs\n---\n\n# My Skill\n",
+                         encoding="utf-8")
+        page.write_text("---\nowns: Facts about x\n  and y\n---\n\n# Facts\n", encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                errors = [line for line in result.stdout.split("\n") if line.startswith("error:")]
+                self.assertEqual(len(errors), 3, errors)
+                self.assertIn("error: .ai/project/agents/my-role.md: frontmatter line 3: 'description' starts a block scalar",
+                              result.stdout)
+                self.assertIn("error: .ai/project/skills/my-skill/SKILL.md: frontmatter line 3: 'description' starts a block",
+                              result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 3: 'owns' continues on this line",
+                              result.stdout)
+        self.assertFalse((self.project / ".claude" / "agents" / "my-role.md").exists())
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()

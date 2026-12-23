@@ -235,8 +235,22 @@ def _inline_list(value: str) -> list[str]:
     return [_scalar(item) for item in items if item.strip()]
 
 
-def parse_frontmatter(text: str) -> tuple[dict | None, str]:
-    """Parse the flat YAML subset the kit uses: scalars, inline lists, and dash lists."""
+def _unread_form(value: str) -> str | None:
+    """How a one-line frontmatter value is written when agentkit does not read that form, else None."""
+    if value.startswith(("|", ">")):
+        return "starts a block scalar (`|` or `>`)"
+    closing = {"[": "]", '"': '"', "'": "'"}.get(value[:1])
+    if closing and (len(value) < 2 or not value.endswith(closing)):
+        return f"opens with `{value[0]}` but the line does not end with `{closing}`"
+    return None
+
+
+def parse_frontmatter(text: str, problems: list[str] | None = None) -> tuple[dict | None, str]:
+    """Parse the flat YAML subset the kit uses: one-line scalars, inline lists, and dash lists.
+
+    `problems` collects a message for each key whose value has another form and for each other line that fits nowhere.
+    The result is wrong or incomplete there, so `validate` reports the messages as errors.
+    """
     if not text.startswith("---\n"):
         return None, text
     end = text.find("\n---\n", 3)
@@ -247,26 +261,33 @@ def parse_frontmatter(text: str) -> tuple[dict | None, str]:
             return None, text
     block, body = text[4:end], text[end + 5:]
     meta: dict = {}
+    problems = [] if problems is None else problems
     key = None
-    for line in block.split("\n"):
-        if not line.strip() or line.lstrip().startswith("#"):
+    open_list = False   # Nothing follows `key:` on its line, so dash items belong to it.
+    reported = False    # `key` has a message already; its other lines need none.
+    for number, line in enumerate(block.split("\n"), 2):
+        line = line.rstrip()
+        if not line or line.lstrip().startswith("#"):
             continue
-        item = re.match(r"^\s+-\s*(.*)$", line)
-        if item and key is not None:
-            if not isinstance(meta.get(key), list):
-                meta[key] = []
+        item = re.match(r"^(?:\s+-\s*|-\s+)(.*)$", line)
+        pair = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        if item and open_list:
+            form = _unread_form(item.group(1))
             meta[key].append(_scalar(item.group(1)))
+        elif pair:
+            key, value = pair.groups()
+            open_list, reported = not value or value.startswith("#"), False
+            form = _unread_form(value)
+            meta[key] = [] if open_list else _inline_list(value) if value.startswith("[") else _scalar(value)
+        elif key is None or not line[0].isspace():
+            problems.append(f"frontmatter line {number}: {json.dumps(line, ensure_ascii=False)} is not `key: value`")
             continue
-        match = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
-        if not match:
-            continue
-        key, value = match.group(1), match.group(2)
-        if value == "":
-            meta[key] = []
-        elif value.strip().startswith("["):
-            meta[key] = _inline_list(value)
         else:
-            meta[key] = _scalar(value)
+            form = "continues on this line"
+        if form and not reported:
+            problems.append(f"frontmatter line {number}: '{key}' {form}, which agentkit does not read; write the value on "
+                            "one line, in double quotes when it holds special characters, or a list as `- item` lines")
+            reported = True
     return meta, body
 
 
@@ -282,6 +303,7 @@ class Doc:
     meta: dict
     body: str
     origin: str  # "core" or "project"
+    problems: list[str] = field(default_factory=list)  # From parse_frontmatter
 
     @property
     def name(self) -> str:
@@ -360,8 +382,9 @@ class Kit:
     # loading -------------------------------------------------------------
     @staticmethod
     def _doc(path: Path, origin: str) -> Doc:
-        meta, body = parse_frontmatter(read_text(path))
-        return Doc(path, meta or {}, body, origin)
+        problems: list[str] = []
+        meta, body = parse_frontmatter(read_text(path), problems)
+        return Doc(path, meta or {}, body, origin, problems)
 
     def _load_named(self, paths: list[Path], origin: str) -> dict[str, Doc]:
         docs: dict[str, Doc] = {}
@@ -1065,6 +1088,8 @@ def validate(kit: Kit, report: Report) -> None:
         report.error(f"{rel(start, kit.project)}: {problem}")
     for doc in [*kit.agents.values(), *kit.skills.values(), *kit.stacks.values(), *kit.pages]:
         where = rel(doc.path, kit.project)
+        for problem in doc.problems:
+            report.error(f"{where}: {problem}")
         vol, rev = doc.meta.get("volatility"), doc.meta.get("reviewed", "")
         if vol and vol not in kit.cadence:
             report.error(f"{where}: unknown volatility '{vol}'")
