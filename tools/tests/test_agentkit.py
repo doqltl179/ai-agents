@@ -872,10 +872,11 @@ class InstallTests(unittest.TestCase):
     def test_added_kit_files_fail_check_and_stop_the_update(self) -> None:
         self.install()
         core = self.project / ".ai" / "kit" / "core"
-        # Running Python or opening the folder in a file manager leaves these; they are not kit files.
-        for leftover in (core.parent / "tools" / "__pycache__" / "agentkit.cpython-312.pyc", core / ".DS_Store"):
-            leftover.parent.mkdir(exist_ok=True)
-            leftover.write_bytes(b"\x00")
+        # Python, an operating system, or an editor leaves these; they are not kit files.
+        for leftover in ("tools/__pycache__/agentkit.cpython-312.pyc", "core/.DS_Store", "core/._START.md", "core/Desktop.ini",
+                         "core/.directory", "core/.START.md.swp", "core/START.md~"):
+            (core.parent / leftover).parent.mkdir(exist_ok=True)
+            (core.parent / leftover).write_bytes(b"\x00")
         clean = run(self.script, "check", cwd=self.project)
         self.assertEqual(clean.returncode, 0, clean.stdout)
         card = core / "agents" / "quality" / "my-gate.md"
