@@ -1044,6 +1044,9 @@ class InstallTests(unittest.TestCase):
             '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
             encoding="utf-8")
         (skill / "scripts" / "main.py").write_text("x = 1\n", encoding="utf-8")
+        sample = skill / "template" / "Samples~" / "Demo.cs"   # A Unity package's own folder, not an editor's copy
+        sample.parent.mkdir(parents=True)
+        sample.write_text("class Demo {}\n", encoding="utf-8")
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         leftovers = (".DS_Store", "scripts/__pycache__/main.cpython-312.pyc")
         for folder, content in ((skill, b"source"), (rendered, b"rendered")):  # Both copies ran, or were opened.
@@ -1057,7 +1060,13 @@ class InstallTests(unittest.TestCase):
                 self.assertNotIn("warning:", result.stdout)
         files = agentkit.json.loads((self.project / ".ai/generated/manifest.json").read_text(encoding="utf-8"))["files"]
         self.assertEqual([path for path in files if "/demo/" in path],
-                         [".claude/skills/demo/SKILL.md", ".claude/skills/demo/scripts/main.py"])
+                         [".claude/skills/demo/SKILL.md", ".claude/skills/demo/scripts/main.py",
+                          ".claude/skills/demo/template/Samples~/Demo.cs"])
+        instructions = self.project / "Packages" / "com.x" / "Documentation~" / "CLAUDE.md"
+        instructions.parent.mkdir(parents=True)
+        instructions.write_text("old rules\n", encoding="utf-8")
+        self.assertIn("unmanaged instruction file Packages/com.x/Documentation~/CLAUDE.md:",
+                      run(self.script, "check", cwd=self.project).stdout)
 
     def test_unreadable_manifest_is_named_as_the_cause(self) -> None:
         self.install("claude")
