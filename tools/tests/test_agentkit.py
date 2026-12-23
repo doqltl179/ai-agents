@@ -990,6 +990,76 @@ class InstallTests(unittest.TestCase):
         self.assertIn("kept hand-written file .claude/skills/demo/notes.md", sync.stdout)
         self.assertFalse(rendered.with_name("other").exists())
 
+    def test_sync_refuses_to_overwrite_a_hand_written_skill_file_of_any_type(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        rendered.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        for name in ("run.sh", "notes.md", "same.py", "same.md", "empty.txt"):
+            (skill / name).write_bytes(b"from the overlay\n")
+        written = {"run.sh": b"mine\n", "notes.md": b"agentkit:generated is what the kit writes\n"}
+        for name, content in written.items():
+            (rendered / name).write_bytes(content)
+        for name in ("same.py", "same.md"):  # what sync would write, as a converting checkout leaves it
+            (rendered / name).write_bytes(b"from the overlay\r\n")
+        (rendered / "empty.txt").write_bytes(b"")
+        for command, code, wanted in (("check", 1, r"hand-written file at a generated path: (\S+)"),
+                                      ("sync", 2, r"refusing to overwrite hand-written file ([^\s;]+)")):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(sorted(re.findall(wanted, result.stdout)),
+                                 [f".claude/skills/demo/{name}" for name in sorted(written)])
+        for name, content in written.items():
+            self.assertEqual((rendered / name).read_bytes(), content)
+            (rendered / name).unlink()
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertEqual((rendered / "run.sh").read_bytes(), b"from the overlay\n")
+        self.assertEqual((rendered / "empty.txt").read_bytes(), b"from the overlay\n")
+        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+
+    def test_unreadable_manifest_is_named_as_the_cause(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "notes.md").write_text("one\n", encoding="utf-8")
+        (skill / "old.md").write_text("old\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (skill / "notes.md").write_text("two\n", encoding="utf-8")
+        (skill / "old.md").unlink()
+        manifest = self.project / ".ai" / "generated" / "manifest.json"
+        good = manifest.read_text(encoding="utf-8")
+        entry = '    ".claude/skills/demo/notes.md",\n'
+        self.assertIn(entry, good)
+        manifest.write_text(good.replace(entry, f"<<<<<<< HEAD\n{entry}=======\n>>>>>>> other\n"), encoding="utf-8")
+        for command in ("check", "sync"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("error: .ai/generated/manifest.json cannot be read", result.stdout)
+                self.assertIn("After a merge conflict, delete the marker lines", result.stdout)
+                self.assertNotIn("hand-written file", result.stdout)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "one\n")
+        kit = agentkit.Kit(self.project)
+        for broken in (b"", b"[]", b"{}", b'{"files": "AGENTS.md"}', b'{"files": [1]}', b'{"files": ["\xb9\xae"]}'):
+            with self.subTest(broken=broken):
+                manifest.write_bytes(broken)
+                report = agentkit.Report()
+                self.assertEqual(agentkit.load_manifest(kit, report), [])
+                self.assertEqual(len(report.errors), 1)
+        manifest.write_text(good, encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "two\n")
+        self.assertFalse((rendered / "old.md").exists())
+
     def test_minimal_profile_takes_defaults(self) -> None:
         self.install()
         profile = (self.project / ".ai" / "project" / "profile.toml").read_text(encoding="utf-8")
