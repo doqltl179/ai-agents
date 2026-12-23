@@ -77,7 +77,7 @@ Group open issues by what has to happen next. Judge it from the issue's «Done w
 ## Recorded Decisions
 
 - When the user settles a question an open issue asks, add a line at the top of the issue body with the date, the choice, and its reason, and leave the rest of the body as it is. Why the body: the next session reads it first, and a decision left in a conversation or a report is asked again.
-- Before the first such line, tell the user that it goes into the issue and who can read it. In a public repository, show the exact line and write it once they agree. Leave out a reason that is not meant for those readers, and say only that the user has it. Why: the platform keeps a body's earlier versions, so a later edit does not take the text back.
+- Before the first such line or edit, tell the user that it goes into the issue and who can read it. In a public repository, show the exact text and write it once they agree. Leave out a reason that is not meant for those readers, and say only that the user has it. Why: the platform keeps a body's earlier versions, so a later edit does not take the text back.
 - When a spec or a decision record holds the decision, the line links to it instead of repeating the reason. When the body itself is the spec, settle the question where the spec asks it instead of adding a line.
 - An answer holds for the issue as it was when the question was asked. When the issue's `updatedAt` is later than that, read what changed; when the question or its options changed, ask again instead of recording the answer.
 - A recorded decision is settled: follow it until the user changes it. It never replaces «Confirm Before Irreversible Or Outward Actions» in [integrity.md](../principles/integrity.md).
@@ -86,7 +86,7 @@ Group open issues by what has to happen next. Judge it from the issue's «Done w
 ## Triage And Closing
 
 - Duplicates: keep the issue with the most complete record and link the other before closing it.
-- Close only when nothing in the issue's «Done when» is left to do or to check, and with evidence: fixed by a named merged pull request, already implemented (name where), no longer reproducible (state how it was checked), or obsolete (state why).
+- Close only with evidence: fixed by a named merged pull request or already implemented (name where), in both cases with nothing in the issue's «Done when» left to do or to check; no longer reproducible (state how it was checked), or obsolete (state why).
 - Inactivity alone is never a reason to close. A "won't do" decision belongs to the user.
 - Order work: issues that unblock others, then priority, then oldest.
 
