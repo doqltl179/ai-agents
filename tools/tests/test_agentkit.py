@@ -530,23 +530,23 @@ class InstallTests(unittest.TestCase):
         self.install()
         lifecycle = "[request-lifecycle.md](.ai/kit/core/wiki/operating-model/request-lifecycle.md)"
         git_workflow = "[git-workflow.md](.ai/kit/core/wiki/workflows/git-workflow.md)"
-        urgent = "an urgent fix uses the release branch instead"
+        exceptions = "an urgent fix uses the release branch instead, and a stacked unit starts from the branch it builds on"
         cases = [
             ((True, True, "github"),
              f"- Each unit: issue first, its own worktree from the integration branch, pull request back into it; "
-             f"{urgent} — {lifecycle}",
+             f"{exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch or edit files in the main checkout — {git_workflow}"),
             ((True, False, "github"),
              "- Each unit: issue first, its own task branch (in its own worktree when units run at the same time) from the "
-             f"integration branch, pull request back into it; {urgent} — {lifecycle}",
+             f"integration branch, pull request back into it; {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch — {git_workflow}"),
             ((True, True, "none"),
              "- Each unit: its own worktree from the integration branch, merged back with a recorded merge commit after "
-             f"the user approves («Scaling The Order»); {urgent} — {lifecycle}",
+             f"the user approves («Scaling The Order»); {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch or edit files in the main checkout — {git_workflow}"),
             ((False, False, "none"),
              "- Each unit: its own task branch (in its own worktree when units run at the same time) from the integration "
-             f"branch, merged back with a recorded merge commit after the user approves («Scaling The Order»); {urgent} — {lifecycle}",
+             f"branch, merged back with a recorded merge commit after the user approves («Scaling The Order»); {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch — {git_workflow}"),
         ]
         for switches, unit_line, commit_line in cases:
