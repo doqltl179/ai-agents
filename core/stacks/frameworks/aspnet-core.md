@@ -40,7 +40,7 @@ sources: ["https://learn.microsoft.com/en-us/aspnet/core/", "https://learn.micro
 - Running queries in parallel on one `DbContext` throws because it is not thread-safe; await sequentially or use separate contexts.
 - `ToList()` before `Where` or `Select` loads whole tables into memory; keep filtering on the `IQueryable`.
 - Editing a migration already applied elsewhere desynchronizes databases; add a new migration.
-- `Database.Migrate()` at startup races before EF Core 9 when several instances start. EF Core 9 and later take a database-wide lock, but the app still needs the right to change the schema, and nobody reviews the SQL first; apply migrations as a deployment step.
+- `Database.Migrate()` at startup races before EF Core 9 when several instances start. EF Core 9 and later take a database-wide lock, but the app still needs the right to change the schema, and nobody reviews the SQL first (as of 2026-12, per learn.microsoft.com "Applying migrations"). Apply migrations as a deployment step.
 - A singleton capturing a scoped service fails only where scope validation runs (Development by default); fix the lifetime, do not disable validation.
 
 ## Version Notes
