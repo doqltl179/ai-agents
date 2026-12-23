@@ -1354,10 +1354,10 @@ def check_duplicates(kit: Kit, report: Report) -> None:
 
 def project_files(kit: Kit) -> list[str]:
     """Tracked and untracked, not ignored files of the project, as posix paths."""
-    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=kit.project,
-                            capture_output=True, text=True, encoding="utf-8")
+    # -z: otherwise git quotes a path with a non-ASCII or special character and writes the character as an octal escape.
+    listed = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=kit.project, capture_output=True)
     if listed.returncode == 0:
-        return [line for line in listed.stdout.splitlines() if line]
+        return [name for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
     roots = [kit.project / d for d in (".claude", ".codex", ".agents", ".cursor", ".github")]
     files = [rel(f, kit.project) for r in roots if r.exists() for f in r.rglob("*") if f.is_file()]
     return files + [n for n in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules")
