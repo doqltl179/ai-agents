@@ -109,8 +109,8 @@ tools/agentkit.py      install, update, sync, check, capacity, freshness, excerp
 
 - 元ファイルを編集した後: `python tools/agentkit.py sync` → `python tools/agentkit.py check`
 - テスト: `python -m unittest discover -s tools/tests -v`
-- 再検証が必要なファイル: `python tools/agentkit.py freshness`
-- CI(`.github/workflows/kit-health.yml`): プッシュとプルリクエストごとにテストと `check` を実行し、毎週 freshness を確認して期限切れのファイルがあれば Issue を作成します。
+- 再検証が必要なファイルと、スキャン時期を迎えた tech radar の項目: `python tools/agentkit.py freshness`
+- CI(`.github/workflows/kit-health.yml`): プッシュとプルリクエストごとにテストと `check` を実行し、毎週 freshness を確認して、ファイルや tech radar の項目に期限切れがあれば Issue を作成します。
 - 進化の手順全体: [evolution/README.md](../../core/wiki/evolution/README.md)
 
 ## ライセンス
