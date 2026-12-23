@@ -51,13 +51,13 @@ The kit is copied, not linked as a Git submodule: tools load instruction files f
 
 ## Start At The Project Root
 
-Start an AI tool in the project root, the folder that holds the generated `AGENTS.md`; in a unit's worktree, that is the worktree's root. A script or CI job changes to that folder before it runs `claude -p`. Why: the paths in the kit's files are relative to the root, and Claude Code started in a subfolder leaves `AGENTS.md` out until the user approves the import, which `claude -p` cannot ask for («Tool Notes» in [tool-adapters.md](tool-adapters.md)).
+Start an AI tool in the project root, the folder that holds the generated `AGENTS.md`; in a unit's worktree, that is the worktree's root. A script or CI job changes to that folder before it runs `claude -p`. Why: the paths in the generated agent files are relative to the root, and Claude Code started in a subfolder leaves `AGENTS.md` out until the user approves the import, which `claude -p` cannot ask for («Tool Notes» in [tool-adapters.md](tool-adapters.md)).
 
 When a Claude Code session has to start in a subfolder:
 
-1. Start an interactive terminal session there once and choose «Yes, allow external imports». «No» is preselected, and Claude Code does not ask again after it. The answer covers the user's later sessions in every subfolder of the repository, `claude -p` included.
-2. To undo a «No», open `/config` in a session started in the subfolder, select «External CLAUDE.md includes», and choose «Yes, allow external imports». A session started in the root does not list that entry.
-3. Pass `--add-dir <project root>` to `claude -p`: without it, the default permissions refuse to read the kit's pages, which lie outside the subfolder. The option does not replace the approval.
+1. Start an interactive terminal session there once and choose «Yes, allow external imports»; «No» is preselected. Later `claude -p` runs then need no further approval.
+2. To undo a «No», open `/config` in a session started in the subfolder, select «External CLAUDE.md includes», choose «Yes, allow external imports», and start a new session: the one you changed it in still runs without `AGENTS.md`.
+3. Run `claude -p "<prompt>" --add-dir <project root>`, with the prompt before the option, which otherwise takes the prompt as another folder. Without the option, the default permissions refuse to read the kit's pages, which lie outside the subfolder. The option does not replace the approval.
 
 ## Editor Settings
 
