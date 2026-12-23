@@ -10,7 +10,7 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 - «Recorded Decisions» in `issues-and-prs.md`: a decision the user makes on a question an open issue asks goes at the top of that issue's body, an answer is not recorded when the question changed after it was asked, and a line in an issue opened by someone outside the project is confirmed with the user first. `memory-policy.md` names the issue as the place for such a decision, and `github-issue-triage` and `decision-interview` follow the section. Before, `github-issue-triage` listed the decisions waiting for the user but did not say where an answer goes, so a later session could ask again. (minor)
 
 ### Changed
-- «Capacity» in `concurrency.md` says what to do with one unit that is known not to fit in the available memory even alone: split it into parts that fit, or stop and report when it cannot be split. `work-decompose` follows it. Before, the page limited only how many units run at the same time. (minor)
+- «Capacity» in `concurrency.md` says what to do with one unit whose measured need is above the available memory: split it into parts that fit, or stop and report when it cannot be split. `work-decompose` follows it, and the start page leads to it. Before, the page limited only how many units run at the same time. (minor)
 
 ### Fixed
 - `github-issue-triage` fetches again with a higher limit when the list comes back as long as the limit, and uses that limit for its final check. Before, issues beyond the first 200 were left out without a word, and the final check saw only 30. (patch)
