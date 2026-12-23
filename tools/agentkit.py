@@ -389,7 +389,8 @@ def parse_table(path: Path, name: str) -> list[list[str]]:
             continue
         if line.startswith("|") == ended:   # Text where a row belongs, or a row after the table ended.
             raise SystemExit(f"agentkit: table '{name}' in {path} breaks at line {number}: start every row with '|', and "
-                             "leave no blank line or text between the marker and the last row")
+                             "leave no blank line or text between the marker and the last row; in an installed "
+                             "project, restore the file from git")
         if ended:
             break
         cells = [c.strip().strip("`").strip() for c in line.strip().strip("|").split("|")]
@@ -397,7 +398,7 @@ def parse_table(path: Path, name: str) -> list[list[str]]:
             continue
         rows.append(cells)
     if len(rows) < 2:
-        raise SystemExit(f"agentkit: table '{name}' in {path} has no rows")
+        raise SystemExit(f"agentkit: table '{name}' in {path} has no rows; in an installed project, restore the file from git")
     return rows[1:]  # drop header
 
 
