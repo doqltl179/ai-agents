@@ -1,5 +1,5 @@
 ---
-owns: "Hosting-platform conventions: repository settings, issue bodies, labels, blocked issues, triage and closing, leftovers, pull request bodies, issue linking, mergeability, and review feedback"
+owns: "Hosting-platform conventions: repository settings, issue bodies, labels, blocked issues, next step, recorded decisions, triage and closing, leftovers, pull request bodies, issue linking, mergeability, and review feedback"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -60,6 +60,25 @@ Create only a label this section calls for: a kind label the user confirmed, or 
 ## Blocked Issues
 
 Mark an issue blocked only when starting now would produce nothing: it waits on a user decision, another issue (named by number), or something outside the repository. The body states what blocks it and what clears it, and the issue gets the `blocked` label when the project has one. Remove the label as soon as that condition clears.
+
+## Next Step
+
+Group open issues by what has to happen next. Judge it from the issue's «Done when» and from facts checked now: whether the change merged, whether the blocker closed, whether the date passed. Labels, titles, and a status written in the body earlier are only hints. Check the rows in order; the first that fits is the issue's one group.
+
+| Group | The issue… | State for it |
+|---|---|---|
+| `decide` | Cannot go on until the user makes a decision, and no recorded decision answers it | The question, its options with their trade-offs, and a recommendation |
+| `confirm` | Has its change merged, and only a check outside the repository is left, for example on a device, in a console, or in production data, even when the time for that check has not come | Who checks what, and where |
+| `act` | Has a step someone can take now | The step, and who takes it |
+| `wait` | Has no step anyone can take before a time, an event, or another issue | What it waits for, and when to look again |
+
+`decide` and `wait` are the groups that «Blocked Issues» marks.
+
+## Recorded Decisions
+
+- When the user settles a question an open issue asks, add a line at the top of the issue body with the date, the choice, and its reason, and leave the rest of the body as it is. Why the body: the next session reads it first, and a decision left in a conversation or a report is asked again.
+- An answer holds for the issue as it was when the question was asked. When the issue's `updatedAt` is later than that, read what changed; when the question or its options changed, ask again instead of recording the answer.
+- A recorded decision is settled. Follow it until the user changes it.
 
 ## Triage And Closing
 
