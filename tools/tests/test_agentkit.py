@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
@@ -1037,6 +1038,31 @@ class InstallTests(unittest.TestCase):
         path = self.project / ".ai" / "project" / "profile.toml"
         path.write_text(path.read_text(encoding="utf-8") + '\n[tools]\nkeep_unmanaged = [".claude/commands/**"]\n', encoding="utf-8")
         self.assertNotIn(".claude/commands/legacy.md", run(self.script, "check", cwd=self.project).stdout)
+
+    def test_instruction_files_are_reported_whatever_characters_their_path_has(self) -> None:
+        self.install()
+        subprocess.run(["git", "config", "core.quotePath", "true"], cwd=self.project, check=True)  # git's default
+        relpaths = ("\ubb38\uc11c/CLAUDE.md", "two words/CLAUDE.md", "docs/\u898f\u5247/AGENTS.md")
+        for relpath in relpaths:
+            (self.project / relpath).parent.mkdir(parents=True, exist_ok=True)
+            (self.project / relpath).write_text("old rules\n", encoding="utf-8")
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=b"x\n", cwd=self.project,
+                              capture_output=True, check=True).stdout.strip()
+        # A tracked name that is not UTF-8, as an older archive leaves it, must not stop the command.
+        subprocess.run(["git", "update-index", "--index-info"], input=b"100644 " + blob + b"\t\xb9\xae\xbc\xad/CLAUDE.md\n",
+                       cwd=self.project, capture_output=True, check=True)
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for relpath in relpaths:
+                    self.assertIn(f"unmanaged instruction file {relpath}:", result.stdout)
+        # macOS may store a name in decomposed form, which git lists and people type in the composed one.
+        kit = agentkit.Kit(self.project)
+        for name in (relpaths[0], agentkit.unicodedata.normalize("NFD", relpaths[0])):
+            with self.subTest(name=ascii(name)), mock.patch.object(agentkit, "project_files", return_value=[relpaths[0]]):
+                self.assertEqual(agentkit.unmanaged_instruction_files(kit, {name}), [])
+                self.assertEqual(agentkit.unmanaged_instruction_files(kit, set()), [relpaths[0]])
 
     def test_byte_order_marks_are_tolerated(self) -> None:
         (self.project / ".editorconfig").write_text("root = true\n\n[*.md]\ncharset = utf-8-bom\n", encoding="utf-8")
