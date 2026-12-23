@@ -81,7 +81,7 @@ Always cut from the freshly fetched remote integration branch, never from whatev
 
 - With `policy.commit_convention = "conventional"`: `<type>(<scope>): <subject>`, type and scope in English and lowercase, subject and body in `policy.commit_language` (or `project.language` when empty).
 - One concern per commit. The body explains why, not what. When the unit has an issue (step 4 of «Required Order» in [request-lifecycle.md](../operating-model/request-lifecycle.md)), reference it (`Refs #<n>`).
-- Never rewrite commits that are already pushed.
+- Never rewrite commits that are already pushed or reviewed.
 
 ## Staging
 
@@ -115,7 +115,7 @@ To leave a change for later, commit it on the task branch.
 ## Integrating Base Changes
 
 - To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`; for a stacked unit, «Stacked Units» in [concurrency.md](../operating-model/concurrency.md) says what to merge). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
-- Rebasing is acceptable only on local, unpushed commits that no unit is stacked on.
+- Rebasing is acceptable only on local, unpushed commits that no review covers and no unit is stacked on.
 - Resolve conflicts by reading both sides' intent (commit messages, linked issues, docs); never drop a side silently. The `git-conflict-resolve` skill walks this.
 - Re-run verification after every merge; two passing sides do not guarantee a passing merge.
 

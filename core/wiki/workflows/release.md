@@ -24,29 +24,26 @@ Releases of the project the kit is installed in. Kit releases follow [versioning
 - The version commit is made on a task branch like any other change, in its own worktree when «Worktrees» in [git-workflow.md](git-workflow.md) gives the unit one, and merged into the integration branch through a pull request.
 - When `policy.release_branch` equals `policy.integration_branch`, tag that merged commit.
 - When they differ, promote: open a pull request from the integration branch into the release branch, and after it merges tag the resulting commit on the release branch.
-- A release that changes no file has no version commit, and needs no issue, task branch, or pull request for one: the project keeps no changelog, and its version lives only in tags or its version files already declare the version. The verified head of the integration branch takes the place of the merged version commit.
+- A release that changes no file has no version commit, and needs no issue, task branch, or pull request for one: the project keeps no changelog, and its version lives only in tags or its version files already declare the version. The verified head of the integration branch takes the place of the merged version commit. When the release branch already contains that head, there is nothing to promote either: tag the head of the release branch.
 - Before a release other than an urgent fix starts, the integration branch holds every commit of the release branch, per the check in «Merge Back».
 
 ## Previous Release
 
-A release continues from the previous one: its version follows that one's number, and its scope starts at that one's tag. Find the tag for the repository, or for each package in scope, after `git fetch origin`:
+A release continues from the previous one: its version follows that one's number, and its scope starts at that one's tag.
 
-```bash
-git describe --tags --abbrev=0 --match '<glob>' origin/<release_branch>
-```
-
-`<glob>` is `release.tag_pattern`, or the package's `tag_pattern`, with `{version}` replaced by `[0-9]*`. Read the tag from the release branch, where «Release Unit» puts it: when the two branches differ, the integration branch may not contain the tagged commit.
-
-When the command finds no tag, this is not yet a first release. Fetch what the clone may lack with `git fetch origin --tags`, adding `--unshallow` when `git rev-parse --is-shallow-repository` prints `true`, and run the command again. When it still finds none, read `git tag --list --sort=-creatordate` and take the first row that fits:
+1. Complete the clone: `git fetch origin --tags`, adding `--unshallow` when `git rev-parse --is-shallow-repository` prints `true`. When `origin/<release_branch>` is still missing although the remote has that branch, the clone follows a single branch: run `git remote set-branches origin '*'` and fetch again. Why: with commits or tags missing, the commands below and the check in «Merge Back» print a wrong answer instead of an error.
+2. Find the tag for the repository, or for each package in scope: `git describe --tags --abbrev=0 --match '<glob>' origin/<release_branch>`, where `<glob>` is `release.tag_pattern`, or the package's `tag_pattern`, with `{version}` replaced by `[0-9]*`. Read it from the release branch, where «Release Unit» puts it: when the two branches differ, the integration branch may not contain the tagged commit.
+3. Compare it with the newest version tag in `git tag --list --sort=-creatordate`, leaving out the tags that fit the `tag_pattern` of another package in `release.packages`. The first row that fits decides:
 
 | What there is | What to do |
 |---|---|
-| Tags that fit the pattern, but none that the release branch contains | Ask the user which of them this release continues from, and use that tag. |
-| Version tags of another form, such as `1.4.0` where the pattern is `v{version}` | Ask the user which is right. When the pattern is wrong, correct it in the profile as part of the version commit, and run the command with the corrected one. When the project changes the form with this release, keep the pattern and use the newest tag of the old form that covers the repository or the package. |
-| No version tag, but a trace of an earlier release: a released section in the changelog, a release on the hosting platform, or a published package | Ask the user to confirm that version and the commit it was made from. Use the commit in place of the tag. |
+| The tag from step 2 is the newest version tag | It is the previous release. |
+| The newest version tag fits the pattern, but step 2 found an older one or none | The release branch does not contain the newest tag. Ask the user which release this one continues from, and use its tag. |
+| The newest version tag has another form, such as `1.4.0` where the pattern is `v{version}` | Ask the user which form is right. When the pattern is wrong, correct it in the profile as a unit of its own («Ordering Rules» in [concurrency.md](../operating-model/concurrency.md)), then start the release again. When the project changes the form with this release, keep the pattern and use the newest tag of the old form that covers the repository or the package; when none does, go on to the next row. |
+| No version tag covers the repository or the package, but there is a trace of an earlier release: a released section in the changelog, a release on the hosting platform, or a published package | Ask the user to confirm that version and the commit it was made from. Use the commit in place of the tag. |
 | None of these | This is the first release. |
 
-A first release ships everything on the integration branch. Its version is the one the version files declare; when none does, or it is a placeholder such as `0.0.0`, propose `0.1.0`, or `1.0.0` when the project is already used in production or others depend on its public interface. Get the user's decision on the version before going on.
+A first release ships everything on the integration branch or, for a package, everything under its path. Its version is the one the version files declare; when none does, or it is a placeholder such as `0.0.0`, propose `0.1.0`, or `1.0.0` when the project is already used in production or others depend on its public interface. Get the user's decision on the version before going on.
 
 ## Release Scope
 
