@@ -1361,18 +1361,25 @@ def check_integrity(kit: Kit, report: Report) -> None:
 
 
 def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
+    old = load_manifest(kit)
     for relpath, content in renderer.files.items():
         path = kit.project / relpath
         if not path.exists():
             report.error(f"generated file missing: {relpath} (run sync)")
             continue
+        if hand_written(kit, relpath, relpath in old):
+            report.error(f"hand-written file at a generated path: {relpath} (sync refuses to overwrite it; move its "
+                         "unique content into .ai/project/, delete it, and run sync)")
+            continue
         current = path.read_bytes() if isinstance(content, bytes) else read_text(path)
         if current != content:
             report.error(f"generated file out of date: {relpath} (run sync)")
-    old = load_manifest(kit)
     for relpath in old:
         if relpath not in renderer.files and (kit.project / relpath).exists():
-            report.error(f"stale generated file: {relpath} (run sync)")
+            if hand_written(kit, relpath, managed=True):
+                report.error(f"hand-written file still listed as generated: {relpath} (run sync; it keeps the file)")
+            else:
+                report.error(f"stale generated file: {relpath} (run sync)")
     for path, regions in renderer.regions.items():
         text = read_text(path)
         if apply_regions(text, regions) != text:
@@ -1575,6 +1582,27 @@ def load_manifest(kit: Kit) -> list[str]:
         return []
 
 
+MARKED_SUFFIXES = (".md", ".toml", ".mdc", ".json")
+SKILL_ROOTS = (".claude/skills", ".agents/skills", ".github/skills")
+
+
+def carries_mark(relpath: str) -> bool:
+    """Whether the renderer writes GEN_MARK into this file: a skill's files other than SKILL.md are copied without it."""
+    path = Path(relpath)
+    in_skill = relpath.startswith(tuple(f"{root}/" for root in SKILL_ROOTS))
+    return path.suffix in MARKED_SUFFIXES and (path.name == "SKILL.md" or not in_skill)
+
+
+def hand_written(kit: Kit, relpath: str, managed: bool) -> bool:
+    """Whether the file at a generated path was written by someone else, so sync must not overwrite or delete it.
+
+    `managed` says that the last sync generated this path. There, a missing mark proves nothing for a file that is
+    rendered without one."""
+    path = kit.project / relpath
+    return (path.is_file() and path.suffix in MARKED_SUFFIXES and (carries_mark(relpath) or not managed)
+            and GEN_MARK.encode() not in path.read_bytes())
+
+
 # --------------------------------------------------------------------------- commands
 
 def cmd_sync(kit: Kit) -> int:
@@ -1585,12 +1613,7 @@ def cmd_sync(kit: Kit) -> int:
         return report.emit()
     renderer = Renderer(kit).render()
     old = set(load_manifest(kit))
-    blocked = []
-    for relpath in renderer.files:
-        path = kit.project / relpath
-        if path.exists() and relpath not in old and path.suffix in (".md", ".toml", ".mdc", ".json"):
-            if GEN_MARK not in read_text(path):
-                blocked.append(relpath)
+    blocked = [relpath for relpath in renderer.files if hand_written(kit, relpath, relpath in old)]
     if blocked:
         for relpath in blocked:
             print(f"error: refusing to overwrite hand-written file {relpath}; move its unique content into "
@@ -1610,7 +1633,9 @@ def cmd_sync(kit: Kit) -> int:
     removed = 0
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
-        if path.exists():
+        if hand_written(kit, relpath, managed=True):
+            print(f"kept hand-written file {relpath}, which sync no longer generates")
+        elif path.exists():
             path.unlink()
             removed += 1
             parent = path.parent

@@ -400,6 +400,13 @@ class KitRepositoryTests(unittest.TestCase):
                     meta, _ = agentkit.parse_frontmatter(path.read_text(encoding="utf-8"))
                     self.assertTrue({"volatility", "reviewed"} <= set(meta), path)
 
+    def test_carries_mark_matches_what_the_renderer_writes(self) -> None:
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "cursor", "gemini"]
+        for relpath, content in agentkit.Renderer(kit).render().files.items():
+            text = content if isinstance(content, str) else content.decode("utf-8")
+            self.assertEqual(agentkit.carries_mark(relpath), agentkit.GEN_MARK in text, relpath)
+
     def test_kit_repository_renders_its_own_skills(self) -> None:
         files = agentkit.Renderer(agentkit.Kit(agentkit.KIT_ROOT)).render().files
         self.assertIn(".claude/skills/kit-stack-add/SKILL.md", files)
@@ -725,6 +732,68 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("installed, adoption needed", result.stdout)
         self.assertEqual((self.project / "AGENTS.md").read_text(encoding="utf-8"), "# Hand-written rules\n")
+
+    def test_sync_refuses_to_overwrite_a_hand_written_file_that_replaced_a_generated_one(self) -> None:
+        self.install()
+        claude_md = self.project / "CLAUDE.md"
+        agent = self.project / ".codex" / "agents" / "code-reviewer.toml"
+        # Not UTF-8 on purpose: a file from another editor must be protected, not crash the command.
+        written = {claude_md: b"# My own rules\n", agent: "# \uaddc\uce59\n".encode("cp949")}
+        for path, content in written.items():
+            path.write_bytes(content)
+        for command, code in (("check", 1), ("sync", 2)):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                wanted = ("hand-written file at a generated path: {}" if command == "check"
+                          else "refusing to overwrite hand-written file {}")
+                for path, content in written.items():
+                    self.assertIn(wanted.format(path.relative_to(self.project).as_posix()), result.stdout)
+                    self.assertEqual(path.read_bytes(), content)
+        for path in written:
+            path.unlink()
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        self.assertIn("@AGENTS.md", claude_md.read_text(encoding="utf-8"))
+
+    def test_sync_keeps_a_hand_written_file_it_no_longer_generates(self) -> None:
+        self.install("claude,codex,gemini")
+        gemini_md = self.project / "GEMINI.md"
+        gemini_md.write_text("# My own rules\n", encoding="utf-8")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        text = profile.read_text(encoding="utf-8")
+        self.assertIn('targets = ["claude", "codex", "gemini"]', text)
+        profile.write_text(text.replace('targets = ["claude", "codex", "gemini"]', 'targets = ["claude"]'), encoding="utf-8")
+        self.assertIn("hand-written file still listed as generated: GEMINI.md", run(self.script, "check", cwd=self.project).stdout)
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertIn("kept hand-written file GEMINI.md", sync.stdout)
+        self.assertIn("unmanaged instruction file GEMINI.md", sync.stdout)
+        self.assertEqual(gemini_md.read_text(encoding="utf-8"), "# My own rules\n")
+        self.assertFalse((self.project / ".codex").exists(), "sync still removes the files it generated")
+        self.assertFalse((self.project / ".agents").exists(), "sync still removes the files it generated")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+
+    def test_skill_supporting_files_carry_no_mark_and_stay_managed(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "notes.md").write_text("one\n", encoding="utf-8")
+        (skill / "data.json").write_text("{}\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        rendered = self.project / ".claude" / "skills" / "demo"
+        for path in agentkit.json.loads((self.project / ".ai/generated/manifest.json").read_text(encoding="utf-8"))["files"]:
+            self.assertEqual(agentkit.carries_mark(path), agentkit.GEN_MARK.encode() in (self.project / path).read_bytes(), path)
+        (skill / "notes.md").write_text("two\n", encoding="utf-8")
+        (skill / "data.json").unlink()
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "two\n")
+        self.assertFalse((rendered / "data.json").exists())
 
     def test_minimal_profile_takes_defaults(self) -> None:
         self.install()
