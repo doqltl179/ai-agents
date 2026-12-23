@@ -1,5 +1,5 @@
 ---
-owns: "Whether units may run at the same time and how many: read and write scope analysis, ordering rules, machine capacity, the node budget, and fan-in"
+owns: "Whether units may run at the same time and how many: read and write scope analysis, ordering rules, stacked units, machine capacity, the node budget, and fan-in"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -33,7 +33,7 @@ Read sets are the ones agents underestimate. When unsure whether a unit relies o
 | Relation between units A and B | Rule |
 |---|---|
 | A and B write the same thing | Never at the same time: order them, or merge them into one unit |
-| A writes what B reads | B waits until A is merged, and B's worktree is cut after that (or stacked on A's branch). B never works from a half-finished version |
+| A writes what B reads | B waits until A is merged, and B's worktree is cut after that (or stacked on A's branch, «Stacked Units»). B never works from a half-finished version |
 | Each writes what the other reads | A cycle: merge the units, or re-split so every shared item has one writer that runs first |
 | Neither | Independent: may run at the same time, within «Capacity» |
 
@@ -42,6 +42,17 @@ Example: unit `q` edits document `a`; units `w` and `e` read `a`. Run `q` first;
 - A change to what agents themselves follow (kit pages, profile, glossary, shared specs) is read by every later unit: schedule it first and alone.
 - Also order units that would race on one external resource (the same database, port, emulator, or deployment target), even when their files differ.
 - Units that run at the same time each get their own worktree and task branch per «Worktrees» in [git-workflow.md](../workflows/git-workflow.md), so independent units never share a working tree.
+
+## Stacked Units
+
+A unit may start on the task branch of a unit that has not merged yet, its predecessor, instead of waiting for that merge. `<predecessor>` below is the predecessor's branch: `origin/<branch>` once it is pushed, the local branch until then.
+
+- Stack on one predecessor, and only once its commits are verified. A unit that needs two unmerged units waits until one of them merged.
+- Cut the task branch from `<predecessor>` instead of the integration branch, always in a worktree of its own: the predecessor is still open.
+- Until the predecessor merges, the unit's range («Unit Range» in [git-workflow.md](../workflows/git-workflow.md)) starts at `<predecessor>`, and the unit takes in changes only from there. Why: commits taken directly from the integration branch would count as this unit's. When the unit conflicts with the integration branch, the predecessor takes that in first.
+- Both pull requests target the integration branch. Open the predecessor's first; each body names the other one and says which merges first («Pull Request Body» in [issues-and-prs.md](../workflows/issues-and-prs.md)). Until both are open, the order stands in the plan's `Depends on` column or, without a plan, in the report. With `hosting.platform = "none"`, name the order when asking for the approval of a merge.
+- Merge the predecessor with a merge commit, never by squash or rebase; where the repository allows no merge commits, wait for the merge instead of stacking. Why: squash and rebase give its commits new IDs while the stacked branch keeps the old ones, so the stacked pull request shows them again and conflicts where the predecessor changed after the stack began.
+- Once the predecessor merged, the unit is an ordinary one, with `origin/<base>` in place of `<predecessor>`. When it was squashed or rebased after all, first merge its branch and then `origin/<base>` into the stacked branch with `git-conflict-resolve`, and keep the predecessor's branch until both are in.
 
 ## Capacity
 
@@ -80,9 +91,9 @@ The reserve is the larger of the two: a fraction of total memory or the minimum.
 ## Fan-In
 
 1. Each unit returns focused commits and evidence in its own pull request into the integration branch; the gates «Choosing Gates» in [review.md](../workflows/review.md) selects for it approve the exact commit IDs.
-2. Pull requests merge in dependency order. A dependent unit's worktree is cut after its predecessors merged, or stacked on a predecessor's branch with the merge order stated in both pull requests.
+2. Pull requests merge in dependency order. A dependent unit's worktree is cut after its predecessors merged, or stacked on a predecessor's branch («Stacked Units»).
 3. When units must be verified together before merging, `release-manager` combines the approved branches in dependency order on one temporary branch and stops on any conflict it cannot resolve from both sides' stated intent; the plan's named owner runs combined verification there, and the same gates review it.
-4. A dependent unit becomes ready only after its predecessors are merged.
+4. A dependent unit becomes ready only after its predecessors are merged, or a stacked one after its predecessor's commits are verified.
 5. Right before a unit merges, with its predecessors merged, whoever merges it runs `agentkit.py stamp --check` on the stamps its return lists, in a checkout of the up-to-date integration branch. A `changed` stamp means another unit replaced what this one relied on: the unit's owner checks its result against the current version before the merge, sequenced by `orchestrator`.
 
 With `hosting.platform = "none"`, each unit returns through its approved merge per «Scaling The Order» in [request-lifecycle.md](request-lifecycle.md) instead of a pull request, in the same dependency order.

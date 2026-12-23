@@ -19,7 +19,7 @@ reviewed: 2026-10-09
 - Resolving needs a decision about product behavior → pause per «Stop, Pause, or Proceed» in [integrity.md](../../wiki/principles/integrity.md).
 
 ## Inputs
-- The head (task) branch and its base: the one its pull request names or, before there is one, the one «Pull Request Targets» in [issues-and-prs.md](../../wiki/workflows/issues-and-prs.md) gives (`policy.integration_branch`, except for an urgent fix).
+- The head (task) branch and its base: the one its pull request names or, before there is one, the one «Pull Request Targets» in [issues-and-prs.md](../../wiki/workflows/issues-and-prs.md) gives (`policy.integration_branch`, except for an urgent fix). For a stacked unit whose predecessor has not merged, step 2 merges `<predecessor>` instead of `origin/<base>` («Stacked Units» in [concurrency.md](../../wiki/operating-model/concurrency.md)).
 - The linked pull request and issues, if any.
 - The verification commands for the affected change types.
 

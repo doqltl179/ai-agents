@@ -22,7 +22,7 @@ Branch names and switches come from the profile: `policy.integration_branch`, `p
 
 | Branch | Role |
 |---|---|
-| `policy.integration_branch` | Development. Every unit starts from it and its pull request targets it, except an urgent fix («Urgent Fixes» in [release.md](release.md)) |
+| `policy.integration_branch` | Development. Every unit starts from it and its pull request targets it, except an urgent fix («Urgent Fixes» in [release.md](release.md)); a stacked unit starts from another unit's task branch («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)) |
 | `policy.release_branch` | Release. When it differs from the integration branch, changes arrive only through a promotion from it or an urgent fix («Promotion» and «Urgent Fixes» in release.md) |
 | Task branch | One per unit, named by `policy.branch_pattern`, in the unit's own worktree when «Worktrees» gives it one |
 
@@ -75,7 +75,7 @@ A work folder holds what a unit makes for its own run and throws away afterward:
 
 ## Task Branch
 
-Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The one exception is an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)). To build on an unmerged unit, stack the new branch on that unit's branch and state the merge order in both pull requests.
+Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The two exceptions are an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)), and a stacked unit, cut from the unmerged unit it builds on («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)).
 
 ## Commit Convention
 
@@ -114,7 +114,7 @@ To leave a change for later, commit it on the task branch.
 
 ## Integrating Base Changes
 
-- To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
+- To bring a pushed branch up to date, merge the base into it (`git merge origin/<base>`); a stacked unit merges its predecessor's branch instead until that merged («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)). Do not rebase a pushed branch: it detaches review comments and breaks collaborators.
 - Rebasing is acceptable only on local, unpushed commits.
 - Resolve conflicts by reading both sides' intent (commit messages, linked issues, docs); never drop a side silently. The `git-conflict-resolve` skill walks this.
 - Re-run verification after every merge; two passing sides do not guarantee a passing merge.
@@ -125,6 +125,7 @@ After `git fetch origin`, `git log --oneline origin/<base>..<branch>` lists a un
 
 - Never compare with the local `<base>`. Why: it moves only when the main checkout is updated, so the commits of other units that merged since then look like this unit's.
 - When the repository has no `origin`, skip the fetch and compare with the local `<base>`: units merge there.
+- A stacked unit compares with its predecessor's branch instead of `origin/<base>` until that merged («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)).
 
 ## Cleanup
 
@@ -134,7 +135,7 @@ With head-branch deletion on («Repository Settings» in [issues-and-prs.md](iss
 - the worktree has no uncommitted or untracked changes,
 - no other worktree lies inside the worktree,
 - the main checkout is on the integration branch, or on the task branch for a unit without a worktree,
-- no open pull request is stacked on the branch,
+- no open pull request has the branch as its base, and after a squash or rebase merge no unmerged branch is stacked on it («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)),
 - this task created the worktree and branch.
 
 ## Stop Conditions
