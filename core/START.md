@@ -43,7 +43,7 @@ This project uses agentkit: a shared wiki of rules, agent roles, skills, and sta
 | Install, update, or configure the kit | [integration/README.md](wiki/integration/README.md) |
 | Anything else | [wiki/README.md](wiki/README.md) |
 
-Skills and their triggers are listed in `.ai/generated/catalog.md`; run one when its trigger matches instead of improvising the procedure. When your tool lists skills without descriptions, match the task against the triggers there before you start.
+Skills and their triggers are listed in `.ai/generated/catalog.md`; run one when its trigger matches instead of improvising the procedure. When your tool's skill list leaves out some or all descriptions, match the task against the triggers under «Skills» there before you start.
 
 ## Stop First
 
