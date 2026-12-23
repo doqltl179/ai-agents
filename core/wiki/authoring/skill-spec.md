@@ -51,7 +51,7 @@ A skill links to the policy it applies instead of restating it. Example: `git-co
 | Field | Required | Rule |
 |---|---|---|
 | `name` | yes | Lowercase kebab-case, ≤ 64 chars, equal to the folder name, unique across core and project. Prefix `git-`, `github-`, or `kit-` for those categories |
-| `description` | yes | ≤ 600 chars. What it does, then "Use when …". Tools match requests against this text |
+| `description` | yes | ≤ 600 chars. What it does, then "Use when …". Tools match requests against this text; one that lists a skill by name only, such as the Codex CLI from 0.176.0, has just the `name` to go by («Tool Notes» in [tool-adapters.md](../integration/tool-adapters.md)) |
 | `category` | yes | A value from «Categories» |
 | `volatility` | core skills | See «Metadata» in [freshness-policy.md](../evolution/freshness-policy.md), which makes it optional on project skills |
 | `reviewed` | core skills | `YYYY-MM-DD` |
