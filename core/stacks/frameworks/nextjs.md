@@ -16,7 +16,7 @@ sources: ["https://nextjs.org/docs", "https://nextjs.org/blog", "https://nextjs.
 - Router: `app/` or `src/app/` means App Router; `pages/` or `src/pages/` means Pages Router. Both can coexist during a migration; identify which router owns the route being changed.
 - Request interception file at the project root or `src/`: `middleware.ts` or `proxy.ts`.
 - Per-route runtime: `export const runtime = "edge"` limits which Node.js APIs are available; it is deprecated from Next.js 16.3 («Version Notes»).
-- Bundler: on Next.js 16, Turbopack unless the scripts pass `--webpack`; a `webpack` key in the config without a bundler flag makes `next build` fail. On 15 and older, webpack unless the scripts pass `--turbopack` or `--turbo`.
+- Bundler: on Next.js 16, Turbopack unless the scripts pass `--webpack`; a `webpack` key in the config without a `turbopack` key or a bundler flag makes `next build` fail. On 15 and older, webpack unless the scripts pass `--turbopack` or `--turbo`.
 - Deployment target from `output` (`standalone`, `export`); static export disables server-only features.
 
 ## Conventions
