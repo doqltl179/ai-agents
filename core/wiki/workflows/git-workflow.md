@@ -1,5 +1,5 @@
 ---
-owns: "Local Git policy: branch roles, preflight, per-unit worktrees and task branches, the work folders units make, commit convention, staging, setting changes aside, integrating base changes, cleanup, and stop conditions"
+owns: "Local Git policy: branch roles, preflight, per-unit worktrees and task branches, the work folders units make, commit convention, staging, setting changes aside, integrating base changes, a unit's range, cleanup, and stop conditions"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -118,6 +118,13 @@ To leave a change for later, commit it on the task branch.
 - Rebasing is acceptable only on local, unpushed commits.
 - Resolve conflicts by reading both sides' intent (commit messages, linked issues, docs); never drop a side silently. The `git-conflict-resolve` skill walks this.
 - Re-run verification after every merge; two passing sides do not guarantee a passing merge.
+
+## Unit Range
+
+After `git fetch origin`, `git log --oneline origin/<base>..<branch>` lists a unit's commits and `git diff origin/<base>...<branch>` shows its whole change. `<base>` is the branch the unit's pull request targets («Pull Request Targets» in [issues-and-prs.md](issues-and-prs.md)).
+
+- Never compare with the local `<base>`. Why: it moves only when the main checkout is updated, so the commits of other units that merged since then look like this unit's.
+- When the repository has no `origin`, skip the fetch and compare with the local `<base>`: units merge there.
 
 ## Cleanup
 
