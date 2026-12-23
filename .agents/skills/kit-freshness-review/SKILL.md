@@ -12,6 +12,7 @@ description: "Review overdue kit and overlay files: list them with the freshness
 - The user asks for a freshness review.
 
 ## Do Not Use When
+- The overdue line names a `tech radar` item → `kit-trend-scan`.
 - A specific defect is already known → `kit-page-update`.
 - The question is what changed in the outside world since the last scan → `kit-trend-scan` in the kit repository; in an installed project, `kit-update`, since kit releases carry what the kit's scans found.
 

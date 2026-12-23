@@ -1,6 +1,9 @@
 """Tests for tools/agentkit.py. Run: python -m unittest discover -s tools/tests -v"""
 from __future__ import annotations
 
+import contextlib
+import datetime as dt
+import io
 import re
 import shutil
 import subprocess
@@ -457,6 +460,57 @@ class KitRepositoryTests(unittest.TestCase):
         self.assertIn("core/wiki/README.md: missing frontmatter 'reviewed'", missing)
         self.assertFalse([e for e in missing if e.startswith(".ai/project/")], missing)
 
+    def test_radar_items_past_their_interval_are_overdue(self) -> None:
+        parse_table = agentkit.parse_table
+
+        def watchlist(*items: list[str]):
+            return mock.patch.object(agentkit, "parse_table",
+                                     lambda path, name: list(items) if name == "watchlist" else parse_table(path, name))
+
+        def freshness(day: str, show_all: bool = False) -> tuple[int, list[str]]:
+            """The exit code and the radar lines of `freshness --strict` on a day."""
+            out = io.StringIO()
+            with mock.patch.object(agentkit, "today", lambda: dt.date.fromisoformat(day)), contextlib.redirect_stdout(out):
+                code = agentkit.cmd_freshness(agentkit.Kit(agentkit.KIT_ROOT), show_all, True, False)
+            return code, [line for line in out.getvalue().split("\n") if "tech radar" in line]
+
+        with watchlist(["Some CLI", "tool", "2020-01-01", "30"], ["Some standard", "standard", "2020-01-01", "90"]):
+            self.assertEqual(freshness("2020-01-31"), (0, ["0 overdue of 2 tech radar item(s)"]), "due, not yet overdue")
+            self.assertEqual(freshness("2020-02-01"), (1, ["OVERDUE  due 2020-01-31  30 days   tech radar: Some CLI",
+                                                           "1 overdue of 2 tech radar item(s) (run kit-trend-scan)"]))
+            self.assertIn("ok       due 2020-03-31  90 days   tech radar: Some standard", freshness("2020-02-01", True)[1])
+        for row in (["Some CLI", "tool", "2020-02-30", "30"], ["Some CLI", "tool", "2020-01-01", "monthly"], ["Some CLI"]):
+            with self.subTest(row=row), watchlist(row):
+                report = agentkit.Report()
+                agentkit.validate(agentkit.Kit(agentkit.KIT_ROOT), report)
+                self.assertEqual([e.split(" must ")[0] for e in report.errors],
+                                 ["core/wiki/evolution/tech-radar.md: watchlist item 'Some CLI'"])
+                with self.assertRaisesRegex(SystemExit, "watchlist item 'Some CLI'"):
+                    freshness("2020-01-31")
+
+    def test_a_break_in_a_marked_table_stops_the_command(self) -> None:
+        marker, head, line, first, second = "<!-- agentkit:table t -->", "| Item | Days |", "|---|---|", "| `a` | 1 |", "| b | 2 |"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "page.md"
+
+            def rows(*lines: str) -> list[list[str]]:
+                path.write_text("\n".join(["# Page", *lines]), encoding="utf-8")
+                return agentkit.parse_table(path, "t")
+
+            whole = [["a", "1"], ["b", "2"]]
+            self.assertEqual(rows(marker, "", head, line, first, second, "", "Text.", "", "| x | y |"), whole)
+            self.assertEqual(rows(marker, head, line, first, second), whole)
+            for name, number, lines in [
+                ("text before the table", 3, [marker, "Text.", "", head, line, first, second]),
+                ("first row without its bar", 5, [marker, head, line, first[2:], second]),
+                ("later row without its bar", 6, [marker, head, line, first, second[2:]]),
+                ("blank line inside", 7, [marker, head, line, first, "", second]),
+            ]:
+                with self.subTest(name), self.assertRaisesRegex(SystemExit, f"table 't' in .* breaks at line {number}:"):
+                    rows(*lines)
+            with self.assertRaisesRegex(SystemExit, "table 't' in .* has no rows"):
+                rows(marker, head, line, "", "Text.")
+
     def test_impossible_review_dates_are_errors(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
         page = next(doc for doc in kit.pages if doc.origin == "core")
@@ -807,6 +861,9 @@ class InstallTests(unittest.TestCase):
     def test_overlay_freshness_fields_are_optional(self) -> None:
         self.install()
         self.assertNotIn(".ai/project/", run(self.script, "freshness", "--all", cwd=self.project).stdout)
+        kit_files = run(self.script, "freshness", "--all", "--kit", cwd=self.project).stdout
+        self.assertIn("core/wiki/evolution/tech-radar.md", kit_files)
+        self.assertNotIn("tech radar", kit_files, "an installed radar is read-only, so its scans are not due here")
         overlay = self.project / ".ai" / "project"
         (overlay / "wiki" / "plain.md").write_text('---\nowns: "Plain facts"\n---\n\n# Plain\n\nA fact.\n', encoding="utf-8")
         (overlay / "wiki" / "old.md").write_text('---\nowns: "Old facts"\nvolatility: evolving\nreviewed: 2020-01-01\n---\n\n'
