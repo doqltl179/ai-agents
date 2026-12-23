@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -321,7 +322,8 @@ class Doc:
 
     @property
     def name(self) -> str:
-        return self.meta.get("name") or self.meta.get("id") or self.path.stem
+        return (self.meta.get("name") or self.meta.get("id")
+                or (self.path.parent.name if self.path.name == "SKILL.md" else self.path.stem))
 
 
 @dataclass
@@ -385,11 +387,10 @@ class Kit:
         self.budgets = [(glob_re(r[0]), r[0], int(r[1]))
                         for r in parse_table(CORE / "wiki" / "operating-model" / "context-budget.md", "budgets")]
         self.profile = self._load_profile()
-        self.agents = self._load_named("agent", sorted((CORE / "agents").glob("*/*.md")), "core") \
-            | self._load_named("agent", sorted((self.overlay / "agents").glob("*.md")), "project")
-        self.skills = self._load_named("skill", sorted((CORE / "skills").glob("*/SKILL.md")), "core") \
-            | self._load_named("skill", sorted((self.overlay / "skills").glob("*/SKILL.md")), "project")
-        self.stacks = self._load_named("stack", sorted(p for p in (CORE / "stacks").glob("*/*.md")), "core")
+        self.duplicates: list[tuple[str, Doc, Doc]] = []  # The kind, the doc left out, the doc that has the name
+        self.agents = self._load_named("agent", (CORE / "agents").glob("*/*.md"), (self.overlay / "agents").glob("*.md"))
+        self.skills = self._load_named("skill", (CORE / "skills").glob("*/SKILL.md"), (self.overlay / "skills").glob("*/SKILL.md"))
+        self.stacks = self._load_named("stack", (CORE / "stacks").glob("*/*.md"))
         self.pages = [self._doc("page", p, "core") for p in [CORE / "START.md", *sorted((CORE / "wiki").rglob("*.md"))]] \
             + [self._doc("page", p, "project") for p in sorted((self.overlay / "wiki").rglob("*.md"))]
 
@@ -408,13 +409,17 @@ class Kit:
                 meta[key] = ", ".join(value)
         return Doc(path, meta, body, origin, problems)
 
-    def _load_named(self, kind: str, paths: list[Path], origin: str) -> dict[str, Doc]:
+    def _load_named(self, kind: str, core: Iterable[Path], project: Iterable[Path] = ()) -> dict[str, Doc]:
+        """The docs by name. A name belongs to the first doc that has it; the others go to `duplicates`, for `validate`."""
         docs: dict[str, Doc] = {}
-        for path in paths:
+        for path, origin in [*((p, "core") for p in sorted(core)), *((p, "project") for p in sorted(project))]:
             if path.name == "CATALOG.md":
                 continue
             doc = self._doc(kind, path, origin)
-            docs[doc.name] = doc
+            if doc.name in docs:
+                self.duplicates.append((kind, doc, docs[doc.name]))
+            else:
+                docs[doc.name] = doc
         return docs
 
     def _load_profile(self) -> dict:
@@ -1019,7 +1024,12 @@ def apply_regions(text: str, regions: dict[str, str]) -> str:
 # --------------------------------------------------------------------------- validation
 
 def validate(kit: Kit, report: Report) -> None:
-    names_seen: dict[str, Path] = {}
+    for kind, doc, first in kit.duplicates:
+        what = "stack pack id" if kind == "stack" else f"{kind} name"
+        report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
+                     f"rename {'this one' if doc.origin == 'project' else 'one of them'}")
+        for problem in doc.problems:   # The checks below see only the doc that has the name.
+            report.error(f"{rel(doc.path, kit.project)}: {problem}")
     for doc in kit.agents.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1048,7 +1058,7 @@ def validate(kit: Kit, report: Report) -> None:
         for skill in section_names(doc.body, "Skills"):
             if skill not in kit.skills:
                 report.error(f"{where}: 'Skills' names unknown skill '{skill}'")
-        _check_name(doc, names_seen, report, kit)
+        _check_name(doc, report, kit)
     active_skills = set(kit.active_skills())
     disabled = set(kit.profile.get("skills", {}).get("disabled", []))
     for name in kit.active_agents():
@@ -1058,7 +1068,6 @@ def validate(kit: Kit, report: Report) -> None:
         if missing:
             report.warn(f"active agent '{name}' lists inactive skill(s) {', '.join(missing)}; enable them in "
                         "[skills] or accept that the role runs without them")
-    names_seen = {}
     for doc in kit.skills.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1073,7 +1082,7 @@ def validate(kit: Kit, report: Report) -> None:
             report.error(f"{where}: unknown scope '{m['scope']}' (allowed: {', '.join(SKILL_SCOPES)})")
         if len(m.get("description", "")) > 600:
             report.error(f"{where}: description longer than 600 characters")
-        _check_name(doc, names_seen, report, kit)
+        _check_name(doc, report, kit)
     for doc in kit.stacks.values():
         m = doc.meta
         where = rel(doc.path, kit.project)
@@ -1128,14 +1137,10 @@ def freshness_keys(doc: Doc) -> tuple[str, ...]:
     return ("volatility", "reviewed") if doc.origin == "core" else ()
 
 
-def _check_name(doc: Doc, seen: dict[str, Path], report: Report, kit: Kit) -> None:
+def _check_name(doc: Doc, report: Report, kit: Kit) -> None:
     name = doc.meta.get("name", "")
-    where = rel(doc.path, kit.project)
     if name and (not NAME_RE.match(name) or len(name) > 64):
-        report.error(f"{where}: name must be lowercase kebab-case, at most 64 characters")
-    if name in seen:
-        report.error(f"{where}: duplicate name '{name}' (also {rel(seen[name], kit.project)})")
-    seen[name] = doc.path
+        report.error(f"{rel(doc.path, kit.project)}: name must be lowercase kebab-case, at most 64 characters")
 
 
 def section_names(body: str, heading: str, arrow: bool = False) -> list[str]:

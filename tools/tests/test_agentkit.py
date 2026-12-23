@@ -439,6 +439,21 @@ class KitRepositoryTests(unittest.TestCase):
                     meta, _ = agentkit.parse_frontmatter(path.read_text(encoding="utf-8"))
                     self.assertTrue({"volatility", "reviewed"} <= set(meta), path)
 
+    def test_duplicate_core_names_are_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for part in ("core", "tools"):
+                shutil.copytree(agentkit.KIT_ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
+            for kind, first, second in (("agents", "quality", "governance"), ("stacks", "languages", "frameworks")):
+                name = "code-reviewer.md" if kind == "agents" else "python.md"
+                shutil.copy(root / "core" / kind / first / name, root / "core" / kind / second / name)
+            result = run(root / "tools" / "agentkit.py", "check", cwd=root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("error: core/agents/quality/code-reviewer.md: duplicate agent name 'code-reviewer' "
+                          "(also core/agents/governance/code-reviewer.md)", result.stdout)
+            self.assertIn("error: core/stacks/languages/python.md: duplicate stack pack id 'python' "
+                          "(also core/stacks/frameworks/python.md)", result.stdout)
+
     def test_carries_mark_matches_what_the_renderer_writes(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
         kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "cursor", "gemini"]
@@ -1177,6 +1192,36 @@ class InstallTests(unittest.TestCase):
                 table = spec.split("\n## Frontmatter\n")[1].split("\n## ")[0]
                 self.assertEqual(set(re.findall(r"(?m)^\| `(\w+)` \|", table)), texts | lists)
                 self.assertLessEqual({key for doc in docs if doc.origin == "core" for key in doc.meta}, texts | lists)
+
+    def test_project_names_that_core_uses_stop_sync_and_check(self) -> None:
+        self.install("claude")
+        rendered = [self.project / ".claude" / "agents" / "code-reviewer.md",
+                    self.project / ".claude" / "skills" / "git-commit" / "SKILL.md"]
+        before = [path.read_text(encoding="utf-8") for path in rendered]
+        overlay = self.project / ".ai" / "project"
+        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-commit" / "SKILL.md"
+        nameless = [overlay / "skills" / name / "SKILL.md" for name in ("one", "two")]
+        for path in (card, skill, *nameless):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text('---\nname: code-reviewer\ndescription: "Reviews x. Use when y; not for z."\ndepartment: quality\n'
+                        "tier: standard\naccess: read-only\n---\n\n# Reviewer\n", encoding="utf-8")
+        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Commit\n',
+                         encoding="utf-8")
+        for path in nameless:
+            path.write_text('---\ndescription: "Does x. Use when y."\ncategory: docs\n---\n\n# X\n', encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("error: .ai/project/agents/code-reviewer.md: duplicate agent name 'code-reviewer' "
+                              "(also .ai/kit/core/agents/quality/code-reviewer.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: duplicate skill name 'git-commit' "
+                              "(also .ai/kit/core/skills/git-commit/SKILL.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: frontmatter line 4: 'category' starts a block",
+                              result.stdout, "the other mistakes of a duplicate show in the same run")
+                self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
+                self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)
+        self.assertEqual([path.read_text(encoding="utf-8") for path in rendered], before)
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()
