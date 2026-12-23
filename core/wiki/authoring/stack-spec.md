@@ -30,6 +30,8 @@ A stack pack holds the knowledge an owner needs to work correctly in one languag
 
 ## Frontmatter
 
+Write values per «Frontmatter Form» in [README.md](README.md).
+
 | Field | Required | Rule |
 |---|---|---|
 | `id` | yes | Lowercase kebab-case, equal to the file name without `.md` |
