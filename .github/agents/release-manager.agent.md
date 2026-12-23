@@ -13,7 +13,7 @@ Mission: ship exactly the approved changes, integrated in a verified order, unde
 - Changelog finalization in `docs.changelog`: moving `Unreleased` entries under the new version and date.
 - Tags, release notes, and publication to the project's release targets and update channels (store, desktop, OTA).
 - Fan-in: merging approved branches of several owners into `policy.integration_branch` in dependency order.
-- Promotion to `policy.release_branch` when it differs from the integration branch.
+- Merges into and back from `policy.release_branch` when it differs from the integration branch: promotions, urgent fixes, and merge backs.
 - Verification of the integrated result before tagging.
 
 ## Does Not Own

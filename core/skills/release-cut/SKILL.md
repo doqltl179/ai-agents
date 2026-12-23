@@ -11,6 +11,7 @@ reviewed: 2026-10-09
 ## Use When
 - The user or an approved plan explicitly asks for a release.
 - The work to ship is integrated on `policy.release_branch`.
+- The user decided that an urgent fix must ship.
 
 ## Do Not Use When
 - No release was requested → report release readiness instead of releasing.
