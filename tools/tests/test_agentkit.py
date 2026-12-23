@@ -37,6 +37,45 @@ class FrontmatterTests(unittest.TestCase):
         self.assertIsNone(meta)
         self.assertEqual(body, "# Title\n")
 
+    def problems(self, block: str) -> list[str]:
+        problems: list[str] = []
+        meta, _ = agentkit.parse_frontmatter(f"---\n{block}\nlast: x\n---\n", problems)
+        self.assertEqual(meta["last"], "x", "reading goes on after a problem")
+        return problems
+
+    def test_forms_that_are_read(self) -> None:
+        for block in ("a: b", "a: \"b: c\"", "a: 'it''s'", "a: [b, \"c, d\"]", "a:\n  - b\n  - \"c\"", "a:\n- b\n- c",
+                      "a:   # why\n  - b", "# note\n\na: b", "a:", "작성일: 2026-01-01", "last updated: b", "1st: b", "a.b : c",
+                      "a:b"):
+            with self.subTest(block=block):
+                self.assertEqual(self.problems(block), [])
+        self.assertEqual(agentkit.parse_frontmatter("---\na:  # why\n- b\n- c\n---\n")[0], {"a": ["b", "c"]})
+        self.assertEqual(agentkit.parse_frontmatter("---\nlast updated : b: c\n작성일: d\n---\n")[0],
+                         {"last updated": "b: c", "작성일": "d"})
+
+    def test_forms_that_are_not_read_are_reported_once_per_key(self) -> None:
+        cases = (("a: >-\n  b\n  c: d\n  - e", "line 2: 'a' starts a block scalar"),
+                 ("a: |\n  b\n\n  c", "line 2: 'a' starts a block scalar"),
+                 ("a: |2+\n    b", "line 2: 'a' starts a block scalar"),
+                 ("a:\n  - >\n    b\n  - c", "line 3: 'a' starts a block scalar"),
+                 ("a: b\n  c\n  d", "line 3: 'a' continues on this line"),
+                 ("a: b\n  - c", "line 3: 'a' continues on this line"),
+                 ("a:\n  b: c\n  d: e", "line 3: 'a' continues on this line"),
+                 ("a: \"b\n  c\"", "line 2: 'a' opens with `\"` but the line does not end with `\"`"),
+                 ("a: [b,\n  c]", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a: [\"b\"]  # c", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a b", 'line 2: "a b" is not `key: value`'),
+                 ("a: b\n- c", 'line 3: "- c" is not `key: value`'),
+                 ("a: b\n- c: d", 'line 3: "- c: d" is not `key: value`'),
+                 ('"a": b', 'line 2: "\\"a\\": b" is not `key: value`'),
+                 ("see https://e.com", 'line 2: "see https://e.com" is not `key: value`'),
+                 ("a: b\na: c", "line 3: 'a' appears a second time"))
+        for block, expected in cases:
+            with self.subTest(block=block):
+                problems = self.problems(block)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith(f"frontmatter {expected}"), problems[0])
+
 
 class LinkTests(unittest.TestCase):
     def test_rewrite_to_project_root(self) -> None:
@@ -1075,6 +1114,69 @@ class InstallTests(unittest.TestCase):
                            encoding="utf-8")
         out = run(self.script, "check", cwd=self.project).stdout
         self.assertIn("tag_pattern must contain {version}", out)
+
+    def test_frontmatter_that_is_not_read_stops_sync_and_check(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, skill, page = (overlay / "agents" / "my-role.md", overlay / "skills" / "my-skill" / "SKILL.md",
+                             overlay / "wiki" / "facts.md")
+        for path in (card, skill, page):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname: my-role\ndescription: >-\n  Reviews x. Use when y;\n  not for z.\ndepartment: quality\n"
+                        "tier: standard\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        skill.write_text("---\nname: my-skill\ndescription: |\n  Does x.\n  Use when y.\ncategory: docs\n---\n\n# My Skill\n",
+                         encoding="utf-8")
+        page.write_text("---\nowns: Facts about x\n  and y\n---\n\n# Facts\n", encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                errors = [line for line in result.stdout.split("\n") if line.startswith("error:")]
+                self.assertEqual(len(errors), 3, errors)
+                self.assertIn("error: .ai/project/agents/my-role.md: frontmatter line 3: 'description' starts a block scalar",
+                              result.stdout)
+                self.assertIn("error: .ai/project/skills/my-skill/SKILL.md: frontmatter line 3: 'description' starts a block",
+                              result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 3: 'owns' continues on this line",
+                              result.stdout)
+        self.assertFalse((self.project / ".claude" / "agents" / "my-role.md").exists())
+
+    def test_frontmatter_fields_of_the_wrong_shape_are_errors(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, rule = overlay / "agents" / "my-role.md", overlay / "wiki" / "rules" / "code.md"
+        for path in (card, rule):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname:\n- my-role\ndescription:\n- Reviews x. Use when y; not for z.\ndepartment:\n- quality\n"
+                        "tier: [standard]\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        rule.write_text("---\nowns: Code rules\napplies_to: src/**\n---\n\n# Code\n", encoding="utf-8")
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+        for key in ("name", "description", "department", "tier"):
+            self.assertIn(f"error: .ai/project/agents/my-role.md: frontmatter '{key}' must be one value, not a list\n",
+                          result.stdout)
+        self.assertIn("error: .ai/project/wiki/rules/code.md: frontmatter 'applies_to' must be a list, such as `[a, b]`\n",
+                      result.stdout)
+        self.assertIn("5 error(s)", result.stdout, "each mistake is reported once")
+        # A field that another kind of doc has is the project's own on a page.
+        card.unlink()
+        rule.write_text("---\nowns: Code rules\napplies_to: [src/**]\ncategory: [infra, db]\nscope:\n  - api\n  - web\n"
+                        "related: 0002-use-x.md\ntitle: [Draft]\nname: [a, b]\n---\n\n# Code\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        result = run(self.script, "check", cwd=self.project)
+        self.assertIn("0 error(s), 0 warning(s)", result.stdout)
+
+    def test_frontmatter_shapes_cover_every_field_of_the_kit(self) -> None:
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        for kind, docs in (("agent", kit.agents.values()), ("skill", kit.skills.values()), ("stack", kit.stacks.values()),
+                           ("page", kit.pages)):
+            with self.subTest(kind=kind):
+                texts, lists = agentkit.FRONTMATTER_TEXTS[kind], agentkit.FRONTMATTER_LISTS[kind]
+                self.assertFalse(texts & lists)
+                spec = (agentkit.CORE / "wiki" / "authoring" / f"{kind}-spec.md").read_text(encoding="utf-8")
+                table = spec.split("\n## Frontmatter\n")[1].split("\n## ")[0]
+                self.assertEqual(set(re.findall(r"(?m)^\| `(\w+)` \|", table)), texts | lists)
+                self.assertLessEqual({key for doc in docs if doc.origin == "core" for key in doc.meta}, texts | lists)
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()
