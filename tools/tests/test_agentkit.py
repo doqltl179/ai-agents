@@ -488,6 +488,29 @@ class KitRepositoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "watchlist item 'Some CLI'"):
                     freshness("2020-01-31")
 
+    def test_a_break_in_a_marked_table_stops_the_command(self) -> None:
+        marker, head, line, first, second = "<!-- agentkit:table t -->", "| Item | Days |", "|---|---|", "| `a` | 1 |", "| b | 2 |"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "page.md"
+
+            def rows(*lines: str) -> list[list[str]]:
+                path.write_text("\n".join(["# Page", *lines]), encoding="utf-8")
+                return agentkit.parse_table(path, "t")
+
+            whole = [["a", "1"], ["b", "2"]]
+            self.assertEqual(rows(marker, "", head, line, first, second, "", "Text.", "", "| x | y |"), whole)
+            self.assertEqual(rows(marker, head, line, first, second), whole)
+            for name, number, lines in [
+                ("text before the table", 3, [marker, "Text.", "", head, line, first, second]),
+                ("first row without its bar", 5, [marker, head, line, first[2:], second]),
+                ("later row without its bar", 6, [marker, head, line, first, second[2:]]),
+                ("blank line inside", 7, [marker, head, line, first, "", second]),
+            ]:
+                with self.subTest(name), self.assertRaisesRegex(SystemExit, f"table 't' in .* breaks at line {number}:"):
+                    rows(*lines)
+            with self.assertRaisesRegex(SystemExit, "table 't' in .* has no rows"):
+                rows(marker, head, line, "", "Text.")
+
     def test_impossible_review_dates_are_errors(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
         page = next(doc for doc in kit.pages if doc.origin == "core")

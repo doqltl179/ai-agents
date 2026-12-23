@@ -371,6 +371,10 @@ class Report:
 
 
 def parse_table(path: Path, name: str) -> list[list[str]]:
+    """The rows below the header of a marked table.
+
+    A break in the table stops the command, because the rows after it would go missing unnoticed.
+    """
     lines = read_text(path).split("\n")
     marker = f"<!-- agentkit:table {name} -->"
     try:
@@ -378,15 +382,22 @@ def parse_table(path: Path, name: str) -> list[list[str]]:
     except StopIteration:
         raise SystemExit(f"agentkit: table '{name}' not found in {path}")
     rows: list[list[str]] = []
-    for line in lines[start + 1:]:
-        if not line.startswith("|"):
-            if rows or line.strip():
-                break
+    ended = False
+    for number, line in enumerate(lines[start + 1:], start + 2):
+        if not line.strip():
+            ended = bool(rows)
             continue
+        if line.startswith("|") == ended:   # Text where a row belongs, or a row after the table ended.
+            raise SystemExit(f"agentkit: table '{name}' in {path} breaks at line {number}: start every row with '|', and "
+                             "leave no blank line or text between the marker and the last row")
+        if ended:
+            break
         cells = [c.strip().strip("`").strip() for c in line.strip().strip("|").split("|")]
         if all(set(c) <= set("-: ") for c in cells):
             continue
         rows.append(cells)
+    if len(rows) < 2:
+        raise SystemExit(f"agentkit: table '{name}' in {path} has no rows")
     return rows[1:]  # drop header
 
 
