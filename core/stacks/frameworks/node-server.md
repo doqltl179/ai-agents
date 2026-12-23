@@ -5,8 +5,8 @@ kind: framework
 applies_to: []
 related: [typescript, sql, docker]
 volatility: volatile
-reviewed: 2026-10-09
-sources: ["https://nodejs.org/docs/latest/api/", "https://expressjs.com/en/guide/migrating-5.html", "https://fastify.dev/docs/latest/", "https://docs.nestjs.com/", "https://hono.dev/docs/"]
+reviewed: 2026-12-23
+sources: ["https://nodejs.org/docs/latest/api/", "https://expressjs.com/en/guide/migrating-5/", "https://fastify.dev/docs/latest/", "https://docs.nestjs.com/", "https://docs.nestjs.com/migration-guide", "https://hono.dev/docs", "https://github.com/honojs/hono/blob/main/docs/MIGRATION.md"]
 ---
 
 # Node.js Server Frameworks
@@ -44,6 +44,7 @@ sources: ["https://nodejs.org/docs/latest/api/", "https://expressjs.com/en/guide
 - Calling `process.exit()` in a handler drops in-flight requests; throw, or trigger the shutdown path.
 
 ## Version Notes
-- Express 5 is the current major: rejected promises from handlers reach error middleware, and route path syntax changed (wildcards must be named, for example `/*splat`) (as of 2026-10, per the expressjs.com migration guide).
-- Fastify 5 requires Node.js 20 or later; NestJS 11 uses Express 5 by default; NestJS 12 ships its core packages as ESM and needs Node.js 20.19+ or 22.12+ (as of 2026-10, per fastify.dev and docs.nestjs.com).
-- Node.js 20.6+ loads `.env` files with `--env-file` without extra packages (as of 2026-10, per nodejs.org).
+- Express 5 is the current major: rejected promises from handlers reach error middleware, and route path syntax changed (wildcards must be named, for example `/*splat`) (as of 2026-12, per the expressjs.com migration guide).
+- Fastify 5 requires Node.js 20 or later; NestJS 11 uses Express 5 by default; NestJS 12 ships its core packages as ESM and needs Node.js 20.19+ or 22.12+ (as of 2026-12, per fastify.dev and docs.nestjs.com).
+- Hono 5 is published as ESM only and needs Node.js 22.12+, where `require("hono")` still works; TypeScript needs `moduleResolution` `bundler`, `node16`, or `nodenext` (as of 2026-12, per the Hono migration guide).
+- Node.js 20.6+ loads `.env` files with `--env-file` without extra packages (as of 2026-12, per nodejs.org).
