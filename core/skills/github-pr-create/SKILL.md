@@ -24,7 +24,7 @@ reviewed: 2026-10-09
 
 ## Steps
 1. Work inside the unit's worktree. Confirm the branch matches «Branch Policy» in [git-workflow.md](../../wiki/workflows/git-workflow.md), is not a protected branch, and that head and base fit «Pull Request Targets» in [issues-and-prs.md](../../wiki/workflows/issues-and-prs.md).
-2. Confirm the working tree is clean and the branch contains only this unit's commits: `git status --short` and `git log --oneline <base>..HEAD`.
+2. Confirm the working tree is clean (`git status --short`) and the branch contains only this unit's commits, per «Unit Range» in git-workflow.md: `git fetch origin`, then `git log --oneline origin/<base>..HEAD`.
 3. Push the branch with upstream tracking if it is not pushed yet: `git push -u origin <branch>`.
 4. Compose the title and body per «Pull Request Body» in [issues-and-prs.md](../../wiki/workflows/issues-and-prs.md), in the language set by `project.language`.
 5. Link issues per «Linking Issues» and choose labels per «Labels» on the same page, from those the repository has.
