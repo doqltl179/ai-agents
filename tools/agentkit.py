@@ -34,8 +34,9 @@ KIT_ROOT = Path(__file__).resolve().parent.parent
 CORE = KIT_ROOT / "core"
 GEN_MARK = "agentkit:generated"
 PAYLOAD = ["core", "tools/agentkit.py", "VERSION", "CHANGELOG.md", "LICENSE"]
-# Files that Python, an operating system, or an editor leaves in any folder; nobody wrote them.
-LEFTOVER_RE = re.compile(r"(?:^|/)(?:__pycache__|\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini|\.directory|[^/]*~|\.[^/]*\.sw[a-p])(?:/|$)",
+# Files that Python, an operating system, or an editor leaves in any folder; nobody wrote them. Only `__pycache__` counts
+# as a folder: others may hold real files, such as `Samples~/` in a Unity package.
+LEFTOVER_RE = re.compile(r"(?:^|/)(?:__pycache__/.*|\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini|\.directory|[^/]*~|\.[^/]*\.sw[a-p])$",
                          re.I)
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1468,10 +1469,11 @@ def check_integrity(kit: Kit, report: Report) -> None:
         path = KIT_ROOT / relpath
         if not path.exists():
             report.error(f"kit file missing: {rel(path, kit.project)} (restore it from git, or delete .ai/kit/ and "
-                         "install the kit again)")
+                         f"install version {manifest.get('version', kit.version)} again)")
         elif file_hash(path) != digest:
-            report.error(f"kit file edited locally: {rel(path, kit.project)} (kit files are read-only; restore the "
-                         "original from git, and propose the change upstream with kit-upstream-propose)")
+            report.error(f"kit file edited locally: {rel(path, kit.project)} (kit files are read-only; carry the "
+                         "change into .ai/project/ or propose it upstream with kit-upstream-propose, then restore the "
+                         "original from git)")
     known = {"MANIFEST.json", *manifest.get("files", {})}
     for path in sorted(p for p in KIT_ROOT.rglob("*") if p.is_file()):
         relpath = rel(path, KIT_ROOT)
