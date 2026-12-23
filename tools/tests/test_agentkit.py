@@ -214,6 +214,66 @@ class ProfileUpdateNoticeTests(unittest.TestCase):
         self.assertEqual(agentkit.toml_value(0), "0")
 
 
+class ProfileShapeTests(unittest.TestCase):
+    TEMPLATE = agentkit.CORE / "templates" / "project" / "profile.toml"
+
+    def shape(self, text: str) -> agentkit.Report:
+        report = agentkit.Report()
+        schema = agentkit.profile_schema(agentkit.tomllib.loads(self.TEMPLATE.read_text(encoding="utf-8")))
+        agentkit.check_profile_shape(report, agentkit.tomllib.loads(text), schema)
+        return report
+
+    def test_template_and_project_named_entries_fit(self) -> None:
+        own = ('[commands]\ntest_editmode = "unity"\n[stack_paths]\npython = ["src/**"]\n[models.claude]\ndeep = "opus"\n'
+               '[bindings.x]\npaths = ["a/**"]\nstacks = []\ncommands = ["test"]\nnotes = "n"\ntools.claude = ["mcp__x__*"]\n'
+               '[[release.packages]]\nname = "a"\nversion_file = "b"\nchangelog = "c"\ntag_pattern = "a/v{version}"\n')
+        for text in (self.TEMPLATE.read_text(encoding="utf-8"), own, ""):
+            report = self.shape(text)
+            self.assertEqual((report.errors, report.warnings), ([], []))
+
+    def test_template_shows_every_key_of_the_open_parts(self) -> None:
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        for key in (*agentkit.PROFILE_OPEN["bindings"]["*"], *agentkit.PROFILE_OPEN["release"]["packages"][0]):
+            self.assertRegex(text, rf"(?m)^# {key}\b[.\w]* = ")
+        for section in agentkit.PROFILE_OPEN:
+            self.assertRegex(text, rf"(?m)^(# )?\[+{section}\b")
+
+    def test_unknown_keys_and_sections_are_warnings(self) -> None:
+        cases = (('[policy]\nintegration_brnch = "develop"',
+                  "profile policy.integration_brnch: the kit does not read this key; did you mean 'integration_branch'?"),
+                 ('[hostng]\nplatform = "github"', "profile [hostng]: the kit does not read this section; did you mean 'hosting'?"),
+                 ('[docs]\nlocales = ["ko"]', "profile docs.locales: the kit does not read this key"),   # Close to nothing
+                 ('[bindings.x]\npath = ["a/**"]',
+                  "profile bindings.x.path: the kit does not read this key; did you mean 'paths'?"),
+                 ('[[release.packages]]\nversion = "a"', "profile release.packages[0].version: the kit does not read this key"),
+                 ("qqq = 1", "profile qqq: the kit does not read this key"))
+        for text, expected in cases:
+            with self.subTest(text=text):
+                report = self.shape(text)
+                self.assertEqual(report.errors, [])
+                self.assertEqual(len(report.warnings), 1, report.warnings)
+                self.assertEqual(report.warnings[0], expected)
+
+    def test_values_of_another_type_are_errors(self) -> None:
+        cases = (('[policy]\nissue_first = "false"', 'policy.issue_first: must be true or false, without quotes, not "false"'),
+                 ('[policy]\nmax_parallel_units = "2"', 'policy.max_parallel_units: must be a whole number, without quotes, not "2"'),
+                 ("[policy]\nmax_parallel_units = true", "policy.max_parallel_units: must be a whole number, without quotes, not true"),
+                 ("[hosting]\nplatform = false", "hosting.platform: must be a string, not false"),
+                 ('[agents]\nenabled = "*"', 'agents.enabled: must be a list of strings, not "*"'),
+                 ("[hosting]\narea_labels = [1]", "hosting.area_labels: must be a list of strings, not [1]"),
+                 ('[commands]\nown = ["a"]', 'commands.own: must be a string, not ["a"]'),
+                 ('[stack_paths]\npython = "src/**"', 'stack_paths.python: must be a list of strings, not "src/**"'),
+                 ('[bindings.x]\npaths = "a/**"', 'bindings.x.paths: must be a list of strings, not "a/**"'),
+                 ('[bindings]\nx = ["a"]', 'bindings.x: must be a table, not ["a"]'),
+                 ("[models.claude]\ndeep = 1", "models.claude.deep: must be a string, not 1"),
+                 ('[release]\npackages = ["a"]', "release.packages: must be a list of tables, each under its own [[release.packages]]"),
+                 ("policy = 1", "policy: must be a table, not 1"))
+        for text, expected in cases:
+            with self.subTest(text=text):
+                report = self.shape(text)
+                self.assertEqual((report.errors, report.warnings), ([f"profile {expected}"], []))
+
+
 class OverlayTemplateTests(unittest.TestCase):
     def test_profile_and_glossary_left_out(self) -> None:
         root = agentkit.CORE / "templates" / "project"
@@ -412,15 +472,20 @@ class KitRepositoryTests(unittest.TestCase):
         self.assertEqual([e.split(":")[0] for e in report.errors], ["core/START.md"])
         self.assertEqual(sorted(w.split(":")[0] for w in report.warnings), [".ai/project/lessons.md", "AGENTS.md"])
 
-    def test_platform_must_be_github_or_none(self) -> None:
-        for value, ok in (("github", True), ("none", True), ("gitlab", False), ("", False), ("None", False)):
-            with self.subTest(platform=value):
-                kit = agentkit.Kit(agentkit.KIT_ROOT)
-                kit.profile["hosting"]["platform"] = value
-                report = agentkit.Report()
-                agentkit.validate_profile(kit, report)
-                errors = [e for e in report.errors if e.startswith("profile hosting.platform:")]
-                self.assertEqual(errors, [] if ok else [f'profile hosting.platform: "{value}" is not one of "github", "none"'])
+    def test_keys_with_fixed_values(self) -> None:
+        cases = (("hosting", "platform", ("github", "none"), ("gitlab", "", "None")),
+                 ("policy", "commit_convention", ("conventional", "none"), ("convetional", "")),
+                 ("policy", "review_gate", ("all", "non-trivial", "none"), ("sometimes", "nontrivial", "")))
+        for section, key, allowed, refused in cases:
+            for value in (*allowed, *refused):
+                with self.subTest(key=key, value=value):
+                    kit = agentkit.Kit(agentkit.KIT_ROOT)
+                    kit.profile[section][key] = value
+                    report = agentkit.Report()
+                    agentkit.validate_profile(kit, report)
+                    choices = ", ".join(f'"{choice}"' for choice in allowed)
+                    self.assertEqual([e for e in report.errors if e.startswith(f"profile {section}.{key}:")],
+                                     [] if value in allowed else [f'profile {section}.{key}: "{value}" is not one of {choices}'])
 
     def test_new_core_scaffolds_keep_freshness_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1073,7 +1138,7 @@ class InstallTests(unittest.TestCase):
                            '\n[bindings.code-reviewer]\ntools = ["Read"]\n', encoding="utf-8")
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
-        self.assertIn("profile [bindings.code-reviewer].tools: must be a table of tool lists", check.stdout)
+        self.assertIn('profile bindings.code-reviewer.tools: must be a table, not ["Read"]', check.stdout)
         # A read-only role's binding adds no edit tool and, unless the role dispatches, no dispatch tool, under any name.
         base_profile = profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0]
         profile.write_text(base_profile.replace(
@@ -1124,7 +1189,9 @@ class InstallTests(unittest.TestCase):
         self.assertIn("| `docs.translations` | README.md → docs/{lang}/README.md |", agents_md)
         self.assertNotIn("docs.locale_pattern", agents_md)
         self.assertIn("| `release.packages` | core |", agents_md)
-        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertIn("warning: profile docs.translations: the kit does not read this key\n0 error(s), 1 warning(s)", check.stdout)
         profile.write_text(base + '\n[[release.packages]]\nname = "core"\nversion_file = "core/package.json"\ntag_pattern = "core"\n',
                            encoding="utf-8")
         out = run(self.script, "check", cwd=self.project).stdout
@@ -1222,6 +1289,40 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
                 self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)
         self.assertEqual([path.read_text(encoding="utf-8") for path in rendered], before)
+
+    def test_profile_mistakes_are_reported_by_sync_and_check(self) -> None:
+        self.install("claude")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        base = profile.read_text(encoding="utf-8")
+        before = (self.project / "AGENTS.md").read_text(encoding="utf-8")
+        cases = ((1, '[hosting]\nplatform = "github"\n[policy]\nissue_first = "false"\nworktrees = "false"\n',
+                  ("error: profile policy.issue_first: must be true or false", "error: profile policy.worktrees: must be true or")),
+                 (1, '[policy]\nreview_gate = "sometimes"\ncommit_convention = "convetional"\n',
+                  ('error: profile policy.review_gate: "sometimes" is not one of "all", "non-trivial", "none"',
+                   'error: profile policy.commit_convention: "convetional" is not one of "conventional", "none"')),
+                 (0, '[policy]\nintegration_brnch = "develop"\n[hostng]\nplatform = "github"\n',
+                  ("warning: profile policy.integration_brnch: the kit does not read this key; did you mean",
+                   "warning: profile [hostng]: the kit does not read this section; did you mean 'hosting'?")))
+        for code, text, expected in cases:
+            profile.write_text(f"{base}\n{text}", encoding="utf-8")
+            for command in ("sync", "check"):
+                with self.subTest(command=command, text=text):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    for message in expected:
+                        self.assertIn(message, result.stdout)
+            if code:
+                self.assertEqual((self.project / "AGENTS.md").read_text(encoding="utf-8"), before)
+        # A wrong type stops only the checks that read the profile: the errors of other files still show, so one run lists both.
+        (self.project / ".ai" / "project" / "wiki" / "facts.md").write_text("---\nowns: >-\n  Facts\n---\n\n# Facts\n",
+                                                                             encoding="utf-8")
+        for text in ("policy = 1", "skills = 1", "bindings = 1"):
+            with self.subTest(text=text):
+                profile.write_text(f"{text}\n{base}", encoding="utf-8")
+                result = run(self.script, "check", cwd=self.project)
+                self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+                self.assertIn(f"error: profile {text.split()[0]}: must be a table, not 1\n", result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 2: 'owns' starts a block scalar", result.stdout)
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()
