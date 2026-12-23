@@ -6,6 +6,7 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 - `agentkit.py sync` no longer overwrites or deletes a hand-written file at a path it generated before. A file that holds text but not the `agentkit:generated` mark counts as hand-written; a skill's supporting files are rendered without the mark, so there its `SKILL.md` decides. When the profile still renders that path, `sync` stops with exit code 2 and names the file, as it already did for a path it had never generated; when the profile no longer renders it, `sync` keeps the file, says so, and stops listing it as generated. `check` names such a file as hand-written instead of only advising `run sync`. «Adopt Existing Instructions» in `installation.md` and step 4 of `kit-update` say so. Before, a `CLAUDE.md` rewritten by hand or by a tool was replaced without a word by the `sync` that `check` advised, and a hand-written `GEMINI.md` was deleted when `gemini` left `tools.targets`; uncommitted content was lost. (patch)
+- `git-workflow.md` gains «Setting Changes Aside»: never use `git stash`, since every worktree of a repository shares one stash list, and run something with a change absent by keeping the change in the worktree's own index. Step 5 of `test-add` links it. Before, `test-add` said to use `git stash push` and `git stash pop`, so two units proving their tests at the same time could take each other's change. (patch)
 
 ## [1.4.2] - 2026-12-06
 
