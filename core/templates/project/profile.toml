@@ -76,7 +76,8 @@ glossary = ""                   # Project terms file: canonical term, meaning, s
                                 # for example at ".ai/project/wiki/glossary.md".
 
 [release]
-tag_pattern = "v{version}"      # Tag of a release that covers the whole repository.
+tag_pattern = "v{version}"      # Tag of a release that covers the whole repository. Match the tags the project already has:
+                                # "{version}" when they look like 1.4.0.
 
 # [[release.packages]]
 # One entry per separately versioned package, when a repository releases several (see release.md «Release Scope»).

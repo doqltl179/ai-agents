@@ -1,5 +1,5 @@
 ---
-owns: "Project release policy: what a release unit is, its scope (whole repository or separately versioned packages), promotion from the integration branch to the release branch, urgent fixes and merging them back, version numbers, changelog finalization, tags and notes, and publishing"
+owns: "Project release policy: what a release unit is, its scope (whole repository or separately versioned packages), finding the previous release or telling that there is none, promotion from the integration branch to the release branch, urgent fixes and merging them back, version numbers, changelog finalization, tags and notes, and publishing"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -24,7 +24,29 @@ Releases of the project the kit is installed in. Kit releases follow [versioning
 - The version commit is made on a task branch like any other change, in its own worktree when «Worktrees» in [git-workflow.md](git-workflow.md) gives the unit one, and merged into the integration branch through a pull request.
 - When `policy.release_branch` equals `policy.integration_branch`, tag that merged commit.
 - When they differ, promote: open a pull request from the integration branch into the release branch, and after it merges tag the resulting commit on the release branch.
+- A release that changes no file has no version commit, and needs no issue, task branch, or pull request for one: the project keeps no changelog, and its version lives only in tags or its version files already declare the version. The verified head of the integration branch takes the place of the merged version commit.
 - Before a release other than an urgent fix starts, the integration branch holds every commit of the release branch, per the check in «Merge Back».
+
+## Previous Release
+
+A release continues from the previous one: its version follows that one's number, and its scope starts at that one's tag. Find the tag for the repository, or for each package in scope, after `git fetch origin`:
+
+```bash
+git describe --tags --abbrev=0 --match '<glob>' origin/<release_branch>
+```
+
+`<glob>` is `release.tag_pattern`, or the package's `tag_pattern`, with `{version}` replaced by `[0-9]*`. Read the tag from the release branch, where «Release Unit» puts it: when the two branches differ, the integration branch may not contain the tagged commit.
+
+When the command finds no tag, this is not yet a first release. Fetch what the clone may lack with `git fetch origin --tags`, adding `--unshallow` when `git rev-parse --is-shallow-repository` prints `true`, and run the command again. When it still finds none, read `git tag --list --sort=-creatordate` and take the first row that fits:
+
+| What there is | What to do |
+|---|---|
+| Tags that fit the pattern, but none that the release branch contains | Ask the user which of them this release continues from, and use that tag. |
+| Version tags of another form, such as `1.4.0` where the pattern is `v{version}` | Ask the user which is right. When the pattern is wrong, correct it in the profile as part of the version commit, and run the command with the corrected one. When the project changes the form with this release, keep the pattern and use the newest tag of the old form that covers the repository or the package. |
+| No version tag, but a trace of an earlier release: a released section in the changelog, a release on the hosting platform, or a published package | Ask the user to confirm that version and the commit it was made from. Use the commit in place of the tag. |
+| None of these | This is the first release. |
+
+A first release ships everything on the integration branch. Its version is the one the version files declare; when none does, or it is a placeholder such as `0.0.0`, propose `0.1.0`, or `1.0.0` when the project is already used in production or others depend on its public interface. Get the user's decision on the version before going on.
 
 ## Release Scope
 
@@ -75,7 +97,7 @@ When a listed commit reverts work that a promotion shipped, the merge back remov
 
 - Apply this section to each changelog in scope that the project keeps per «Changelog» in documentation.md; skip it when there is none.
 - Move `## [Unreleased]` entries under `## [<version>] - <YYYY-MM-DD>`, leaving an empty Unreleased section.
-- Check that every merged user-visible change since the last tag has an entry; missing entries matter more than polished wording.
+- Check that every merged user-visible change since the previous release has an entry; missing entries matter more than polished wording. For a first release, entries that say what the project offers are enough.
 - Breaking changes and migration steps appear first, except in the kit's own `CHANGELOG.md` in the kit repository, which keeps the order of «Changelog Format» in [versioning.md](../evolution/versioning.md).
 
 ## Tags And Notes
