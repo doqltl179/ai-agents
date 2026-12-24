@@ -28,7 +28,7 @@ description: "Review exact commits or an exact diff against its stated intent fo
 5. Name the riskiest claim (the change most likely to be wrong and costly) and run the cheapest check that would expose it, choosing from `commands.test`, `commands.typecheck`, `commands.lint`, or `commands.build`. Record it per «Evidence Format» in [verification.md](core/wiki/workflows/verification.md); if it cannot run, follow «When Verification Cannot Run» on the same page.
 6. Walk «Checklist» below. Record each finding with file, line, the concrete failure, and its level per «Severity» in review.md.
 7. Write the report per «Output Format» and choose the disposition per «Dispositions», both in review.md.
-8. Post to the pull request only when the user or the dispatch packet asks: write the report to a temporary file, then `gh pr review <number> --request-changes|--approve|--comment --body-file <file>`.
+8. Post to the pull request only when the user or the dispatch packet asks: write the report to a temporary file, then `gh pr review <number> --request-changes|--approve|--comment --body-file <file>`. When the account that runs `gh` opened the pull request (`gh api user --jq .login` equals `gh pr view <number> --json author --jq .author.login`), use `--comment` for either disposition and state the disposition in the first line of the report: GitHub does not let authors approve their own pull requests ([Reviewing proposed changes](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request)).
 
 ## Checklist
 - Correctness: each acceptance criterion is met; empty, null, boundary, concurrent, and error paths behave as intended.

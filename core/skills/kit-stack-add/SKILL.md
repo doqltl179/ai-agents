@@ -28,7 +28,7 @@ reviewed: 2026-10-09
 3. Record the current stable version, the oldest supported version, and the date checked.
 4. Scaffold: `agentkit.py new stack <id> --kind <kind>`.
 5. Write frontmatter per «Frontmatter» in stack-spec.md: narrow `applies_to` globs, `related` ids, `volatility: volatile`, and every URL used in `sources`.
-6. Write `Detect`, `Conventions`, `Verify`, `Pitfalls`, and `Version Notes` per «Body Shape» and «Rules» in stack-spec.md. Each version-sensitive line carries "as of <YYYY-MM-DD>" and its source.
+6. Write `Detect`, `Conventions`, `Verify`, `Pitfalls`, and `Version Notes` per «Body Shape» and «Rules» in stack-spec.md. Each version-sensitive line carries its month and source in the form «Body Shape» shows for `Version Notes`.
 7. Add an Unreleased entry per «Changelog Format» in [versioning.md](../../wiki/evolution/versioning.md).
 8. Run `agentkit.py sync` to render the path-scoped rules, then `agentkit.py check`; fix every error, including line-budget overruns.
 

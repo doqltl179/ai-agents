@@ -107,4 +107,15 @@ The update refuses to run when files in `.ai/kit/` were edited, removed, or adde
 
 ## Remove
 
-Delete `.ai/kit/`, `.ai/generated/`, and every file listed in `.ai/generated/manifest.json` (confirm the list with the user first), then decide whether `.ai/project/` stays as plain project documentation.
+Removing the kit is a unit like any other. Confirm the list of what goes with the user first, then:
+
+1. Finish the other open units and clean them up with `git-worktree-cleanup`, and settle with the user what is still needed from `.ai/tasks/`. Why first: step 3 deletes the skill, and step 2 stops ignoring these folders.
+2. Take out the lines the installation added to the project's own files, and no others. Find them by their text: a line the project added itself because `update` asked for it stands outside the agentkit comment, and a later project line may stand under it.
+   - `.gitignore`: `.ai/tasks/`, `<policy.worktree_root>/`, and the comment `# agentkit working records and per-unit worktrees`.
+   - `.gitattributes`: each `<path> text=auto eol=lf` line for a path of «Line Endings», and the comment that starts with `# agentkit:`.
+   - `.editorconfig`, when «Editor Settings» added a section: its two comment lines, the first starting with `# agentkit:`, its `[{.ai/**,…}]` header, and `charset = utf-8` below it.
+   - CI: the step that runs `agentkit.py check`, when the project added it.
+3. Delete every file listed in `.ai/generated/manifest.json`, then `.ai/generated/` and `.ai/kit/`. The rest of this unit still follows the kit: read its pages and skills from the main checkout, or with `git show <integration_branch>:<path>` when the unit has no worktree.
+4. Decide whether `.ai/project/` stays as plain project documentation.
+
+After this unit merges, no skill is left to clean it up: remove its own worktree with `git worktree remove <path>`, bring the main checkout up to date (`git switch <integration_branch>`, `git pull --ff-only`), and only then delete its branch with `git branch -d <branch>`, which refuses while the main checkout lacks the merge.
