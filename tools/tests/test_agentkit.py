@@ -584,7 +584,7 @@ class KitRepositoryTests(unittest.TestCase):
 
     def test_carries_mark_matches_what_the_renderer_writes(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
-        kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "cursor", "gemini"]
+        kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "grok", "gemini"]
         for relpath, content in agentkit.Renderer(kit).render().files.items():
             text = content if isinstance(content, str) else content.decode("utf-8")
             self.assertEqual(agentkit.carries_mark(relpath), agentkit.GEN_MARK in text, relpath)
@@ -605,7 +605,7 @@ class InstallTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def install(self, tools: str = "claude,codex,copilot,cursor,gemini") -> subprocess.CompletedProcess[str]:
+    def install(self, tools: str = "claude,codex,copilot,grok,gemini") -> subprocess.CompletedProcess[str]:
         return run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
 
     def bind(self) -> None:
@@ -681,7 +681,7 @@ class InstallTests(unittest.TestCase):
 
         # Stack packs and project pages with `applies_to` render through the same rule files.
         names = {"stack-typescript", "stack-react", "project-packages"}
-        for targets, excluded in (('["claude", "copilot"]', True), ('["claude"]', False), ('["claude", "cursor"]', False)):
+        for targets, excluded in (('["claude", "copilot"]', True), ('["claude"]', False), ('["claude", "grok"]', False)):
             with self.subTest(targets=targets):
                 profile.write_text(re.sub(r"(?m)^targets = .*$", f"targets = {targets}", profile.read_text(encoding="utf-8")),
                                    encoding="utf-8")
@@ -1025,6 +1025,28 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.project / ".agents").exists(), "sync still removes the files it generated")
         check = run(self.script, "check", cwd=self.project)
         self.assertEqual(check.returncode, 0, check.stdout)
+
+    def test_renamed_target_names_the_new_name_and_keeps_its_files(self) -> None:
+        self.install("claude,grok")
+        self.bind()
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        rule = self.project / ".cursor" / "rules" / "stack-react.mdc"
+        before = rule.read_bytes()
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        current = profile.read_text(encoding="utf-8")
+        self.assertIn('targets = ["claude", "grok"]', current)
+        # The profile of a project that installed the target under its former name.
+        profile.write_text(current.replace('targets = ["claude", "grok"]', 'targets = ["claude", "cursor"]')
+                           + '\n[bindings.code-reviewer]\ntools.cursor = ["x"]\n\n[models.cursor]\nstandard = "m"\n', encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                for key in ("[tools].targets", "[bindings.code-reviewer].tools.cursor", "[models.cursor]"):
+                    self.assertIn(f"error: profile {key}: the target 'cursor' was renamed; write 'grok' instead", result.stdout)
+                self.assertEqual(rule.read_bytes(), before)
+        profile.write_text(current, encoding="utf-8")
+        self.assertIn("0 written, 0 removed", run(self.script, "sync", cwd=self.project).stdout)
 
     def test_skill_supporting_files_carry_no_mark_and_stay_managed(self) -> None:
         self.install("claude")
