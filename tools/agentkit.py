@@ -1828,6 +1828,8 @@ def kit_outside_project(kit: Kit, command: str) -> str | None:
     if (kit.project / ".ai" / "kit" / "tools" / "agentkit.py").is_file():
         wanted = ("run the same command with the project's own kit instead, from the project root: "
                   f"python .ai/kit/tools/agentkit.py {command}")
+        if command == "update":
+            wanted += f', with --from "{posix(KIT_ROOT)}" to install this kit, or with the --from and --ref you gave'
     else:
         wanted = ("that project has no kit in .ai/kit/; check the path given to --project, or install the kit there: "
                   f'python "{posix(KIT_ROOT / "tools" / "agentkit.py")}" install "{posix(kit.project)}"')

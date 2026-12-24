@@ -1289,9 +1289,10 @@ class InstallTests(unittest.TestCase):
         subfolder.mkdir()
         before = files()
         other_kit = other / "tools" / "agentkit.py"
-        for command in (["sync"], ["update", "--from", str(agentkit.KIT_ROOT)]):
+        for command, options in ((["sync"], ""), (["update", "--from", str(agentkit.KIT_ROOT)],
+                                                  f', with --from "{other.resolve().as_posix()}" to install this kit')):
             for script, project, wanted in (
-                    (other_kit, self.project, f"python .ai/kit/tools/agentkit.py {command[0]}"),
+                    (other_kit, self.project, f"python .ai/kit/tools/agentkit.py {command[0]}{options}"),
                     (other_kit, subfolder, f'install "{subfolder.resolve().as_posix()}"'),
                     (self.script, subfolder, "check the path given to --project")):
                 with self.subTest(command=command[0], script=script, project=project):
