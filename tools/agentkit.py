@@ -128,9 +128,9 @@ RENAMED_TARGETS = {"cursor": "grok"}
 INSTRUCTION_SURFACES = [
     "**/AGENTS.md", "**/AGENTS.override.md", "**/CLAUDE.md", "**/GEMINI.md", ".cursorrules", ".windsurfrules",
     ".claude/agents/**", ".claude/commands/**", ".claude/rules/**", ".claude/skills/**",
-    ".codex/agents/**", ".codex/skills/**", ".agents/skills/**",
-    ".agents/agents/**", ".agents/rules/**", ".agents/workflows/**",
-    ".agent/agents/**", ".agent/rules/**", ".agent/skills/**", ".agent/workflows/**",
+    ".codex/agents/**", ".codex/skills/**",
+    # Antigravity also reads the three other spellings of `.agents/`.
+    *(f"{root}/{kind}/**" for root in (".agents", ".agent", "_agents", "_agent") for kind in ("agents", "rules", "skills", "workflows")),
     ".copilot/skills/**", ".github/copilot-instructions.md", ".github/agents/**", ".github/instructions/**",
     ".github/prompts/**", ".github/skills/**",
     ".cursor/agents/**", ".cursor/rules/**", ".cursor/skills/**",
@@ -227,6 +227,14 @@ def plain(data: bytes) -> bytes:
 
 def file_hash(path: Path) -> str:
     return hashlib.sha256(plain(path.read_bytes())).hexdigest()
+
+
+def expand_braces(pattern: str) -> list[str]:
+    """The patterns a glob with `{a,b}` groups stands for, for a tool that splits a list of globs at every comma."""
+    group = re.search(r"\{([^{}]*,[^{}]*)\}", pattern)
+    if not group:
+        return [pattern]
+    return [glob for part in group[1].split(",") for glob in expand_braces(pattern[:group.start()] + part + pattern[group.end():])]
 
 
 def glob_re(pattern: str) -> re.Pattern[str]:
@@ -954,7 +962,8 @@ class Renderer:
             self.add(f".cursor/rules/{rule_id}.mdc", "\n".join(fm + [marker, "", body]))
         if "antigravity" in targets:
             # Antigravity drops a rule file without a valid `trigger`, and does not say so.
-            fm = ["---", "trigger: glob", f"globs: {yaml_str(', '.join(paths))}", f"description: {yaml_str(description)}", "---"]
+            globs = ", ".join(dict.fromkeys(glob for path in paths for glob in expand_braces(path)))
+            fm = ["---", "trigger: glob", f"globs: {yaml_str(globs)}", f"description: {yaml_str(description)}", "---"]
             self.add(f".agents/rules/{rule_id}.md", "\n".join(fm + [marker, "", body]))
 
     # catalogs -----------------------------------------------------------

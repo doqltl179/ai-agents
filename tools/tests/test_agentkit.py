@@ -1040,7 +1040,7 @@ class InstallTests(unittest.TestCase):
         profile.write_text(profile.read_text(encoding="utf-8") + '\n[models.antigravity]\nstandard = "flash"\n', encoding="utf-8")
         page = self.project / ".ai" / "project" / "wiki" / "rules" / "packages.md"
         page.parent.mkdir(parents=True)
-        page.write_text('---\nowns: "Rules for package code"\napplies_to: ["Packages/**", "Tools/**"]\n---\n\n# Packages\n\n'
+        page.write_text('---\nowns: "Rules for package code"\napplies_to: ["Packages/**", "Tools/**/*.{cs,{uxml,uss}}"]\n---\n\n# Packages\n\n'
                         "Keep runtime code free of editor APIs.\n", encoding="utf-8")
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         check = run(self.script, "check", cwd=self.project)
@@ -1049,8 +1049,9 @@ class InstallTests(unittest.TestCase):
         # It drops a rule file that does not start with frontmatter holding a valid `trigger`, without saying so.
         rules = self.project / ".agents" / "rules"
         self.assertEqual({path.name for path in rules.iterdir()}, {"stack-typescript.md", "stack-react.md", "project-packages.md"})
+        # It splits `globs` at commas, so a brace group is written out as one pattern per alternative.
         self.assertTrue((rules / "project-packages.md").read_text(encoding="utf-8").startswith(
-            '---\ntrigger: glob\nglobs: "Packages/**, Tools/**"\ndescription: "Rules for package code"\n---\n<!-- agentkit:generated'))
+            '---\ntrigger: glob\nglobs: "Packages/**, Tools/**/*.cs, Tools/**/*.uxml, Tools/**/*.uss"\ndescription: "Rules for package code"\n---\n<!-- agentkit:generated'))
         engineer = (self.project / ".agents" / "agents" / "web-frontend-engineer.md").read_text(encoding="utf-8")
         self.assertTrue(engineer.startswith("---\nname: web-frontend-engineer\ndescription: \""), engineer[:80])
         self.assertIn('\nmodel: "flash"\n', engineer.split("---\n")[1])
@@ -1287,7 +1288,8 @@ class InstallTests(unittest.TestCase):
         relpaths = [".codex/skills/x/SKILL.md", ".copilot/skills/x/SKILL.md", ".cursor/agents/x.md", ".cursor/skills/x/SKILL.md",
                     ".gemini/agents/x.md", ".gemini/skills/x/SKILL.md", ".grok/agents/x.md", ".grok/rules/x.md",
                     ".grok/skills/x/SKILL.md", ".agents/agents/x.md", ".agents/rules/x.md", ".agents/workflows/x.md",
-                    ".agent/agents/x.md", ".agent/rules/x.md", ".agent/skills/x/SKILL.md", ".agent/workflows/x.md"]
+                    ".agent/agents/x.md", ".agent/rules/x.md", ".agent/skills/x/SKILL.md", ".agent/workflows/x.md",
+                    "_agents/rules/x.md", "_agent/skills/x/SKILL.md"]
         for relpath in [*relpaths, "AGENTS.override.md", "docs/AGENTS.override.md", ".gemini/settings.json", ".grok/config.toml",
                         ".agents/hooks.json"]:
             (self.project / relpath).parent.mkdir(parents=True, exist_ok=True)
