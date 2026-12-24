@@ -57,9 +57,9 @@ Delete a work folder by its exact path, never `<work_root>` or `<work_root>/<pro
 On Windows, clear the links and junctions in a folder before anything deletes it, always in PowerShell; from another shell, run each command as `powershell.exe -NoProfile -Command '<command>'` and write the folder as `C:/…`.
 
 1. When the path holds `$`, a backtick, or a quote, stop and ask the user, as in «Deletion».
-2. List the links: `Get-ChildItem -LiteralPath "<folder>" -Recurse -Force -Attributes ReparsePoint | ForEach-Object { "$($_.LinkType): $($_.FullName)" }`.
-3. Delete the links, never what they point to: `(Get-ChildItem -LiteralPath "<folder>" -Recurse -Force -Attributes ReparsePoint) | Where-Object LinkType | ForEach-Object { $_.Delete() }`.
-4. List again; when that prints anything, an error included, stop and ask the user.
+2. When a command below cannot find part of a path, or lists a line with nothing before its first colon, as with a path of about 260 characters or more while long paths are off in Windows, run it again with the folder written as `\\?\C:\…`, backslashes only.
+3. List the links: `Get-ChildItem -LiteralPath "<folder>" -Recurse -Force -Attributes ReparsePoint | ForEach-Object { "$($_.LinkType): $($_.FullName)" }`.
+4. Delete the links, never what they point to: `(Get-ChildItem -LiteralPath "<folder>" -Recurse -Force -Attributes ReparsePoint) | Where-Object LinkType | ForEach-Object { $_.Delete() }`.
+5. List again; when that prints anything, an error included, stop and ask the user.
 
-- When a command cannot find part of a path, or lists a line with nothing before its first colon, as with a path of about 260 characters or more while long paths are off in Windows, run it again with the folder written as `\\?\C:\…`, backslashes only.
-- Why PowerShell: Git Bash takes a junction whose target is a volume path (`\\?\Volume{…}\…`) for an ordinary folder, so `test -L` and `find -type l` miss it, and `rm -rf` deletes the files it points to (as of 2026-12, tested with Git for Windows 2.41.0).
+Why PowerShell: Git Bash takes a junction whose target is a volume path (`\\?\Volume{…}\…`) for an ordinary folder, so `test -L` and `find -type l` miss it, and `rm -rf` deletes the files it points to (as of 2026-12, tested with Git for Windows 2.41.0).
