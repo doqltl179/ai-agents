@@ -139,7 +139,7 @@ Inactive core owners (enable in `.ai/project/profile.toml` when work needs them)
 
 | Skill | Use when |
 |---|---|
-| [`ci-failure-triage`](core/skills/ci-failure-triage/SKILL.md) | Diagnose a failing CI run: fetch the failed logs, classify the failure as code defect, test flake, environment, configuration, or external outage, reproduce it locally with the matching profile command, then fix it or hand it to its owner without disabling checks or labeling flakes without evidence. Use when a CI check fails on a pull request, branch, or release, or a check is suspected to be flaky. |
+| [`ci-failure-triage`](core/skills/ci-failure-triage/SKILL.md) | Diagnose a failing CI run: fetch the failed logs, classify the failure as code defect, dependency upgrade, test flake, environment, configuration, or external outage, reproduce it locally with the matching profile command, then fix it or hand it to its owner without disabling checks or labeling flakes without evidence. Use when a CI check fails on a pull request, branch, or release, or a check is suspected to be flaky. |
 
 ## Stack Packs
 

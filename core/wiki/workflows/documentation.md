@@ -37,6 +37,8 @@ Human-facing project docs: README, guides, API references, changelog, specificat
 ## Specifications
 
 - With `docs.specs_dir` empty, the project keeps no spec files: write the requirements, with the content and status this section asks of a spec, in the unit's issue body. Without an issue, keep them in the unit's plan while the work runs, then move them into the pull request body when it opens, or into the merge commit body with `hosting.platform = "none"` («Scaling The Order» in [request-lifecycle.md](../operating-model/request-lifecycle.md)).
+- A unit's issue comes before its spec: it states the goal and the reason, and its «Done when» says that the acceptance criteria of the coming spec are met, or, for a unit that only writes the spec, that the user approved it. Then write the spec and link it from the issue, or write it into the issue's body when there are no spec files. Why: a spec file is committed on a task branch, and with `policy.issue_first` on, a branch needs an issue.
+- A spec that several units build on is a unit of its own, which they wait for per «Ordering Rules» in [concurrency.md](../operating-model/concurrency.md); a spec for one unit is part of that unit.
 - Specs live in `docs.specs_dir` as `<kebab-slug>.md` and start with a `Status:` line: `draft` until the user approves, then `approved`, later `superseded by <spec>`.
 - A spec states problem, users, scope and out-of-scope, testable acceptance criteria, non-functional requirements, and open questions.
 - A material change to an approved spec returns it to `draft` until the user approves it again; a changed direction gets a new spec that supersedes the old one.

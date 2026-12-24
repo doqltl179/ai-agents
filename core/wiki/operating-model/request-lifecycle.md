@@ -24,7 +24,7 @@ This page owns the order of steps. Each step links to the page or skill that own
 1. **Confirm.** Extract the goal, exclusions, and completion conditions; ask about anything ambiguous, with `decision-interview` when several user-owned decisions are open. The current request outranks any plan or record in `.ai/tasks/`.
 2. **Feasibility.** Apply «Stop, Pause, or Proceed» in [integrity.md](../principles/integrity.md) before any edit.
 3. **Route.** Pick the smallest owner per [routing.md](routing.md). Several surfaces or an unclear owner → `orchestrator` splits the request into units with `work-decompose`.
-4. **Issue.** When `policy.issue_first` is on, every unit gets an issue before any edit: reuse an open issue that already covers it, otherwise run `github-issue-create`.
+4. **Issue.** When `policy.issue_first` is on, every unit gets an issue before any edit: reuse an open issue that already covers it, otherwise run `github-issue-create`. It does not wait for a spec: «Specifications» in [documentation.md](../workflows/documentation.md) says how the two connect.
 5. **Worktree.** Start the unit's worktree and task branch from the integration branch with `git-branch-start`, per «Worktrees» in [git-workflow.md](../workflows/git-workflow.md). All remaining steps run inside it.
 6. **Plan.** Non-trivial work gets a plan per [planning.md](../workflows/planning.md).
 7. **Execute.** Each owner works inside its write scope under the role protocol in [delegation.md](delegation.md), and keeps each edit within [change-scope.md](../workflows/change-scope.md); units run at the same time only as [concurrency.md](concurrency.md) allows. Read the bound stack packs before editing their files.

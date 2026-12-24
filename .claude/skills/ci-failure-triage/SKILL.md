@@ -1,6 +1,6 @@
 ---
 name: ci-failure-triage
-description: "Diagnose a failing CI run: fetch the failed logs, classify the failure as code defect, test flake, environment, configuration, or external outage, reproduce it locally with the matching profile command, then fix it or hand it to its owner without disabling checks or labeling flakes without evidence. Use when a CI check fails on a pull request, branch, or release, or a check is suspected to be flaky."
+description: "Diagnose a failing CI run: fetch the failed logs, classify the failure as code defect, dependency upgrade, test flake, environment, configuration, or external outage, reproduce it locally with the matching profile command, then fix it or hand it to its owner without disabling checks or labeling flakes without evidence. Use when a CI check fails on a pull request, branch, or release, or a check is suspected to be flaky."
 ---
 <!-- agentkit:generated from core/skills/ci-failure-triage/SKILL.md. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
@@ -13,7 +13,7 @@ description: "Diagnose a failing CI run: fetch the failed logs, classify the fai
 ## Do Not Use When
 - The failure already reproduces locally as a code defect → `bug-diagnose`.
 - Changing pipeline configuration is the task itself → the owner chosen per «Selection Procedure» in [routing.md](core/wiki/operating-model/routing.md).
-- A dependency upgrade broke the build → `dependency-upgrade`.
+- You are making the upgrade that broke the build, and it also breaks locally → `dependency-upgrade`, which fixes it in the same unit. An upgrade someone else made stays here.
 
 ## Inputs
 - The run ID or pull request number, the branch, and the failing commit SHA.
@@ -25,12 +25,20 @@ description: "Diagnose a failing CI run: fetch the failed logs, classify the fai
 3. Compare with history: `gh run list --workflow <workflow> --limit 20`. Find the last green run and the commits since it: `git log --oneline <last-green-sha>..<sha>`.
 4. Classify the failure by its signals:
    - Code defect: fails consistently, including locally at the SHA; the error points into changed code.
+   - Dependency upgrade: fails consistently, including locally, since a commit that changed a manifest or lockfile or a release an unpinned version picked up; the error points into that dependency or its use.
    - Test flake: mixed results on the same SHA; timing, ordering, randomness, or shared state.
    - Environment: runner image, toolchain version, disk, memory, or cache; passes locally.
    - Configuration: workflow syntax, a missing secret or permission, a wrong path or matrix entry.
    - External outage: registry, mirror, or third-party API errors (5xx, timeouts) across unrelated runs.
-5. Reproduce locally at the failing SHA with the profile command matching the failing step (`commands.build`, `commands.test`, `commands.lint`, `commands.typecheck`, or `commands.e2e`), using the runtime version, environment variables, and flags from the workflow file. When no matching key is set, report the gap instead of guessing a command.
-6. Act on the class. Code defect: fix it in the owning unit with `bug-diagnose` and `test-add`. Test flake: collect the evidence in step 7, then hand to `test-automation-engineer`. Environment or configuration: hand to `ci-cd-engineer`. External outage: confirm on the provider's status page, then rerun after recovery with `gh run rerun <run-id> --failed`. Every handoff carries a packet per «Packet» in [handoff-contract.md](core/wiki/operating-model/handoff-contract.md) with the run ID, quoted error, class, and reproduction result.
+5. On a pull request someone else opened, bot or person, first get its branch per steps 1 to 3 of `github-pr-review-respond`, which ask the user before a fork's code is checked out; when those steps check nothing out, run nothing and go on from the logs and the diff. Then reproduce locally at the failing SHA with the profile command matching the failing step (`commands.build`, `commands.test`, `commands.lint`, `commands.typecheck`, or `commands.e2e`), using the runtime version, environment variables, and flags from the workflow file. When no matching key is set, report the gap instead of guessing a command.
+6. Act on the class:
+   - Code defect: fix it in the owning unit with `bug-diagnose` and `test-add`.
+   - Dependency upgrade: the owner of the code that breaks fixes it with steps 2, 7, and 8 of `dependency-upgrade`, and step 6 there when the version constraint or the lockfile must change, in the unit that makes the upgrade, or in a unit of its own when that one merged or no unit made it. On an open pull request someone else opened, push the fix per step 11 of `github-pr-review-respond`; when you may not push to its branch, propose the fix in a comment there.
+   - Test flake: collect the evidence in step 7, then hand to `test-automation-engineer`.
+   - Environment or configuration: hand to `ci-cd-engineer`.
+   - External outage: confirm on the provider's status page, then rerun after recovery with `gh run rerun <run-id> --failed`.
+
+   Every handoff carries a packet per «Packet» in [handoff-contract.md](core/wiki/operating-model/handoff-contract.md) with the run ID, quoted error, class, and reproduction result.
 7. Label a test flaky only with the evidence «Flaky Tests And Disabled Checks» in [verification.md](core/wiki/workflows/verification.md) requires, and name the suspected source of nondeterminism.
 8. Disabling, skipping, retry-wrapping, or un-requiring a check follows «Flaky Tests And Disabled Checks» in verification.md; open its tracking issue with `github-issue-create`.
 9. After a fix lands, confirm the rerun passes: `gh pr checks <number> --watch` or `gh run watch <run-id>`.
