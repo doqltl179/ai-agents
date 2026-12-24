@@ -101,7 +101,7 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
     },
     "grok": {
         "entry": "AGENTS.md (read natively)",
-        "agents": None,
+        "agents": ".cursor/agents/{name}.md",
         "agent_context": None,
         "skills": None,
         "rules": ".cursor/rules/stack-{id}.mdc (globs)",
@@ -893,11 +893,13 @@ class Renderer:
             elif read_only and dispatches:
                 fm.append(f"disallowedTools: {', '.join(DISPATCHER_DENIED['claude'])}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
-        for tool in [t for t in ("copilot", "antigravity") if t in targets]:
+        for tool in [t for t in ("copilot", "grok", "antigravity") if t in targets]:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
             allowed = kit.tool_allowlist(name, tool)
             if allowed:
                 fm.append(f"tools: {json.dumps(allowed)}")
+            if read_only and tool == "grok":
+                fm.append("readonly: true")   # Grok Build documents no tool list, only this key («Tool Notes»).
             if models.get(tool, {}).get(tier):
                 fm.append(f"model: {yaml_str(models[tool][tier])}")
             self.add(ADAPTERS[tool]["agents"].format(name=name),
