@@ -1,5 +1,5 @@
 ---
-owns: "Local Git policy: branch roles, preflight, per-unit worktrees and task branches, commit convention, staging, setting changes aside, integrating base changes, a unit's range, cleanup, and stop conditions"
+owns: "Local Git policy: branch roles, preflight, what replaces the remote in a repository without one, per-unit worktrees and task branches, commit convention, staging, setting changes aside, integrating base changes, a unit's range, cleanup, and stop conditions"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -40,7 +40,16 @@ git status --short --branch
 git fetch origin
 ```
 
-Stop if the checkout is not the one expected for this step, holds changes you cannot attribute, or its branch diverged from its remote.
+Stop if the checkout is not the one expected for this step, holds changes you cannot attribute, or its branch diverged from its remote. In a repository without a remote, «Without A Remote» says what replaces the fetch and every later `origin` command.
+
+## Without A Remote
+
+`git remote` tells whether the repository has a remote. When it prints nothing and `hosting.platform` is `"none"`, the units merge in the main checkout, so the local branches are the only and the latest state. Wherever a kit page or skill names the remote:
+
+- Skip a command that only exchanges with the remote or asks it something, such as `git fetch`, `git pull`, `git push`, and `git ls-remote`, together with the check of its output.
+- Read `origin/<branch>` as the local `<branch>`. A unit's worktree, for example, starts with `git worktree add --no-track -b <branch> <worktree_root>/<branch-with-slashes-as-dashes> <integration_branch>`.
+
+Stop and ask the user when `git remote` prints nothing although a hosting platform is set, or prints names without `origin`: the units may then merge somewhere this checkout does not show.
 
 ## Worktrees
 
@@ -62,7 +71,7 @@ When `policy.worktrees` is off and no other unit is open or will start before th
 
 ## Task Branch
 
-Always cut from the freshly fetched remote integration branch, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The two exceptions are an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)), and a stacked unit, cut from the unmerged unit it builds on («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)).
+Always cut from `origin/<integration_branch>`, freshly fetched, never from whatever is checked out: a branch cut from an already-merged branch starts beside other work and conflicts late. The two exceptions are an urgent fix, cut from the release branch («Urgent Fixes» in [release.md](release.md)), and a stacked unit, cut from the unmerged unit it builds on («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)).
 
 ## Commit Convention
 
@@ -110,8 +119,7 @@ To leave a change for later, commit it on the task branch.
 
 After `git fetch origin`, `git log --oneline origin/<base>..<branch>` lists a unit's commits and `git diff origin/<base>...<branch>` shows its whole change. `<base>` is the branch the unit's pull request targets («Pull Request Targets» in [issues-and-prs.md](issues-and-prs.md)).
 
-- Never compare with the local `<base>`. Why: it moves only when the main checkout is updated, so the commits of other units that merged since then look like this unit's.
-- When the repository has no `origin`, skip the fetch and compare with the local `<base>`: units merge there.
+- Never compare with the local `<base>`, except as «Without A Remote» says. Why: it moves only when the main checkout is updated, so the commits of other units that merged since then look like this unit's.
 - The range of a stacked unit starts at another branch: «Stacked Units» in [concurrency.md](../operating-model/concurrency.md).
 
 ## Cleanup
