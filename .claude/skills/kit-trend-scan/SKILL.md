@@ -11,9 +11,9 @@ description: "Scan the tech radar watchlist for trend-scout: for each item due, 
 - A major release, deprecation, or format change is announced for a watched tool, standard, or model.
 
 ## Do Not Use When
-- Overdue `reviewed` dates on kit files → `kit-freshness-review`.
+- Overdue `reviewed` dates on kit files, or a release of a language, framework, or tool that a stack pack covers → `kit-freshness-review`.
 - Adapting one known article, prompt, or policy → `kit-external-adapt`.
-- Applying a change already in an intake record → the owning `kit-*` skill.
+- Applying a change already in an intake record → the owning `kit-*` skill, except to the radar itself, which step 7 updates.
 - You are in an installed project, where the radar under `.ai/kit/` is read-only → handle findings per step 4 of «Promotion» in [memory-policy.md](core/wiki/operating-model/memory-policy.md).
 
 ## Inputs
@@ -27,7 +27,7 @@ description: "Scan the tech radar watchlist for trend-scout: for each item due, 
    - tool instruction-file formats or paths, against «Mappings» in [tool-adapters.md](core/wiki/integration/tool-adapters.md);
    - model capabilities that may retire a rule, against «Scaffold Rules» in [model-calibration.md](core/wiki/evolution/model-calibration.md);
    - deprecations, removals, and new major versions of watched items;
-   - new practices recommended by the vendor or the stack's maintainers.
+   - new practices recommended by the vendor or the standard's maintainers.
 4. Start from the item's `Kit files affected` column, then `rg` each changed term over `core/` to find every affected file and the change each needs. Mark a change that touches no kit file "no action" with the reason.
 5. Write each fact with its source URL, publication date, and the date read. Label secondary reports as such, and label any conclusion you drew as an inference.
 6. File one intake record per change per «Intake Record» in [change-intake.md](core/wiki/evolution/change-intake.md), with the affected files and proposed change, and hand it to its owner per «Flow».
