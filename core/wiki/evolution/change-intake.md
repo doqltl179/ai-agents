@@ -61,7 +61,7 @@ When the hosting platform is unavailable, append the same fields to `.ai/project
 
 1. Intake record → triage.
 2. Task branch in the kit repository; apply the change with the matching `kit-*` skill.
-3. `agentkit.py sync` and `agentkit.py check` pass.
-4. Review per «Choosing Gates» in [review.md](../workflows/review.md).
-5. Changelog entry under Unreleased, with migration steps for `minor` and `major`, per [versioning.md](versioning.md).
+3. Changelog entry under Unreleased per «Changelog Format» in [versioning.md](versioning.md), which also says when migration steps are required.
+4. `agentkit.py sync` and `agentkit.py check` pass; commit.
+5. Review per «Choosing Gates» in [review.md](../workflows/review.md).
 6. Release; projects adopt it with `kit-update`.
