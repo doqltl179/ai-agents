@@ -109,7 +109,7 @@ No other combination. Without that decision, a pull request from a task branch i
 1. **Summary** — what changed and why, in two or three sentences.
 2. **Changes** — grouped by concern.
 3. **Verification** — the commands run and their results, per «Evidence Format» in [verification.md](verification.md).
-4. **Risks and follow-ups** — what could break and for whom, whether reverting the pull request fully undoes it or a step is one-way (data migrated or deleted, an interface or package published), follow-ups with issue numbers, and the absolute path of every work folder the unit made outside its checkout («Work Folders» in [git-workflow.md](git-workflow.md)).
+4. **Risks and follow-ups** — what could break and for whom, whether reverting the pull request fully undoes it or a step is one-way (data migrated or deleted, an interface or package published), follow-ups with issue numbers, and the absolute path of every work folder the unit made outside its checkout («Record» in [work-folders.md](work-folders.md)).
 5. **Links** — per «Linking Issues»; for stacked units («Stacked Units» in [concurrency.md](../operating-model/concurrency.md)), each body also names the other pull request and which of the two merges first, and the predecessor's asks for a merge commit.
 
 ## Linking Issues
