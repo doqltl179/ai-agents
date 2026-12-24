@@ -627,6 +627,7 @@ class InstallTests(unittest.TestCase):
                         ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-commit/SKILL.md",
                         ".agents/skills/git-commit/SKILL.md", ".claude/rules/stack-typescript.md",
                         ".github/instructions/stack-react.instructions.md", ".cursor/rules/stack-react.mdc",
+                        ".cursor/agents/web-frontend-engineer.md",
                         ".agents/agents/web-frontend-engineer.md", ".agents/rules/stack-react.md",
                         ".ai/generated/catalog.md", ".ai/project/profile.toml", ".claude/skills/translate/SKILL.md"]:
             self.assertTrue((self.project / relpath).exists(), relpath)
@@ -656,6 +657,12 @@ class InstallTests(unittest.TestCase):
         self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message", "invoke_subagent"]\n',
                       (antigravity_agents / "orchestrator.md").read_text(encoding="utf-8"))
         self.assertNotIn("\ntools:", (antigravity_agents / "web-frontend-engineer.md").read_text(encoding="utf-8"))
+        # Grok Build documents no tool list for a subagent, only a key that keeps it from writing.
+        grok_agents = self.project / ".cursor" / "agents"
+        for name, read_only in (("code-reviewer", True), ("orchestrator", True), ("web-frontend-engineer", False)):
+            frontmatter = (grok_agents / f"{name}.md").read_text(encoding="utf-8").split("---\n")[1]
+            self.assertEqual("\nreadonly: true\n" in frontmatter, read_only, name)
+            self.assertNotIn("tools:", frontmatter, name)
         gitignore = (self.project / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".ai/tasks/", gitignore)
         self.assertIn(".worktrees/", gitignore)
@@ -1071,6 +1078,33 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(len(sizes), len(kit.stacks))
         # Antigravity cuts a rule file off at 24,000 bytes («Tool Notes» in tool-adapters.md).
         self.assertEqual({name: size for name, size in sizes.items() if size > 24_000}, {})
+
+    def test_grok_agents_carry_their_tier_model_and_read_only_key(self) -> None:
+        self.install("grok")
+        self.bind()
+        card = self.project / ".ai" / "project" / "agents" / "package-reviewer.md"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text('---\nname: package-reviewer\ndescription: "Reviews package changes. Use when package code is ready."\n'
+                        "department: quality\nextends: code-reviewer\n---\n\n# Package Reviewer\n\n## Owns\n\n- Package reviews.\n",
+                        encoding="utf-8")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        profile.write_text(profile.read_text(encoding="utf-8")
+                           + '\n[bindings.code-reviewer]\ntools.grok = ["x"]\n\n[models.grok]\nstandard = "grok-4.7[effort=high]"\n',
+                           encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertNotIn("unmanaged instruction file", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.grok: has no effect", check.stdout)
+        agents = self.project / ".cursor" / "agents"
+        engineer = (agents / "web-frontend-engineer.md").read_text(encoding="utf-8")
+        self.assertTrue(engineer.startswith("---\nname: web-frontend-engineer\ndescription: \""), engineer[:80])
+        self.assertIn('\nmodel: "grok-4.7[effort=high]"\n', engineer.split("---\n")[1])
+        self.assertNotIn("which this tool loads into your context", engineer)
+        # A project card takes `access` from the core card it extends.
+        self.assertIn("\nreadonly: true\n", (agents / "package-reviewer.md").read_text(encoding="utf-8").split("---\n")[1])
+        self.assertFalse((self.project / ".grok").exists(), "the docs give no format for an agent file of the terminal")
+        self.assertFalse((self.project / ".cursor" / "skills").exists())
 
     def test_renamed_target_names_the_new_name_and_keeps_its_files(self) -> None:
         self.install("claude,grok")
