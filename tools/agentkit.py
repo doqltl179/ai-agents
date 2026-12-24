@@ -98,7 +98,7 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "skills": ".github/skills/{name}/ (only when neither claude nor codex is a target; Copilot also reads their skill folders)",
         "rules": ".github/instructions/stack-{id}.instructions.md (applyTo)",
     },
-    "cursor": {
+    "grok": {
         "entry": "AGENTS.md (read natively)",
         "agents": None,
         "agent_context": None,
@@ -113,6 +113,8 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "rules": None,
     },
 }
+# Targets whose tool got a new name: a profile with the old one is told the new one.
+RENAMED_TARGETS = {"cursor": "grok"}
 # Paths where AI tools look for instruction files. Files here that agentkit did not generate are reported,
 # because tools load them alongside the kit's files. Rendered into tool-adapters.md.
 INSTRUCTION_SURFACES = [
@@ -932,7 +934,7 @@ class Renderer:
         if "copilot" in targets:
             fm = ["---", f"applyTo: {yaml_str(','.join(paths))}", "---"]
             self.add(f".github/instructions/{rule_id}.instructions.md", "\n".join(fm + [marker, "", body]))
-        if "cursor" in targets:
+        if "grok" in targets:
             fm = ["---", f"description: {yaml_str(description)}", f"globs: {','.join(paths)}", "alwaysApply: false", "---"]
             self.add(f".cursor/rules/{rule_id}.mdc", "\n".join(fm + [marker, "", body]))
 
@@ -1236,6 +1238,13 @@ def check_profile_shape(report: Report, values: dict, schema: dict, path: str = 
             report.error(f"profile {name}: must be {TYPE_TEXT[expected]}, not {toml_value(value)}")
 
 
+def unknown_tool(tool: str) -> str:
+    """Why `tool` is no target the kit renders for: the message of every profile key that names one."""
+    if tool in RENAMED_TARGETS:
+        return f"the target '{tool}' was renamed; write '{RENAMED_TARGETS[tool]}' instead"
+    return f"unknown tool '{tool}' (supported: {', '.join(ADAPTERS)})"
+
+
 def validate_profile(kit: Kit, report: Report) -> None:
     prof = kit.profile
     release = prof.get("release", {})
@@ -1254,7 +1263,7 @@ def validate_profile(kit: Kit, report: Report) -> None:
         names.add(package.get("name"))
     for tool in prof.get("tools", {}).get("targets", []):
         if tool not in ADAPTERS:
-            report.error(f"profile [tools].targets: unknown tool '{tool}' (supported: {', '.join(ADAPTERS)})")
+            report.error(f"profile [tools].targets: {unknown_tool(tool)}")
     for name, choices in PROFILE_CHOICES.items():
         section, key = name.split(".")
         value = prof.get(section, {}).get(key)
@@ -1286,7 +1295,7 @@ def validate_profile(kit: Kit, report: Report) -> None:
         for tool, names in binding.get("tools", {}).items():
             where = f"profile [bindings.{agent}].tools.{tool}"
             if tool not in ADAPTERS:
-                report.error(f"{where}: unknown tool")
+                report.error(f"{where}: {unknown_tool(tool)}")
             elif not all(TOOL_NAME_RE.fullmatch(n) for n in names):
                 report.error(f"{where}: must be a list of tool names made of letters, digits, and _ * . / -")
             elif tool not in READ_ONLY_TOOLS:
@@ -1302,7 +1311,7 @@ def validate_profile(kit: Kit, report: Report) -> None:
             report.error(f"profile: unknown stack '{stack}'")
     for tool, mapping in prof.get("models", {}).items():
         if tool not in ADAPTERS:
-            report.error(f"profile [models.{tool}]: unknown tool")
+            report.error(f"profile [models.{tool}]: {unknown_tool(tool)}")
         for tier in mapping:
             if tier not in kit.tiers:
                 report.error(f"profile [models.{tool}]: unknown tier '{tier}'")

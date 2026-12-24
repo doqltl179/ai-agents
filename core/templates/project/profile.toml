@@ -14,7 +14,7 @@ guardrails = []                 # One-line project rules every agent follows on 
                                 # "Replaces «When To Plan» in planning.md: a plan file starts at five steps instead of three".
 
 [tools]
-# AI tools to render adapter files for: "claude", "codex", "copilot", "cursor", "gemini".
+# AI tools to render adapter files for: "claude", "codex", "copilot", "grok", "gemini".
 # What each one generates is listed in core/wiki/integration/tool-adapters.md.
 targets = ["claude", "codex", "copilot"]
 keep_unmanaged = []             # Glob patterns of instruction files outside the kit kept on purpose; `check` stops reporting them.

@@ -2,7 +2,7 @@
 
 **English** | [한국어](docs/ko/README.md) | [日本語](docs/ja/README.md)
 
-A portable **documentation kit for AI coding agents**, installed into many projects. It keeps rules (wiki), roles (agents), procedures (skills), and language and framework knowledge (stack packs) in a single source of truth, and renders them into the files each tool reads: Claude Code, Codex, GitHub Copilot, Cursor, and Gemini CLI.
+A portable **documentation kit for AI coding agents**, installed into many projects. It keeps rules (wiki), roles (agents), procedures (skills), and language and framework knowledge (stack packs) in a single source of truth, and renders them into the files each tool reads: Claude Code, Codex, GitHub Copilot, Grok Build (formerly Cursor), and Gemini CLI.
 
 > The primary reader of every kit file is an **AI agent**. Agent-facing docs are written in English for token efficiency and tool compatibility; reports, commits, and pull requests follow the project's language (`project.language`).
 
@@ -44,7 +44,7 @@ python agentkit/tools/agentkit.py install path/to/my-project --tools claude,code
 ```
 
 - `main` holds released versions and `develop` holds unreleased changes. To pin a version, clone its release tag with `--branch v<version>`.
-- `--tools` selects the AI tools to generate files for: `claude`, `codex`, `copilot`, `cursor`, `gemini`.
+- `--tools` selects the AI tools to generate files for: `claude`, `codex`, `copilot`, `grok`, `gemini`.
 
 ### 2. What Gets Created
 
