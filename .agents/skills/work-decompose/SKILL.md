@@ -13,7 +13,7 @@ description: "Break a request into bounded units with one owner each: extract th
 
 ## Do Not Use When
 - One owner clearly covers the whole request → select it per «Selection Procedure» in [routing.md](core/wiki/operating-model/routing.md) and dispatch directly.
-- Requirements are undecided → `requirements-spec-write` first.
+- Requirements are undecided → `requirements-spec-write` first; «Specifications» in [documentation.md](core/wiki/workflows/documentation.md) says when that is a unit of its own.
 - Recording or updating the plan file → `task-plan-write`.
 
 ## Inputs

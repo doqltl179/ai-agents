@@ -15,7 +15,7 @@ reviewed: 2026-10-09
 
 ## Do Not Use When
 - One owner clearly covers the whole request → select it per «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) and dispatch directly.
-- Requirements are undecided → `requirements-spec-write` first.
+- Requirements are undecided → `requirements-spec-write` first; «Specifications» in [documentation.md](../../wiki/workflows/documentation.md) says when that is a unit of its own.
 - Recording or updating the plan file → `task-plan-write`.
 
 ## Inputs
