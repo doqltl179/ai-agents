@@ -16,7 +16,8 @@ Applies when `hosting.platform` is `github`; the `github-*` skills walk these ru
 ## Route Away When
 
 - branches and commits: [git-workflow.md](git-workflow.md),
-- review criteria: [review.md](review.md).
+- review criteria: [review.md](review.md),
+- a pull request from someone else's fork, before you check it out or run it: «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md).
 
 ## Platform Preflight
 

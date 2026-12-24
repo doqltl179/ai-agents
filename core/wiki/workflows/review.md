@@ -63,7 +63,7 @@ When a matching gate is skipped, the report names the gate and why: the `policy.
 
 1. Review exact commit IDs or an exact diff, never a moving branch.
 2. Read the intent first (issue, plan, pull request body), then the diff.
-3. Re-run the cheapest check that would expose the riskiest claim.
+3. Re-run the cheapest check that would expose the riskiest claim. A pull request from someone else's fork is read and run only per «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md).
 4. Judge against the change's intent and the owning rules; preferences never block.
 5. The reviewer does not fix findings. The author fixes them in new commits, never by amending or rebasing the reviewed ones, and the reviewer re-reviews the new commits. Why: a disposition names commit IDs, and a rewritten commit gets a new one.
 
