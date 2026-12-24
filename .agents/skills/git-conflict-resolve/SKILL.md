@@ -34,7 +34,7 @@ description: "Bring base-branch changes into a task branch by merging, read the 
 7. Stage each resolved path explicitly per «Staging»: `git add -- <path>`. Confirm `git diff --cached --check` reports no leftover conflict markers.
 8. Re-verify per «Verification By Change Type» in [verification.md](core/wiki/workflows/verification.md), covering code either side touched. Fix failures before committing; never weaken a test to pass (see «Never Fake Success»).
 9. Commit the merge with `git commit -F <file>` (nothing to commit if it fast-forwarded). Compose the message per «Commit Convention», listing each conflicted path and each override with its reason.
-10. Push if the branch has an upstream: `git push`, or for someone else's fork per step 11 of `github-pr-review-respond`. For an open pull request, re-run «Mergeability Check» in [issues-and-prs.md](core/wiki/workflows/issues-and-prs.md).
+10. Push: for someone else's fork per step 11 of `github-pr-review-respond`, otherwise `git push` if the branch has an upstream. For an open pull request, re-run «Mergeability Check» in [issues-and-prs.md](core/wiki/workflows/issues-and-prs.md).
 
 ## Output
 - The merge commit hash, the conflicted paths, and each override with its reason.
