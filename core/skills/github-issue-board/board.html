@@ -128,8 +128,9 @@ footer p{margin:0;flex:1 1 240px}
   }
   byId("left_out").hidden = !board.left_out.length;
   byId("bar").hidden = !board.decide.length;
-  // The bar sticks to the bottom: keep what gets the focus above it, however many lines it takes.
-  new ResizeObserver(() => document.documentElement.style.scrollPaddingBottom = `${byId("bar").offsetHeight + 12}px`).observe(byId("bar"));
+  // The bar sticks to the bottom: keep what gets the focus above it, however many lines its text takes.
+  const clearBar = () => document.documentElement.style.scrollPaddingBottom = `${byId("bar").offsetHeight + 12}px`;
+  addEventListener("resize", clearBar);
 
   // Answers: one document per issue in `answers`, named by the issue's number. `edited` marks what the reader changed
   // since the last save, so a copy that arrives from the store never replaces it; `sending` marks what a save is writing.
@@ -142,6 +143,7 @@ footer p{margin:0;flex:1 1 240px}
     byId("count").textContent = `${all.filter(answered).length}/${all.length} ${labels.answered}.`;
     const busy = all.some(card => card.edited.size || card.sending.length);
     byId("state").textContent = labels[mode !== "saved" ? mode : busy ? "saving" : "saved"];
+    clearBar();
   };
   const paint = card => {
     for (const input of card.inputs) input.checked = input.value === card.choice;
