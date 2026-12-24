@@ -95,8 +95,8 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "entry": ".github/copilot-instructions.md (points to AGENTS.md)",
         "agents": ".github/agents/{name}.agent.md",
         "agent_context": None,
-        "skills": ".github/skills/{name}/ (only when none of claude, codex, and antigravity is a target; Copilot also reads their "
-                  "skill folders)",
+        "skills": ".github/skills/{name}/ (only a skill that goes to neither .claude/skills/ nor .agents/skills/, which Copilot "
+                  "also reads)",
         "rules": ".github/instructions/stack-{id}.instructions.md (applyTo)",
     },
     "grok": {
