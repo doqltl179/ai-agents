@@ -45,7 +45,7 @@ The kit is copied, not linked as a Git submodule: tools load instruction files f
   .ai/kit/                     the kit, read-only
   .ai/project/                 the overlay, owned by the project
   .ai/generated/               catalog and manifest, generated
-  .ai/tasks/                   plans and idea records, not committed
+  .ai/tasks/                   plans, idea records, and the issue board, not committed
   .worktrees/                  unit worktrees («Worktrees» in git-workflow.md), not committed
 ```
 

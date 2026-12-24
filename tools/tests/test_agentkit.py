@@ -145,6 +145,16 @@ class SkillListTests(unittest.TestCase):
         self.assertEqual(agentkit.without_skills("# A\n", {"a"}), "# A\n")
 
 
+class SkillArrowTests(unittest.TestCase):
+    def test_only_a_bullet_whose_one_arrow_leads_to_absent_skills_goes(self) -> None:
+        kept = ["- A → `here`.", "- B, not `gone` → report it.", "- C → `gone` or `here`.", "- D → `gone`; E → the owner.",
+                "- F `gone`."]
+        body = "# T\n\n## Do Not Use When\n{}\n\n## Steps\n1. X → `gone`\n"
+        text = body.format("\n".join([kept[0], "- G `here` → `gone`.", "- H → `gone`, then `away`.", *kept[1:]]))
+        self.assertEqual(agentkit.without_arrows(text, {"gone", "away"}), body.format("\n".join(kept)))
+        self.assertEqual(agentkit.without_arrows(text, set()), text)
+
+
 class ReleaseTagTests(unittest.TestCase):
     def test_picks_highest_semver_tag(self) -> None:
         output = ("a1\trefs/tags/v0.9.0\nb2\trefs/tags/v0.10.0\nc3\trefs/tags/v0.2.1\n"
@@ -879,6 +889,71 @@ class InstallTests(unittest.TestCase):
         skill.write_text(skill.read_text(encoding="utf-8").replace("category: docs\n", "category: docs\nscope: anywhere\n"),
                          encoding="utf-8")
         self.assertIn("unknown scope 'anywhere'", run(self.script, "check", cwd=self.project).stdout)
+
+    def skill_folders(self, name: str) -> list[str]:
+        return [r for r in (".claude/skills", ".agents/skills", ".github/skills") if (self.project / r / name / "SKILL.md").exists()]
+
+    def test_opt_in_skill_is_rendered_only_when_named_and_only_for_its_targets(self) -> None:
+        self.install()
+        arrow = "→ `github-issue-board`"
+        triage = {}
+        for enabled, folders in (('["*"]', []), ('["@github"]', []), ('["*", "github-issue-board"]', [".claude/skills"])):
+            with self.subTest(enabled=enabled):
+                self.set_switches(True, True, "github", f"\n[skills]\nenabled = {enabled}\n")
+                sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 0, sync.stdout)
+                self.assertNotIn("github-issue-board", sync.stdout)
+                self.assertEqual(self.skill_folders("github-issue-board"), folders)
+                for root in (".claude/skills", ".agents/skills"):
+                    triage[enabled, root] = (self.project / root / "github-issue-triage" / "SKILL.md").read_text(encoding="utf-8")
+                    self.assertEqual(arrow in triage[enabled, root], root in folders)
+                catalog = (self.project / ".ai" / "generated" / "catalog.md").read_text(encoding="utf-8")
+                self.assertEqual("github-issue-board/SKILL.md) (only for claude) |" in catalog, bool(folders))
+        for name in ("build_board.py", "board.html"):
+            self.assertEqual((self.project / ".claude" / "skills" / "github-issue-board" / name).read_bytes(),
+                             (agentkit.CORE / "skills" / "github-issue-board" / name).read_bytes())
+        # Nothing else about the triage skill depends on the board.
+        source = (agentkit.CORE / "skills" / "github-issue-triage" / "SKILL.md").read_text(encoding="utf-8")
+        bullet = next(line for line in source.split("\n") if arrow in line)
+        off, on = triage['["*"]', ".claude/skills"], triage['["*", "github-issue-board"]', ".claude/skills"]
+        self.assertEqual(off, on.replace(bullet + "\n", ""))
+        self.assertEqual(triage['["*"]', ".agents/skills"], triage['["*", "github-issue-board"]', ".agents/skills"])
+
+    def test_skill_for_other_targets_is_left_out_with_a_warning(self) -> None:
+        self.install("codex,copilot")
+        self.set_switches(True, True, "github", '\n[skills]\nenabled = ["*", "github-issue-board"]\n')
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertIn("profile [skills].enabled: 'github-issue-board' is not rendered, since it is only for claude", sync.stdout)
+        self.assertEqual(self.skill_folders("github-issue-board"), [])
+        self.assertEqual(self.skill_folders("github-issue-triage"), [".agents/skills"])
+
+    def test_skill_targets_choose_the_folder(self) -> None:
+        self.install("claude,copilot")
+        self.assertEqual(run(self.script, "new", "skill", "demo", "--category", "docs", cwd=self.project).returncode, 0)
+        skill = self.project / ".ai" / "project" / "skills" / "demo" / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        for field, folders, problem in (
+                ("targets: [copilot]", [".github/skills"], ""), ("targets: [claude, copilot]", [".claude/skills"], ""),
+                ("targets: [codex]", [], "not rendered, since it is only for codex"),
+                ("targets: [grok]", None, "targets must list one or more of claude, codex, copilot, antigravity"),
+                ("targets: []", None, "targets must list one or more of"),
+                ("targets: claude", None, "frontmatter 'targets' must be a list"),
+                ("scope: opt-in", None, "scope 'opt-in' is for core skills")):
+            with self.subTest(field=field):
+                skill.write_text(text.replace("category: docs\n", f"category: docs\n{field}\n"), encoding="utf-8")
+                sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 1 if folders is None else 0, sync.stdout)
+                self.assertIn(problem, sync.stdout)
+                if folders is not None:
+                    self.assertEqual(self.skill_folders("demo"), folders)
+        skill.write_text(text.replace("category: docs\n", "category: docs\ntargets: [claude]\n"), encoding="utf-8")
+        card = self.project / ".ai" / "project" / "agents" / "demo-reviewer.md"
+        card.parent.mkdir()
+        card.write_text('---\nname: demo-reviewer\nextends: code-reviewer\ndescription: "Reviews the demo. Use when it changed."\n---\n\n'
+                        "# Demo Reviewer\n\n## Skills\n\n- `demo`\n", encoding="utf-8")
+        self.assertIn("demo-reviewer.md: 'Skills' names 'demo', which has 'targets'",
+                      run(self.script, "check", cwd=self.project).stdout)
 
     def test_overlay_freshness_fields_are_optional(self) -> None:
         self.install()

@@ -64,5 +64,6 @@ These core skills are on no agent card on purpose, per «Body Shape» in [agent-
 | `git-branch-start`, `git-commit`, `git-worktree-cleanup` | The main session, at steps 5, 9, and 14 of «Required Order» in [request-lifecycle.md](request-lifecycle.md) |
 | `github-pr-review-respond` | The main session, which has the unit's execution owner fix each defect per «Running An Owner» in [delegation.md](delegation.md) |
 | `github-issue-triage` | The main session: the issues belong to every owner, and the decisions it records are the user's |
+| `github-issue-board` | The main session, as for `github-issue-triage`, and only when `.ai/generated/catalog.md` lists it for your tool |
 
 When a step of another skill runs one of them, or some of its steps, whoever runs that skill runs that part too. A step that hands work over to one of them returns that work to the main session.

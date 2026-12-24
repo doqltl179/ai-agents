@@ -54,9 +54,9 @@ FRONTMATTER_TEXTS = {
     "stack": {"id", "title", "kind", "volatility", "reviewed"},
     "page": {"owns", "volatility", "reviewed"},
 }
-FRONTMATTER_LISTS = {"agent": set(), "skill": set(), "stack": {"applies_to", "related", "sources"},
+FRONTMATTER_LISTS = {"agent": set(), "skill": {"targets"}, "stack": {"applies_to", "related", "sources"},
                      "page": {"applies_to", "sources"}}
-SKILL_SCOPES = ["kit-repo"]  # Values of the optional skill field `scope`; skill-spec.md «Frontmatter» owns their meaning.
+SKILL_SCOPES = ["kit-repo", "opt-in"]  # Values of the optional skill field `scope`; skill-spec.md «Frontmatter» owns their meaning.
 PROFILE_CHOICES = {  # Profile keys that take only these values; the template's comment on each key owns their meaning.
     "hosting.platform": ["github", "none"],
     "policy.commit_convention": ["conventional", "none"],
@@ -95,8 +95,8 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "entry": ".github/copilot-instructions.md (points to AGENTS.md)",
         "agents": ".github/agents/{name}.agent.md",
         "agent_context": None,
-        "skills": ".github/skills/{name}/ (only when none of claude, codex, and antigravity is a target; Copilot also reads their "
-                  "skill folders)",
+        "skills": ".github/skills/{name}/ (only a skill that goes to neither .claude/skills/ nor .agents/skills/, which Copilot "
+                  "also reads)",
         "rules": ".github/instructions/stack-{id}.instructions.md (applyTo)",
     },
     "grok": {
@@ -121,6 +121,7 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "rules": ".agents/rules/stack-{id}.md (trigger: glob, with globs)",
     },
 }
+SKILL_TARGETS = [t for t, adapter in ADAPTERS.items() if adapter["skills"]]  # Values of the optional skill field `targets`.
 # Targets whose tool got a new name: a profile with the old one is told the new one.
 RENAMED_TARGETS = {"cursor": "grok"}
 # Paths where AI tools look for instruction files. Files here that agentkit did not generate are reported,
@@ -534,17 +535,26 @@ class Kit:
         return [n for n in self._select(self.skills, "skills", "category", report) if self.skill_applies(n)]
 
     def skill_applies(self, name: str) -> bool:
-        """Whether the profile allows the skill at all, whatever [skills] selects."""
+        """Whether the skill is active once "*" or its category selects it."""
         return self.skill_exclusion(name) is None
 
     def skill_exclusion(self, name: str) -> str | None:
-        """Why the profile rules the skill out whatever [skills] selects, or None when it does not."""
+        """Why the skill stays inactive although "*" or its category selects it, or None when it does not."""
         meta = self.skills[name].meta
         if meta.get("scope") == "kit-repo" and not self.kit_repo:
             return "its scope is kit-repo, so it is active only in the kit repository"
+        if meta.get("scope") == "opt-in" and name not in self.profile.get("skills", {}).get("enabled", []):
+            return "its scope is opt-in and [skills].enabled does not name it"
         if meta.get("category") == "github" and not profile_conditions(self.profile)["platform"]:
             return 'its category is github and hosting.platform is "none"'
+        if meta.get("targets") and not self.skill_tools(name):
+            return f"it is only for {', '.join(meta['targets'])}, which [tools].targets does not hold"
         return None
+
+    def skill_tools(self, name: str) -> list[str]:
+        """The project's targets the skill is for."""
+        only = self.skills[name].meta.get("targets")
+        return [t for t in self.targets() if not only or t in only]
 
     def bindings(self) -> dict[str, dict]:
         return self.profile.get("bindings", {})
@@ -662,6 +672,42 @@ def without_skills(body: str, names: set[str]) -> str:
     return body[:match.start(1)] + "\n".join(lines) + body[match.end(1):]
 
 
+def without_arrows(body: str, names: set[str]) -> str:
+    """Drop each «Do Not Use When» bullet of a skill body whose one arrow leads only to skills in `names`."""
+    match = re.search(r"^## Do Not Use When\n(.*?)(?=^## |\Z)", body, re.S | re.M)
+    if not match or not names:
+        return body
+
+    def leads_away(line: str) -> bool:
+        ends = line.split("→")[1:]
+        found = {n for n in re.findall(r"`([^`]+)`", ends[0]) if NAME_RE.match(n)} if len(ends) == 1 else set()
+        return bool(found) and found <= names
+
+    kept = "\n".join(line for line in match.group(1).split("\n") if not leads_away(line))
+    return body[:match.start(1)] + kept + body[match.end(1):]
+
+
+def skill_roots(tools: list[str]) -> list[str]:
+    """The folders to write a skill to so that each of `tools` finds it once."""
+    roots = []
+    if "claude" in tools:
+        roots.append(".claude/skills")
+    if "codex" in tools or "antigravity" in tools:
+        roots.append(".agents/skills")
+    if "copilot" in tools and not roots:
+        roots.append(".github/skills")
+    return roots
+
+
+def skill_row(doc: Doc, base: Path, scope: bool = False) -> str:
+    """A catalog row, which marks a skill that not every tool, or with `scope` not every project, has."""
+    marks = ["opt-in"] if scope and doc.meta.get("scope") == "opt-in" else []
+    if doc.meta.get("targets"):
+        marks.append(f"only for {', '.join(doc.meta['targets'])}")
+    mark = f" ({', '.join(marks)})" if marks else ""
+    return f"| [`{doc.path.parent.name}`]({rel(doc.path, base)}){mark} | {table_cell(doc.meta.get('description', ''))} |"
+
+
 def param_text(value: object) -> str:
     """Show a profile value in one table cell."""
     if isinstance(value, bool):
@@ -730,16 +776,13 @@ class Renderer:
                      "only points to it.\n")
         for name in kit.active_agents():
             self.render_agent(name, targets)
-        skill_roots = []
-        if "claude" in targets:
-            skill_roots.append(".claude/skills")
-        if "codex" in targets or "antigravity" in targets:
-            skill_roots.append(".agents/skills")
-        if "copilot" in targets and not skill_roots:
-            skill_roots.append(".github/skills")
-        for name in kit.active_skills():
-            for root in skill_roots:
-                self.render_skill(name, root)
+        active_skills = kit.active_skills()
+        roots = {n: skill_roots(kit.skill_tools(n)) for n in kit.skills}
+        limited = {n for n, d in kit.skills.items() if d.meta.get("scope") == "opt-in" or d.meta.get("targets")}
+        for name in active_skills:
+            for root in roots[name]:
+                # A skill must not send the reader to an opt-in or tool-limited skill that this folder does not hold.
+                self.render_skill(name, root, {n for n in limited if n not in active_skills or root not in roots[n]})
         for stack_id in kit.active_stacks():
             self.render_stack_rules(stack_id, targets)
         for page in kit.pages:
@@ -918,7 +961,7 @@ class Renderer:
             self.add(f".codex/agents/{name}.toml", "\n".join(lines) + "\n")
 
     # skills -------------------------------------------------------------
-    def render_skill(self, name: str, root: str) -> None:
+    def render_skill(self, name: str, root: str, absent: set[str]) -> None:
         doc = self.kit.skills[name]
         src_dir = doc.path.parent
         dest_dir = self.p / root / name
@@ -928,7 +971,7 @@ class Renderer:
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
             if path.name == "SKILL.md":
                 fm = ["---", f"name: {name}", f"description: {yaml_str(doc.meta.get('description', ''))}", "---"]
-                body = rewrite_links(doc.body.strip("\n"), src_dir, self.p, dest_dir, src_dir)
+                body = rewrite_links(without_arrows(doc.body, absent).strip("\n"), src_dir, self.p, dest_dir, src_dir)
                 self.add(relpath, "\n".join(fm + [md_marker(self.kit, [self.src(doc.path)]), "", body]) + "\n")
             elif path.suffix == ".md":
                 text = rewrite_links(read_text(path), path.parent, self.p, dest_dir / rel(path.parent, src_dir), src_dir)
@@ -999,7 +1042,7 @@ class Renderer:
             if not names:
                 continue
             lines += [f"### {cat}", "", "| Skill | Use when |", "|---|---|"]
-            lines += [f"| [`{n}`]({rel(kit.skills[n].path, self.p)}) | {table_cell(kit.skills[n].meta.get('description', ''))} |" for n in names]
+            lines += [skill_row(kit.skills[n], self.p) for n in names]
             lines.append("")
         lines += ["## Stack Packs", ""]
         stacks = kit.active_stacks()
@@ -1032,7 +1075,7 @@ class Renderer:
             if not names:
                 continue
             out += [f"## {cat}", "", "| Skill | Use when |", "|---|---|"]
-            out += [f"| [`{n}`]({rel(kit.skills[n].path, CORE / 'skills')}) | {table_cell(kit.skills[n].meta.get('description', ''))} |" for n in names]
+            out += [skill_row(kit.skills[n], CORE / "skills", scope=True) for n in names]
             out.append("")
         self.add("core/skills/CATALOG.md", "\n".join(out).rstrip() + "\n")
         out = [md_marker(kit, ["core/stacks/"]), "", "# Stack Pack Catalog", "", "Every core stack pack, by kind.", ""]
@@ -1132,6 +1175,8 @@ def validate(kit: Kit, report: Report) -> None:
         for skill in section_names(doc.body, "Skills"):
             if skill not in kit.skills:
                 report.error(f"{where}: 'Skills' names unknown skill '{skill}'")
+            elif kit.skills[skill].meta.get("targets"):
+                report.error(f"{where}: 'Skills' names '{skill}', which has 'targets'; a card is the same for every tool")
         _check_name(doc, report, kit)
     for doc in kit.skills.values():
         m = doc.meta
@@ -1145,6 +1190,10 @@ def validate(kit: Kit, report: Report) -> None:
             report.error(f"{where}: unknown category '{m['category']}'")
         if "scope" in m and m["scope"] not in SKILL_SCOPES:
             report.error(f"{where}: unknown scope '{m['scope']}' (allowed: {', '.join(SKILL_SCOPES)})")
+        if m.get("scope") == "opt-in" and doc.origin == "project":
+            report.error(f"{where}: scope 'opt-in' is for core skills; a project skill is always active")
+        if "targets" in m and (not m["targets"] or not set(m["targets"]) <= set(SKILL_TARGETS)):
+            report.error(f"{where}: targets must list one or more of {', '.join(SKILL_TARGETS)}")
         if len(m.get("description", "")) > 600:
             report.error(f"{where}: description longer than 600 characters")
         _check_name(doc, report, kit)

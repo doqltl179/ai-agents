@@ -16,6 +16,7 @@ reviewed: 2026-10-09
 - `hosting.platform` is not `"github"` → report that there is no issue tracker to triage.
 - Recording one new item → `github-issue-create`.
 - Breaking one large issue into tasks → `work-decompose`.
+- The user asks to see the open issues or to answer their decisions on a page or board, or brings back answers given on one, `github-issue-board` is among your skills, and this session can publish a claude.ai page → `github-issue-board`.
 
 ## Inputs
 - The scope: all open issues, or a label, milestone, or search filter.

@@ -93,7 +93,8 @@ enabled = ["@governance", "@quality", "@documentation", "@release"]
 disabled = []
 
 [skills]
-# Active core skills. Tokens: "*" (all), "@<category>", or "<skill-name>".
+# Active core skills. Tokens: "*" (all), "@<category>", or "<skill-name>". The first two leave out opt-in skills, which
+# are active only when named here («Profile» in the kit's core/wiki/integration/project-overlay.md).
 # Project-local skills in .ai/project/skills/ are always active.
 enabled = ["*"]
 disabled = []
