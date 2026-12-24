@@ -44,7 +44,7 @@ reviewed: 2026-10-09
 
 ## Local Agents
 
-- Use `extends: <core-agent>` to narrow a core role to part of this project (for example one engine's editor tooling, or one service). The local card states only the narrowing; the base card is rendered first.
+- Use `extends: <core-agent>` to narrow a core role to part of this project (for example one engine's editor tooling, or one service). The local card states only the narrowing; it is rendered first, and the base card follows it («Body Shape» in [agent-spec.md](../authoring/agent-spec.md)).
 - A local card without `extends` is for a surface no core card covers. When other projects would need it too, it is an upstream candidate per «Promotion» in [memory-policy.md](../operating-model/memory-policy.md).
 - Local agents are always active and must have names distinct from core agents.
 

@@ -28,9 +28,9 @@ description: "Update the kit installed in a project: record the current version,
 6. Apply the migration steps in the order «Migration Notes» in versioning.md sets, from the oldest version to the newest, editing `.ai/project/` only. Then `rg` the overlay for every renamed or removed name the notes list and fix any reference the steps missed.
 7. Run `agentkit.py sync` to regenerate tool files for the new version, then `agentkit.py check`; fix every error in the overlay, never in `.ai/kit/`.
 8. Run any verification the migration notes call for; when a note names a `commands.*` key that is empty, report the gap.
-9. Commit with `git-commit` and open a pull request with `github-pr-create` when the user asks.
+9. Commit with `git-commit`, then finish the unit per the **Review** and **Pull request** steps of «Required Order» in [request-lifecycle.md](core/wiki/operating-model/request-lifecycle.md): the pull request into `policy.integration_branch` is part of the update, not an extra to ask about. With `hosting.platform = "none"`, the approved merge of «Scaling The Order» there takes its place.
 
 ## Output
-- Old and new version.
+- Old and new version, and the pull request number when the unit has one.
 - Each migration note with the action taken, or the reason it was skipped.
 - The `check` result and any kit defect routed to `kit-upstream-propose`.

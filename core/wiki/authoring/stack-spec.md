@@ -61,7 +61,7 @@ Write values per «Frontmatter Form» in [README.md](README.md).
 - <mistakes agents commonly make in this stack, each with the correct alternative>
 
 ## Version Notes
-- <version-sensitive facts, each with "as of <date>" and a source>
+- <version-sensitive fact> (as of <YYYY-MM>, per <source>)
 ```
 
 ## Rules

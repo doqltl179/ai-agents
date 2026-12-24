@@ -107,4 +107,12 @@ The update refuses to run when files in `.ai/kit/` were edited, removed, or adde
 
 ## Remove
 
-Delete `.ai/kit/`, `.ai/generated/`, and every file listed in `.ai/generated/manifest.json` (confirm the list with the user first), then decide whether `.ai/project/` stays as plain project documentation.
+Confirm the list of what goes with the user first, then:
+
+1. Delete every file listed in `.ai/generated/manifest.json`, then `.ai/generated/` and `.ai/kit/`.
+2. Take out what the installation added to the project's own files, and leave their other lines as they are:
+   - `.gitignore`: the lines under the comment `# agentkit working records and per-unit worktrees`. First settle what they hide, `.ai/tasks/` and the unit worktrees: clean up finished units with `git-worktree-cleanup` before step 1 deletes that skill, and keep the line of a folder that stays.
+   - `.gitattributes`: the lines under the comment that starts with `# agentkit:` («Line Endings»).
+   - `.editorconfig`: the section under the comment that starts with `# agentkit:`, when «Editor Settings» added one.
+   - CI: the step that runs `agentkit.py check`, when the project added it.
+3. Decide whether `.ai/project/` stays as plain project documentation.

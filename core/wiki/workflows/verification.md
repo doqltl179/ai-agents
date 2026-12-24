@@ -31,6 +31,8 @@ Commands come from `commands.*` in the profile (shown in `AGENTS.md` «This Proj
 | Performance | Before and after measurements under the same conditions |
 | Any of the above that must hold an escape sequence as literal text | Also the bytes that landed, per «Escape Sequences As Literal Text» |
 
+When `commands.format` is set, run it first on every change to files it covers, because it may rewrite them and every other check must see the final text. Limit it to the changed files when the command takes paths. Apply only the formatting that «Edit Boundaries» in [change-scope.md](change-scope.md) counts as part of the change: undo what a rewriting command changed beyond it, and leave what a checking command reports beyond it.
+
 Narrow test runs to the changed area first, then run the broader suite when the change crosses module boundaries. When the profile defines named commands for several surfaces (for example an engine compile and tool tests), run the ones listed in the «Project Binding» of the role that owns the touched paths.
 
 ## Escape Sequences As Literal Text
