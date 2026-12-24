@@ -61,7 +61,7 @@ When a matching gate is skipped, the report names the gate and why: the `policy.
 
 ## Review Protocol
 
-1. Review exact commit IDs or an exact diff, never a moving branch. Read and run a pull request from someone else's fork only per «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md). A check the user approved for it runs in a detached worktree of its own, made from the main checkout with `git worktree add --detach <worktree_root>/pr-<number>-review <approved commit>`; remove it afterward with `git worktree remove --force`, since it holds nothing but what the checks wrote.
+1. Review exact commit IDs or an exact diff, never a moving branch. Read and run a pull request from someone else's fork only per «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md). A check the user approved for it runs in a detached worktree of its own, made from the main checkout with `git worktree add --detach <worktree_root>/pr-<number>-review-<lens> <approved commit>`; `<lens>` is `code`, `security`, or `accessibility`, so that parallel reviews do not share one. Afterward, run `commands.worktree_teardown` in it if you ran `commands.worktree_setup` there, delete the folder by the last rule of «Work Folders» in [git-workflow.md](git-workflow.md), then run `git worktree prune`; do not use `git worktree remove`. Why: a check can leave a junction there, and on Windows Git then deletes the files it points to.
 2. Read the intent first (issue, plan, pull request body), then the diff.
 3. Re-run the cheapest check that would expose the riskiest claim.
 4. Judge against the change's intent and the owning rules; preferences never block.
