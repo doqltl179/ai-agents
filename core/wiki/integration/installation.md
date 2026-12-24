@@ -107,12 +107,15 @@ The update refuses to run when files in `.ai/kit/` were edited, removed, or adde
 
 ## Remove
 
-Confirm the list of what goes with the user first, then:
+Removing the kit is a unit like any other. Confirm the list of what goes with the user first, then:
 
-1. Delete every file listed in `.ai/generated/manifest.json`, then `.ai/generated/` and `.ai/kit/`.
-2. Take out what the installation added to the project's own files, and leave their other lines as they are:
-   - `.gitignore`: the lines under the comment `# agentkit working records and per-unit worktrees`. First settle what they hide, `.ai/tasks/` and the unit worktrees: clean up finished units with `git-worktree-cleanup` before step 1 deletes that skill, and keep the line of a folder that stays.
-   - `.gitattributes`: the lines under the comment that starts with `# agentkit:` («Line Endings»).
-   - `.editorconfig`: the section under the comment that starts with `# agentkit:`, when «Editor Settings» added one.
+1. Finish the other open units and clean them up with `git-worktree-cleanup`, and settle with the user what is still needed from `.ai/tasks/`. Why first: step 3 deletes the skill, and step 2 stops ignoring these folders.
+2. Take out the lines the installation added to the project's own files, and no others. Find them by their text: a line the project added itself because `update` asked for it stands outside the agentkit comment, and a later project line may stand under it.
+   - `.gitignore`: `.ai/tasks/`, `<policy.worktree_root>/`, and the comment `# agentkit working records and per-unit worktrees`.
+   - `.gitattributes`: each `<path> text=auto eol=lf` line for a path of «Line Endings», and the comment that starts with `# agentkit:`.
+   - `.editorconfig`, when «Editor Settings» added a section: its two comment lines, the first starting with `# agentkit:`, its `[{.ai/**,…}]` header, and `charset = utf-8` below it.
    - CI: the step that runs `agentkit.py check`, when the project added it.
-3. Decide whether `.ai/project/` stays as plain project documentation.
+3. Delete every file listed in `.ai/generated/manifest.json`, then `.ai/generated/` and `.ai/kit/`.
+4. Decide whether `.ai/project/` stays as plain project documentation.
+
+After this unit merges, no skill is left to clean it up: remove its own worktree with `git worktree remove <path>` and its branch with `git branch -d <branch>`.
