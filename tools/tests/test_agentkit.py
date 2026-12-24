@@ -584,7 +584,7 @@ class KitRepositoryTests(unittest.TestCase):
 
     def test_carries_mark_matches_what_the_renderer_writes(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
-        kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "grok", "gemini"]
+        kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "grok", "gemini", "antigravity"]
         for relpath, content in agentkit.Renderer(kit).render().files.items():
             text = content if isinstance(content, str) else content.decode("utf-8")
             self.assertEqual(agentkit.carries_mark(relpath), agentkit.GEN_MARK in text, relpath)
@@ -605,7 +605,7 @@ class InstallTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def install(self, tools: str = "claude,codex,copilot,grok,gemini") -> subprocess.CompletedProcess[str]:
+    def install(self, tools: str = "claude,codex,copilot,grok,gemini,antigravity") -> subprocess.CompletedProcess[str]:
         return run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
 
     def bind(self) -> None:
@@ -627,6 +627,7 @@ class InstallTests(unittest.TestCase):
                         ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-commit/SKILL.md",
                         ".agents/skills/git-commit/SKILL.md", ".claude/rules/stack-typescript.md",
                         ".github/instructions/stack-react.instructions.md", ".cursor/rules/stack-react.mdc",
+                        ".agents/agents/web-frontend-engineer.md", ".agents/rules/stack-react.md",
                         ".ai/generated/catalog.md", ".ai/project/profile.toml", ".claude/skills/translate/SKILL.md"]:
             self.assertTrue((self.project / relpath).exists(), relpath)
         self.assertFalse((self.project / ".ai" / "project" / "wiki" / "glossary.md").exists(), "install never copies the glossary")
@@ -649,6 +650,12 @@ class InstallTests(unittest.TestCase):
         self.assertIn('\ntools: ["read", "search", "execute", "web", "agent"]\n',
                       (copilot_agents / "orchestrator.agent.md").read_text(encoding="utf-8"))
         self.assertNotIn("\ntools:", (copilot_agents / "web-frontend-engineer.agent.md").read_text(encoding="utf-8"))
+        antigravity_agents = self.project / ".agents" / "agents"
+        self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message"]\n',
+                      (antigravity_agents / "code-reviewer.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message", "invoke_subagent"]\n',
+                      (antigravity_agents / "orchestrator.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\ntools:", (antigravity_agents / "web-frontend-engineer.md").read_text(encoding="utf-8"))
         gitignore = (self.project / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".ai/tasks/", gitignore)
         self.assertIn(".worktrees/", gitignore)
@@ -1026,6 +1033,45 @@ class InstallTests(unittest.TestCase):
         check = run(self.script, "check", cwd=self.project)
         self.assertEqual(check.returncode, 0, check.stdout)
 
+    def test_antigravity_gets_rules_agents_and_skills_in_its_own_format(self) -> None:
+        self.install("copilot,antigravity")
+        self.bind()
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        profile.write_text(profile.read_text(encoding="utf-8") + '\n[models.antigravity]\nstandard = "flash"\n', encoding="utf-8")
+        page = self.project / ".ai" / "project" / "wiki" / "rules" / "packages.md"
+        page.parent.mkdir(parents=True)
+        page.write_text('---\nowns: "Rules for package code"\napplies_to: ["Packages/**", "Tools/**/*.{cs,{uxml,uss}}"]\n---\n\n# Packages\n\n'
+                        "Keep runtime code free of editor APIs.\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertNotIn("unmanaged instruction file", check.stdout)
+        # It drops a rule file that does not start with frontmatter holding a valid `trigger`, without saying so.
+        rules = self.project / ".agents" / "rules"
+        self.assertEqual({path.name for path in rules.iterdir()}, {"stack-typescript.md", "stack-react.md", "project-packages.md"})
+        # It splits `globs` at commas, so a brace group is written out as one pattern per alternative.
+        self.assertTrue((rules / "project-packages.md").read_text(encoding="utf-8").startswith(
+            '---\ntrigger: glob\nglobs: "Packages/**, Tools/**/*.cs, Tools/**/*.uxml, Tools/**/*.uss"\ndescription: "Rules for package code"\n---\n<!-- agentkit:generated'))
+        engineer = (self.project / ".agents" / "agents" / "web-frontend-engineer.md").read_text(encoding="utf-8")
+        self.assertTrue(engineer.startswith("---\nname: web-frontend-engineer\ndescription: \""), engineer[:80])
+        self.assertIn('\nmodel: "flash"\n', engineer.split("---\n")[1])
+        self.assertNotIn("which this tool loads into your context", engineer)
+        # Copilot reads `.agents/skills/` too, so it gets no copy of its own.
+        self.assertTrue((self.project / ".agents" / "skills" / "git-commit" / "SKILL.md").exists())
+        self.assertFalse((self.project / ".github" / "skills").exists())
+
+    def test_every_stack_pack_fits_into_an_antigravity_rule_file(self) -> None:
+        self.install("antigravity")
+        kit = agentkit.Kit(self.project)
+        kit.profile["stacks"] = {"active": sorted(kit.stacks)}
+        # The project's own globs replace the pack's, so a pack without any is rendered too.
+        kit.profile["stack_paths"] = {stack: ["**/*"] for stack in kit.stacks if not kit.stack_paths(stack)}
+        files = agentkit.Renderer(kit).render().files
+        sizes = {name: len(text.encode("utf-8")) for name, text in files.items() if name.startswith(".agents/rules/stack-")}
+        self.assertEqual(len(sizes), len(kit.stacks))
+        # Antigravity cuts a rule file off at 24,000 bytes («Tool Notes» in tool-adapters.md).
+        self.assertEqual({name: size for name, size in sizes.items() if size > 24_000}, {})
+
     def test_renamed_target_names_the_new_name_and_keeps_its_files(self) -> None:
         self.install("claude,grok")
         self.bind()
@@ -1241,8 +1287,11 @@ class InstallTests(unittest.TestCase):
         self.install()
         relpaths = [".codex/skills/x/SKILL.md", ".copilot/skills/x/SKILL.md", ".cursor/agents/x.md", ".cursor/skills/x/SKILL.md",
                     ".gemini/agents/x.md", ".gemini/skills/x/SKILL.md", ".grok/agents/x.md", ".grok/rules/x.md",
-                    ".grok/skills/x/SKILL.md"]
-        for relpath in [*relpaths, "AGENTS.override.md", "docs/AGENTS.override.md", ".gemini/settings.json", ".grok/config.toml"]:
+                    ".grok/skills/x/SKILL.md", ".agents/agents/x.md", ".agents/rules/x.md", ".agents/workflows/x.md",
+                    ".agent/agents/x.md", ".agent/rules/x.md", ".agent/skills/x/SKILL.md", ".agent/workflows/x.md",
+                    "_agents/rules/x.md", "_agent/skills/x/SKILL.md"]
+        for relpath in [*relpaths, "AGENTS.override.md", "docs/AGENTS.override.md", ".gemini/settings.json", ".grok/config.toml",
+                        ".agents/hooks.json"]:
             (self.project / relpath).parent.mkdir(parents=True, exist_ok=True)
             (self.project / relpath).write_text("old rules\n", encoding="utf-8")
         for command in ("sync", "check"):
@@ -1255,6 +1304,7 @@ class InstallTests(unittest.TestCase):
                 self.assertIn("file docs/AGENTS.override.md: Codex loads it alongside", result.stdout)
                 self.assertNotIn(".gemini/settings.json", result.stdout)
                 self.assertNotIn(".grok/config.toml", result.stdout)
+                self.assertNotIn(".agents/hooks.json", result.stdout)
         # Without git, the same folders and root files are scanned, but no `AGENTS.override.md` in another folder.
         kit = agentkit.Kit(self.project)
         managed = set(agentkit.load_manifest(kit))
@@ -1415,6 +1465,7 @@ class InstallTests(unittest.TestCase):
         profile.write_text(profile.read_text(encoding="utf-8").replace(
             'commands = ["test_editmode"]\n', 'commands = ["test_editmode"]\ntools.claude = ["mcp__unity__*"]\n') +
             '\n[bindings.package-reviewer]\ntools.claude = ["mcp__unity__*", "Read"]\ntools.copilot = ["unity/*"]\n'
+            'tools.antigravity = ["call_mcp_tool"]\n'
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
             encoding="utf-8")
         result = run(self.script, "sync", cwd=self.project)
@@ -1431,6 +1482,8 @@ class InstallTests(unittest.TestCase):
                       (copilot_agents / "package-planner.agent.md").read_text(encoding="utf-8"))
         self.assertIn('\ntools: ["read", "search", "execute", "web", "unity/*"]\n',
                       (copilot_agents / "package-reviewer.agent.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message", "call_mcp_tool"]\n',
+                      (self.project / ".agents" / "agents" / "package-reviewer.md").read_text(encoding="utf-8"))
         check = run(self.script, "check", cwd=self.project)
         self.assertEqual(check.returncode, 0, check.stdout)
         self.assertIn("profile [bindings.editor-tools].tools.claude: has no effect", check.stdout)
@@ -1456,7 +1509,8 @@ class InstallTests(unittest.TestCase):
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*", "Agent", "edit"]\n') +
             '\n[bindings.code-reviewer]\ntools.claude = ["mcp__editor__*", "Edit", "task", "Workflow", "*"]\n'
-            'tools.copilot = ["editor/*", "custom-agent", "MultiEdit", "edit/*", "agent/runSubagent"]\n',
+            'tools.copilot = ["editor/*", "custom-agent", "MultiEdit", "edit/*", "agent/runSubagent"]\n'
+            'tools.antigravity = ["call_mcp_tool", "write_file", "invoke_subagent"]\n',
             encoding="utf-8")
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
@@ -1464,6 +1518,8 @@ class InstallTests(unittest.TestCase):
                       "edit tool", check.stdout)
         self.assertIn("profile [bindings.code-reviewer].tools.copilot: custom-agent, MultiEdit, edit/*, "
                       "agent/runSubagent: a read-only role", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.antigravity: write_file, invoke_subagent: a read-only role",
+                      check.stdout)
         self.assertIn("profile [bindings.package-planner].tools.copilot: edit: a read-only role", check.stdout)
         self.assertNotIn("[bindings.package-reviewer].tools", check.stdout)
         profile.write_text(base_profile, encoding="utf-8")

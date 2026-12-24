@@ -95,7 +95,8 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "entry": ".github/copilot-instructions.md (points to AGENTS.md)",
         "agents": ".github/agents/{name}.agent.md",
         "agent_context": None,
-        "skills": ".github/skills/{name}/ (only when neither claude nor codex is a target; Copilot also reads their skill folders)",
+        "skills": ".github/skills/{name}/ (only when none of claude, codex, and antigravity is a target; Copilot also reads their "
+                  "skill folders)",
         "rules": ".github/instructions/stack-{id}.instructions.md (applyTo)",
     },
     "grok": {
@@ -112,6 +113,13 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
         "skills": None,
         "rules": None,
     },
+    "antigravity": {
+        "entry": "AGENTS.md (read natively)",
+        "agents": ".agents/agents/{name}.md",
+        "agent_context": None,
+        "skills": ".agents/skills/{name}/",
+        "rules": ".agents/rules/stack-{id}.md (trigger: glob, with globs)",
+    },
 }
 # Targets whose tool got a new name: a profile with the old one is told the new one.
 RENAMED_TARGETS = {"cursor": "grok"}
@@ -120,7 +128,9 @@ RENAMED_TARGETS = {"cursor": "grok"}
 INSTRUCTION_SURFACES = [
     "**/AGENTS.md", "**/AGENTS.override.md", "**/CLAUDE.md", "**/GEMINI.md", ".cursorrules", ".windsurfrules",
     ".claude/agents/**", ".claude/commands/**", ".claude/rules/**", ".claude/skills/**",
-    ".codex/agents/**", ".codex/skills/**", ".agents/skills/**",
+    ".codex/agents/**", ".codex/skills/**",
+    # Antigravity also reads the three other spellings of `.agents/`.
+    *(f"{root}/{kind}/**" for root in (".agents", ".agent", "_agents", "_agent") for kind in ("agents", "rules", "skills", "workflows")),
     ".copilot/skills/**", ".github/copilot-instructions.md", ".github/agents/**", ".github/instructions/**",
     ".github/prompts/**", ".github/skills/**",
     ".cursor/agents/**", ".cursor/rules/**", ".cursor/skills/**",
@@ -145,19 +155,21 @@ GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; instal
 # `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
 # `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
 # from the catalog instead. A listed tool the session does not have, such as `PowerShell` where it is not turned on,
-# is not granted («Tool Notes» in tool-adapters.md).
+# is not granted («Tool Notes» in tool-adapters.md). Antigravity's names are the ones its guide for users of Claude Code
+# maps these tools to, plus `send_message`, with which a subagent answers its caller; a wrong name there can hang the agent.
 # `Kit.tool_allowlist` builds a card's list from these, its dispatch tool, and `tools.<tool>` in its binding.
 READ_ONLY_TOOLS = {
     "claude": ["Read", "Grep", "Glob", "Bash", "PowerShell", "WebFetch", "WebSearch"],
     "copilot": ["read", "search", "execute", "web"],
+    "antigravity": ["read_file", "run_command", "manage_task", "search_web", "send_message"],
 }
 # A read-only agent also goes without its tool's dispatch tool, so it dispatches no subagent (step 7 of «Role Protocol»
-# in delegation.md): both allowlists leave out `Agent` / `agent`. `orchestrator`, and a card that extends it, keeps it:
+# in delegation.md): the allowlists leave it out. `orchestrator`, and a card that extends it, keeps it:
 # a session started from an agent file, or a custom agent picked as the main chat agent, takes that file's tool limits
-# for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md). Copilot adds `agent`
-# to its list; Claude denies only the edit tools instead of listing allowed ones, so the main conversation keeps `Agent`
-# and its other tools.
-DISPATCH_TOOLS = {"copilot": "agent"}
+# for the main conversation, where the orchestrator dispatches («Tool Notes» in tool-adapters.md). Copilot and Antigravity
+# add the tool below to their list; Claude denies only the edit tools instead of listing allowed ones, so the main
+# conversation keeps `Agent` and its other tools.
+DISPATCH_TOOLS = {"copilot": "agent", "antigravity": "invoke_subagent"}
 DISPATCHER = "orchestrator"
 DISPATCHER_DENIED = {"claude": ["Edit", "Write", "NotebookEdit"]}   # `disallowedTools` of a Claude `orchestrator` file
 # Tools that `tools.<tool>` in a read-only role's binding may not add, by the names the tool's docs give them: the edit
@@ -168,6 +180,8 @@ BINDING_DENIED = {
     "claude": {"edit": ["Edit", "Write", "NotebookEdit"], "dispatch": ["Agent", "Task", "Workflow"]},
     "copilot": {"edit": ["edit", "MultiEdit", "Write", "NotebookEdit"],
                 "dispatch": ["agent", "custom-agent", "Task", "runSubagent"]},
+    "antigravity": {"edit": ["edit_file", "write_file", "replace_file_content", "write_to_file"],
+                    "dispatch": ["invoke_subagent", "define_subagent", "run_workflow"]},
 }
 # Codex has no per-agent read-only setting: `sandbox_mode` in an agent file does not override the parent session, so a
 # read-only card asks for it in `developer_instructions` instead («Tool Notes» in tool-adapters.md).
@@ -213,6 +227,14 @@ def plain(data: bytes) -> bytes:
 
 def file_hash(path: Path) -> str:
     return hashlib.sha256(plain(path.read_bytes())).hexdigest()
+
+
+def expand_braces(pattern: str) -> list[str]:
+    """The patterns a glob with `{a,b}` groups stands for, for a tool that splits a list of globs at every comma."""
+    group = re.search(r"\{([^{}]*,[^{}]*)\}", pattern)
+    if not group:
+        return [pattern]
+    return [glob for part in group[1].split(",") for glob in expand_braces(pattern[:group.start()] + part + pattern[group.end():])]
 
 
 def glob_re(pattern: str) -> re.Pattern[str]:
@@ -711,7 +733,7 @@ class Renderer:
         skill_roots = []
         if "claude" in targets:
             skill_roots.append(".claude/skills")
-        if "codex" in targets:
+        if "codex" in targets or "antigravity" in targets:
             skill_roots.append(".agents/skills")
         if "copilot" in targets and not skill_roots:
             skill_roots.append(".github/skills")
@@ -871,14 +893,15 @@ class Renderer:
             elif read_only and dispatches:
                 fm.append(f"disallowedTools: {', '.join(DISPATCHER_DENIED['claude'])}")
             self.add(f".claude/agents/{name}.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "claude")]))
-        if "copilot" in targets:
+        for tool in [t for t in ("copilot", "antigravity") if t in targets]:
             fm = ["---", f"name: {name}", f"description: {yaml_str(desc)}"]
-            allowed = kit.tool_allowlist(name, "copilot")
+            allowed = kit.tool_allowlist(name, tool)
             if allowed:
                 fm.append(f"tools: {json.dumps(allowed)}")
-            if models.get("copilot", {}).get(tier):
-                fm.append(f"model: {yaml_str(models['copilot'][tier])}")
-            self.add(f".github/agents/{name}.agent.md", "\n".join(fm + ["---", marker, "", self.agent_body(name, "copilot")]))
+            if models.get(tool, {}).get(tier):
+                fm.append(f"model: {yaml_str(models[tool][tier])}")
+            self.add(ADAPTERS[tool]["agents"].format(name=name),
+                     "\n".join(fm + ["---", marker, "", self.agent_body(name, tool)]))
         if "codex" in targets:
             body = self.agent_body(name, "codex", read_only)
             lines = [f"# {GEN_MARK} from {', '.join(sources)}. Do not edit: change the source, then run `{kit.cli} sync`.",
@@ -937,6 +960,11 @@ class Renderer:
         if "grok" in targets:
             fm = ["---", f"description: {yaml_str(description)}", f"globs: {','.join(paths)}", "alwaysApply: false", "---"]
             self.add(f".cursor/rules/{rule_id}.mdc", "\n".join(fm + [marker, "", body]))
+        if "antigravity" in targets:
+            # Antigravity drops a rule file without a valid `trigger`, and does not say so.
+            globs = ", ".join(dict.fromkeys(glob for path in paths for glob in expand_braces(path)))
+            fm = ["---", "trigger: glob", f"globs: {yaml_str(globs)}", f"description: {yaml_str(description)}", "---"]
+            self.add(f".agents/rules/{rule_id}.md", "\n".join(fm + [marker, "", body]))
 
     # catalogs -----------------------------------------------------------
     def catalog_md(self) -> str:

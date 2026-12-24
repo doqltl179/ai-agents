@@ -14,7 +14,7 @@ guardrails = []                 # One-line project rules every agent follows on 
                                 # "Replaces «When To Plan» in planning.md: a plan file starts at five steps instead of three".
 
 [tools]
-# AI tools to render adapter files for: "claude", "codex", "copilot", "grok", "gemini".
+# AI tools to render adapter files for: "claude", "codex", "copilot", "grok", "gemini", "antigravity".
 # What each one generates is listed in core/wiki/integration/tool-adapters.md.
 targets = ["claude", "codex", "copilot"]
 keep_unmanaged = []             # Glob patterns of instruction files outside the kit kept on purpose; `check` stops reporting them.
@@ -113,9 +113,9 @@ active = []
 # stacks = ["typescript", "react"]
 # commands = ["test_web"]      # Named commands under [commands] this role runs to verify its paths.
 # notes = "Design system components live in packages/ui."
-# tools.claude = ["mcp__unity__*"]   # Tools, such as an MCP server's, added to the allowed-tool list of a read-only
-# tools.copilot = ["unity/*"]        # role's file, never an edit or dispatch tool; Claude orchestrator files have no
-#                                    # list («Mappings» in tool-adapters.md).
+# tools.claude = ["mcp__unity__*"]        # Tools, such as an MCP server's, added to the allowed-tool list of a read-only
+# tools.copilot = ["unity/*"]             # role's file, never an edit or dispatch tool; Claude orchestrator files have no
+# tools.antigravity = ["call_mcp_tool"]   # list («Mappings» in tool-adapters.md).
 
 # [models.<tool>]
 # Map agent tiers (deep, standard, light) to concrete models for one tool. Unset tiers use the tool default.
