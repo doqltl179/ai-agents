@@ -22,6 +22,8 @@ Owner selection procedure. The inventory of owners is not here: it is generated 
 
 ## Selection Procedure
 
+A request that only asks for a skill in the table of «Selecting Skills», such as triaging the open issues, needs no owner: the main session runs it.
+
 1. Name the primary artifact or decision the unit produces (for example "a new API endpoint", "a migration", "a release tag").
 2. Find the owners whose `Owns` covers that artifact: scan descriptions in `.ai/generated/catalog.md`, then read only the candidate cards.
 3. Prefer a project-local card that `extends` the candidate when its narrowed scope covers the unit.
@@ -55,7 +57,7 @@ Owner selection procedure. The inventory of owners is not here: it is generated 
 
 After the owner is chosen, scan the skills in `.ai/generated/catalog.md` and run any whose trigger matches the unit.
 
-These core skills are on no agent card on purpose: their work belongs to no single role, because units of every owner need it or because it spans them. Choose no owner for them:
+These core skills are on no agent card on purpose, per «Body Shape» in [agent-spec.md](../authoring/agent-spec.md). Choose no owner for them:
 
 | Skill | Run by |
 |---|---|
@@ -63,4 +65,4 @@ These core skills are on no agent card on purpose: their work belongs to no sing
 | `github-pr-review-respond` | The main session, which has the unit's execution owner fix each defect per «Running An Owner» in [delegation.md](delegation.md) |
 | `github-issue-triage` | The main session: the issues belong to every owner, and the decisions it records are the user's |
 
-When a step of another skill names one of them, whoever runs that skill runs it too.
+When a step of another skill runs one of them, or some of its steps, whoever runs that skill runs that part too. A step that hands work over to one of them returns that work to the main session.

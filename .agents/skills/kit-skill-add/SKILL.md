@@ -1,6 +1,6 @@
 ---
 name: kit-skill-add
-description: "Add a skill: confirm the need is a procedure rather than a role or a rule, confirm no existing skill covers it, make sure every policy it applies has an owning page, scaffold it, write steps that link policy instead of restating it, list it on the cards that run it, then render and validate. Use when several owners repeat the same ordered task with stable inputs and outputs and no skill holds it."
+description: "Add a skill: confirm the need is a procedure rather than a role or a rule, confirm no existing skill covers it, make sure every policy it applies has an owning page, scaffold it, write steps that link policy instead of restating it, list it on the cards it belongs on, then render and validate. Use when several owners repeat the same ordered task with stable inputs and outputs and no skill holds it."
 ---
 <!-- agentkit:generated from core/skills/kit-skill-add/SKILL.md. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
@@ -33,5 +33,5 @@ description: "Add a skill: confirm the need is a procedure rather than a role or
 11. Run `agentkit.py sync` to render the skill into tool folders, then `agentkit.py check`; fix every error and each duplicate-sentence warning that points at a restated policy.
 
 ## Output
-- The skill path, its category, the policy pages it links, the cards that list it or its row in «Selecting Skills», and for a core skill the audit verdict.
+- The skill path, its category, the policy pages it links, the cards that list it, its row in «Selecting Skills», or that a local skill is on no card, and for a core skill the audit verdict.
 - The `check` result.
