@@ -1806,7 +1806,24 @@ def manifest_note(kit: Kit, relpath: str) -> str:
 
 # --------------------------------------------------------------------------- commands
 
+def kit_outside_project(kit: Kit) -> str | None:
+    """Why `sync` cannot run: generated files link to the kit that renders them, so it has to be the project's own copy."""
+    if kit.kit_repo or kit.kit_rel == ".ai/kit":
+        return None
+    if (kit.project / ".ai" / "kit" / "tools" / "agentkit.py").is_file():
+        wanted = "run the project's own kit instead, from the project root: python .ai/kit/tools/agentkit.py sync"
+    else:
+        wanted = ("that project has no kit in .ai/kit/; check the path given to --project, or install the kit there: "
+                  f'python "{posix(KIT_ROOT / "tools" / "agentkit.py")}" install "{posix(kit.project)}"')
+    return (f"this kit, {posix(KIT_ROOT)}, is not the one installed in {posix(kit.project)}, and sync writes links to the "
+            f"kit that runs it, which would break on other computers; {wanted}")
+
+
 def cmd_sync(kit: Kit) -> int:
+    problem = kit_outside_project(kit)
+    if problem:
+        print(f"error: {problem}")
+        return 1
     report = Report()
     validate(kit, report)
     if report.errors:
@@ -2319,7 +2336,8 @@ def project_commands() -> list[str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="agentkit", description=__doc__.split("\n")[0])
-    parser.add_argument("--project", help="project root (default: inferred from the kit location)")
+    parser.add_argument("--project", help="project root (default: inferred from the kit location); sync takes only the "
+                                          "project this kit is installed in")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("sync", help="render every generated file from the kit and the project overlay")
     sub.add_parser("check", help="validate sources, links, budgets, drift, and kit integrity")

@@ -1250,6 +1250,30 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("missing frontmatter", result.stdout)
         self.assertNotIn(".editorconfig forces utf-8-bom", result.stdout)
 
+    def test_sync_refuses_a_kit_that_is_not_installed_in_the_project(self) -> None:
+        def files() -> dict[Path, bytes]:
+            return {path: path.read_bytes() for path in self.project.rglob("*") if path.is_file()}
+
+        self.install()
+        (self.project / "AGENTS.md").unlink()   # Something to write, so an unchanged tree proves the refusal.
+        subfolder = self.project / "docs"
+        subfolder.mkdir()
+        before = files()
+        other_kit = TOOLS / "agentkit.py"
+        for script, project, wanted in (
+                (other_kit, self.project, "python .ai/kit/tools/agentkit.py sync"),
+                (other_kit, subfolder, f'install "{subfolder.resolve().as_posix()}"'),
+                (self.script, subfolder, "check the path given to --project")):
+            with self.subTest(script=script, project=project):
+                result = run(script, "--project", str(project), "sync", cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("is not the one installed in", result.stdout)
+                self.assertIn(wanted, result.stdout)
+                self.assertEqual(files(), before)
+        result = run(self.script, "--project", str(self.project), "sync", cwd=subfolder)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("](.ai/kit/core/", (self.project / "AGENTS.md").read_text(encoding="utf-8"))
+
     def test_stale_generated_files_are_removed(self) -> None:
         self.install()
         self.bind()
