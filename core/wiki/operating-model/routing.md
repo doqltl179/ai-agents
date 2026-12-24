@@ -40,7 +40,7 @@ Owner selection procedure. The inventory of owners is not here: it is generated 
 | Instrumentation and tracking events | The surface owner adds them; `observability-engineer` owns operational conventions; `data-analyst` owns business event names and properties (the tracking plan); `software-architect` owns event formats shared across components |
 | Build, package, and publish | Pipelines, signing, and packaging jobs: `ci-cd-engineer`; versions, release notes, and publication: `release-manager` |
 | Tests are the deliverable (framework, suite, harness) | `test-automation-engineer`; tests that accompany a change stay with the change owner |
-| Performance is the stated goal with a measurable target | `performance-engineer`; incidental efficiency stays with the surface owner |
+| Performance is the stated goal, with or without a target yet | `performance-engineer`; incidental efficiency stays with the surface owner |
 | The kit or overlay docs change | `kit-librarian`; structural ownership questions go to `role-governor` |
 | Human-facing docs change without code | `technical-writer` |
 | Text in another language (localized docs, UI strings, product or game text) | `localization-specialist` translates from the source; the source stays with `technical-writer` or `ux-designer`; i18n code stays with the surface owner |

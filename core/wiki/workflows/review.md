@@ -49,11 +49,13 @@ A change that goes through the gates gets each gate whose row matches:
 
 A structural change to the kit's core is one that:
 
-- adds, removes, splits, or merges an agent, skill, stack pack, wiki section, department, plane, layer, or asset type,
-- moves a task or an artifact from one agent or skill to another, for example through `Owns`, `Does Not Own`, or an arrow in «Do Not Use When»,
-- changes an invariant («Rule Types» in [ssot.md](../principles/ssot.md)).
+- adds, removes, splits, or merges an agent, skill, stack pack, or wiki section (a folder under `core/wiki/`),
+- adds, removes, or redefines a department, plane, layer, or asset type,
+- gives an agent or skill a task or an artifact, takes one away, or moves one between them, for example through `Owns`, `Does Not Own`, a description, or an arrow in «Do Not Use When»,
+- changes how an owner is selected, in [routing.md](../operating-model/routing.md),
+- adds, changes, or removes an invariant («Rule Types» in [ssot.md](../principles/ssot.md)).
 
-An edit that leaves who does what as it is, such as a step, a fact, or a version in an existing skill or pack, is not one. A verdict that `role-governor` gave on the proposal covers this gate as long as the change still matches the proposal.
+An edit that leaves who does what as it is, such as a step, a fact, or a version in an existing skill or pack, is not one. A verdict that `role-governor` gave on the proposal covers this gate once `code-reviewer` confirms that the change stays within the scope the verdict approved.
 
 When a matching gate is skipped, the report names the gate and why: the `policy.review_gate` value, and for a trivial change which kind it is.
 

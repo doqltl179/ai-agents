@@ -28,7 +28,7 @@ Applies when maintaining the kit repository; in an installed project this page i
 | Model generation change | New model family or tier behavior | `trend-scout`; see [model-calibration.md](model-calibration.md) |
 | Project feedback | A lesson that applies beyond one project | An agent in that project via `kit-upstream-propose`, when «Promotion» in [memory-policy.md](../operating-model/memory-policy.md) allows it |
 | Failure | An agent followed the kit and produced a wrong result | The agent that observed it |
-| Freshness review | A file found wrong during review | `kit-librarian` |
+| Freshness review | A file found wrong during a scheduled or early review, for example a stack pack after a framework release | `kit-librarian` |
 | Maintainer request | A new need or idea | The maintainer |
 
 ## Intake Record

@@ -24,10 +24,10 @@ description: "Add a skill: confirm the need is a procedure rather than a role or
 2. Search for coverage: read the skills in `.ai/generated/catalog.md` and `rg` the key verbs over `core/skills/` and `.ai/project/skills/`. Extend a covering skill instead of adding a neighbor.
 3. List the rules each step applies and find each rule's owning page. Write a missing rule first with `kit-page-add`.
 4. Pick the category per «Categories» and the name per «Frontmatter» and «Body Shape» in skill-spec.md.
-5. For a core skill, have `role-governor` run `kit-role-audit` on the proposal: name, description, neighboring skills, and the cards that will list it. On `rework`, apply the required edits and audit again; when the audit rejects the proposal, stop and report its recommended alternative.
+5. For a core skill, have `role-governor` run `kit-role-audit` on the proposal: name, description, the draft «Use When» and «Do Not Use When», the arrows to add on neighboring skills, the cards that will list it, and the runs from «Inputs» as sample tasks. On `rework`, apply the required edits and audit again; when the audit rejects the proposal, stop and report its recommended alternative.
 6. Scaffold: `agentkit.py new skill <name> --category <cat>`; add `--core` only for a core skill in the kit repository.
 7. Write the skill per «Body Shape» in skill-spec.md, linking each policy section from step 3 with a «…» citation instead of restating it.
-8. Add the skill to the `Skills` list of each agent card in the same layer that runs it.
+8. Add the skill to the `Skills` list of each agent card in the same layer that runs it, and an arrow to it on each neighboring skill of that layer that readers may open for its task.
 9. For a local replacement of a core skill, add the core name to `skills.disabled` per «Local Skills» in [project-overlay.md](core/wiki/integration/project-overlay.md).
 10. In the kit repository, list the new skill under Unreleased per «Changelog Format» in [versioning.md](core/wiki/evolution/versioning.md).
 11. Run `agentkit.py sync` to render the skill into tool folders, then `agentkit.py check`; fix every error and each duplicate-sentence warning that points at a restated policy.

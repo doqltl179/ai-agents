@@ -56,5 +56,5 @@ Every kit file, and each overlay file that opts in, says how fast its content go
 Review a file before its due date when:
 
 - an intake record names it,
-- a tool or model release changes behavior it describes,
+- a release of a tool, model, language, or framework changes behavior it describes,
 - a correction or lesson contradicts it.

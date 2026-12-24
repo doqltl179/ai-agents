@@ -25,8 +25,8 @@ description: "Adapt an external prompt, article, policy, or workflow into kit gu
 4. Decide keep or reject per claim per «Keep Or Reject». Confirm a local analog exists for each kept claim, and `rg` it over `core/` and `.ai/project/`; drop claims the kit already states.
 5. Map each kept claim to one owner using «Ownership Map» in [ssot.md](core/wiki/principles/ssot.md), extending an existing owner before adding one.
 6. Paraphrase each kept claim, with sources, dates, and inferences marked per «Adoption Rules», in the voice of [agent-first-writing.md](core/wiki/principles/agent-first-writing.md). Tag model-limitation workarounds per «Scaffold Rules» in [model-calibration.md](core/wiki/evolution/model-calibration.md).
-7. Send every structural change, as «Choosing Gates» in [review.md](core/wiki/workflows/review.md) defines it, to `role-governor` before editing.
-8. Apply the rest with the owning skill: `kit-page-update` or `kit-page-add` for rules, `kit-skill-add` for procedures, `kit-agent-add` for roles, `kit-stack-add` for stack knowledge. In an installed project, route kit-level claims to `kit-upstream-propose`.
+7. Send every structural change, as «Choosing Gates» in [review.md](core/wiki/workflows/review.md) defines it, to `role-governor` before editing. For a new agent, skill, or stack pack, the skill in step 8 does that itself.
+8. Apply each kept claim with the owning skill: `kit-page-update` or `kit-page-add` for rules, `kit-skill-add` for procedures, `kit-agent-add` for roles, `kit-stack-add` for stack knowledge. In an installed project, route kit-level claims to `kit-upstream-propose`.
 
 ## Output
 - A mapping table: claim, keep or reject with reason, owning file, fact or inference, source and date.

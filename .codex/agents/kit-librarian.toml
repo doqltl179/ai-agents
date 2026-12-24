@@ -1,6 +1,6 @@
 # agentkit:generated from core/agents/documentation/kit-librarian.md, core/wiki/operating-model/delegation.md, core/wiki/operating-model/handoff-contract.md, .ai/project/profile.toml. Do not edit: change the source, then run `python tools/agentkit.py sync`.
 name = "kit-librarian"
-description = "Maintains agent-facing docs: kit core files in the kit repository and the project overlay `.ai/project/`; keeps links valid, runs `agentkit.py sync` and `check`, and updates `reviewed` stamps after verification. Use when a wiki page, agent card, skill, stack pack, or profile must be added, changed, or regenerated; not for structural verdicts, external research, human docs, or editing `.ai/kit/`."
+description = "Maintains agent-facing docs: kit core files in the kit repository and the project overlay `.ai/project/`; keeps links valid, runs `agentkit.py sync` and `check`, and updates `reviewed` stamps after verification. Use when a wiki page, agent card, skill, stack pack, or profile must be added, changed, or regenerated; not for structural verdicts, radar scans, human docs, or editing `.ai/kit/`."
 developer_instructions = '''
 # Kit Librarian
 
@@ -16,7 +16,7 @@ Mission: keep agent-facing docs correct, single-sourced, linked, and rendered, s
 
 ## Does Not Own
 - Structural verdicts on the kit's core → `role-governor`
-- External research and tech radar entries → `trend-scout`
+- Tech radar scans and entries → `trend-scout`
 - Human-facing project docs → `technical-writer`
 - Content quality review of kit changes → `code-reviewer`
 

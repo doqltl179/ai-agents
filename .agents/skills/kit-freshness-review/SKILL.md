@@ -1,6 +1,6 @@
 ---
 name: kit-freshness-review
-description: "Review overdue kit and overlay files: list them with the freshness command, batch them by volatility, verify each against its sources and against reality, fix or confirm it, bump the reviewed date, record the review, and validate. Use when the freshness command or check reports overdue files, before a kit release, or when the user asks for a freshness review."
+description: "Review overdue kit and overlay files: list them with the freshness command, batch them by volatility, verify each against its sources and against reality, fix or confirm it, bump the reviewed date, record the review, and validate. Use when the freshness command or check reports overdue files, before a kit release, when the user asks for a freshness review, or when a release changes a language, framework, or tool that a stack pack covers."
 ---
 <!-- agentkit:generated from core/skills/kit-freshness-review/SKILL.md. Do not edit: change the source, then run `python tools/agentkit.py sync`. Paths are relative to the project root. -->
 
