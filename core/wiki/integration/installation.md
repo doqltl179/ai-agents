@@ -118,4 +118,4 @@ Removing the kit is a unit like any other. Confirm the list of what goes with th
 3. Delete every file listed in `.ai/generated/manifest.json`, then `.ai/generated/` and `.ai/kit/`. The rest of this unit still follows the kit: read its pages and skills from the main checkout, or with `git show <integration_branch>:<path>` when the unit has no worktree.
 4. Decide whether `.ai/project/` stays as plain project documentation.
 
-After this unit merges, no skill is left to clean it up: remove its own worktree with `git worktree remove <path>`, bring the main checkout up to date (`git switch <integration_branch>`, `git pull --ff-only`), and only then delete its branch with `git branch -d <branch>`, which refuses while the main checkout lacks the merge.
+After this unit merges, no skill is left to clean it up, so read step 6 of `git-worktree-cleanup` before the merge. Then remove the unit's own worktree as that step says, bring the main checkout up to date (`git switch <integration_branch>`, `git pull --ff-only`), and only then delete its branch with `git branch -d <branch>`, which refuses while the main checkout lacks the merge.
