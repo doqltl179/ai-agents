@@ -2,7 +2,7 @@
 
 [English](../../README.md) | **한국어** | [日本語](../ja/README.md)
 
-여러 프로젝트에 이식해서 쓰는 **AI 코딩 에이전트용 문서 키트**입니다. 규칙(wiki), 역할(agent), 절차(skill), 언어·프레임워크 지식(stack pack)을 단일 원천(SSOT)으로 관리하고, Claude Code·Codex·GitHub Copilot·Grok Build(옛 이름 Cursor)·Gemini CLI가 각자 읽는 형식으로 자동 생성합니다.
+여러 프로젝트에 이식해서 쓰는 **AI 코딩 에이전트용 문서 키트**입니다. 규칙(wiki), 역할(agent), 절차(skill), 언어·프레임워크 지식(stack pack)을 단일 원천(SSOT)으로 관리하고, Claude Code·Codex·GitHub Copilot·Grok Build(옛 이름 Cursor)·Gemini CLI·Antigravity가 각자 읽는 형식으로 자동 생성합니다.
 
 > 키트 문서의 1차 독자는 **AI 에이전트**입니다. 토큰 효율과 도구 호환성을 위해 에이전트용 문서는 영어로 쓰고, 보고·커밋·PR은 프로젝트 언어(`project.language`)를 따릅니다.
 
@@ -44,7 +44,7 @@ python agentkit/tools/agentkit.py install path/to/my-project --tools claude,code
 ```
 
 - `main`에는 릴리스된 버전이, `develop`에는 아직 릴리스되지 않은 변경이 있습니다. 특정 버전으로 고정하려면 `--branch v<버전>`으로 해당 릴리스 태그를 받습니다.
-- `--tools`로 파일을 생성할 AI 도구를 고릅니다: `claude`, `codex`, `copilot`, `grok`, `gemini`.
+- `--tools`로 파일을 생성할 AI 도구를 고릅니다: `claude`, `codex`, `copilot`, `grok`, `gemini`, `antigravity`.
 
 ### 2. 설치 결과
 

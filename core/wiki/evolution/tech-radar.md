@@ -40,7 +40,8 @@ Applies when maintaining the kit repository; in an installed project this page i
 | OpenAI Codex | AI tool | `supported` | [docs](https://learn.chatgpt.com/docs), [releases](https://github.com/openai/codex/releases) | Same as above | 2026-12-23 | 30 |
 | GitHub Copilot | AI tool | `supported` | [docs](https://docs.github.com/en/copilot), [changelog](https://github.blog/changelog/) | Same as above | 2026-12-23 | 30 |
 | Grok Build (Cursor until 2026-11-30) | AI tool | `supported` | [docs](https://docs.grok.com/build), [changelog](https://grok.com/product/build/changelog) | Same as above | 2026-12-24 | 60 |
-| Gemini CLI | AI tool | `supported` | [repository](https://github.com/google-gemini/gemini-cli) | Same as above | 2026-12-23 | 60 |
+| Gemini CLI (organizations on Gemini Code Assist only) | AI tool | `supported` | [repository](https://github.com/google-gemini/gemini-cli) | Same as above | 2026-12-24 | 60 |
+| Antigravity (app, IDE, and CLI `agy`) | AI tool | `supported` | [docs](https://antigravity.google/docs/), [changelog](https://antigravity.google/docs/changelog/) | Same as above | 2026-12-24 | 30 |
 | AGENTS.md convention | Standard | `supported` | [agents.md](https://agents.md) | [START.md](../../START.md) rendering | 2026-10-09 | 90 |
 | Agent Skills format | Standard | `supported` | [agentskills.io](https://agentskills.io) | [skill-spec.md](../authoring/skill-spec.md) | 2026-10-09 | 90 |
 | Model Context Protocol | Standard | `tracking` | [modelcontextprotocol.io](https://modelcontextprotocol.io) | None yet | 2026-10-09 | 90 |
