@@ -24,7 +24,7 @@ reviewed: 2026-10-09
 - The verification commands for the affected change types.
 
 ## Steps
-1. Run «Preflight» in [git-workflow.md](../../wiki/workflows/git-workflow.md) on the head branch; stop per «Stop Conditions» on anything unexpected.
+1. For a pull request from someone else's fork («Code From Someone Else's Fork» in [integrity.md](../../wiki/principles/integrity.md)), first get its branch per steps 1 to 3 of `github-pr-review-respond`; when step 2 there rules out a checkout, stop and propose in a comment that the author merges the base. Then, for every branch, run «Preflight» in [git-workflow.md](../../wiki/workflows/git-workflow.md) on the head branch; stop per «Stop Conditions» on anything unexpected.
 2. Merge the base into the head per «Integrating Base Changes»: `git fetch origin`, then `git merge --no-commit origin/<base>`.
 3. If nothing conflicts, go to step 8.
 4. List conflicted paths: `git diff --name-only --diff-filter=U`.
@@ -36,7 +36,7 @@ reviewed: 2026-10-09
 7. Stage each resolved path explicitly per «Staging»: `git add -- <path>`. Confirm `git diff --cached --check` reports no leftover conflict markers.
 8. Re-verify per «Verification By Change Type» in [verification.md](../../wiki/workflows/verification.md), covering code either side touched. Fix failures before committing; never weaken a test to pass (see «Never Fake Success»).
 9. Commit the merge with `git commit -F <file>` (nothing to commit if it fast-forwarded). Compose the message per «Commit Convention», listing each conflicted path and each override with its reason.
-10. Push if the branch has an upstream: `git push`. For an open pull request, re-run «Mergeability Check» in [issues-and-prs.md](../../wiki/workflows/issues-and-prs.md).
+10. Push if the branch has an upstream: `git push`, or for someone else's fork per step 11 of `github-pr-review-respond`. For an open pull request, re-run «Mergeability Check» in [issues-and-prs.md](../../wiki/workflows/issues-and-prs.md).
 
 ## Output
 - The merge commit hash, the conflicted paths, and each override with its reason.

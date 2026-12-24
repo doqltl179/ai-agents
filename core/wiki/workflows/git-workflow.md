@@ -43,7 +43,7 @@ Stop if the checkout is not the one expected for this step, holds changes you ca
 
 ## Worktrees
 
-Every unit runs in its own worktree when `policy.worktrees` is on, and also when it runs at the same time as another unit or works on a pull request from someone else's fork (`github-pr-review-respond` then creates it, from that pull request), whatever the policy says:
+Every unit runs in its own worktree when `policy.worktrees` is on, and also when it runs at the same time as another unit or works on a pull request from someone else's fork, as «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md) requires, whatever the policy says (for the fork, `github-pr-review-respond` creates it from that pull request, and a review makes a detached one per «Review Protocol» in [review.md](review.md)):
 
 ```bash
 git fetch origin
