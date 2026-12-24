@@ -22,7 +22,7 @@ description: "Answer review feedback on an open GitHub pull request with the gh 
 
 ## Steps
 1. Run `git fetch origin` and `gh pr view <number> --json headRefName,headRefOid,isCrossRepository,headRepositoryOwner,maintainerCanModify,author`. Below, `<name>` is `<headRefName>`, except for someone else's fork (step 2). When `<name>` is in `policy.protected_branches`, as in a promotion, skip step 3 and the push in step 11, and change no file: answer the threads, and have each defect fixed in a unit of its own.
-2. Only for someone else's fork: follow «Code From Someone Else's Fork» in [integrity.md](core/wiki/principles/integrity.md) before any checkout, with `pr-<number>` as `<name>`. Its question to the user names the repository and branch your fixes would be pushed to. Without approval, or when `maintainerCanModify` is false, check nothing out: skip step 3 and the push in step 11, answer from the diff, and propose each fix in its reply.
+2. Only for someone else's fork: follow «Code From Someone Else's Fork» in [integrity.md](core/wiki/principles/integrity.md) before any checkout, with `pr-<number>` as `<name>`. Without approval, or when `maintainerCanModify` is false, check nothing out: skip step 3 and the push in step 11, answer from the diff, and propose each fix in its reply.
 3. Find the branch's workspace; the main checkout never switches to it while «Worktrees» in [git-workflow.md](core/wiki/workflows/git-workflow.md) gives the unit a worktree. Take the first case that fits:
    - A linked worktree has the branch (`git worktree list --porcelain`: an entry after the first with the line `branch refs/heads/<name>`): work in it. When the entry is marked `prunable`, settle it first as step 3 of `git-worktree-cleanup` says.
    - None has it, and the unit gets a worktree, which someone else's fork always does: from the main checkout, after «Preflight» in git-workflow.md and the checks in step 4 of `git-branch-start`, run `git worktree add --detach <worktree_root>/<name-with-slashes-as-dashes> origin/<integration_branch>`; inside the new worktree run `gh pr checkout <number>`, with `-b pr-<number>` for someone else's fork and only there. Confirm it as below, and only then run step 6 of `git-branch-start`.
@@ -39,7 +39,7 @@ description: "Answer review feedback on an open GitHub pull request with the gh 
 11. Re-verify per «Verification By Change Type» in [verification.md](core/wiki/workflows/verification.md), then push: `git push`. For someone else's fork, run `git -c push.default=upstream push --dry-run` first; when it names the repository and branch the user approved in step 2, run it again without `--dry-run`. When it names another target or the push fails, stop; never push the branch to `origin` instead.
 12. Reply to every thread in `project.language`, naming the commit or issue that answers it. Inline: `gh api repos/{owner}/{repo}/pulls/<number>/comments/<comment-id>/replies -f body="<reply>"`. Review-level: `gh pr comment <number> --body-file <file>`.
 13. Re-request review from each reviewer who asked for changes: `gh pr edit <number> --add-reviewer <login>`.
-14. Re-run «Mergeability Check»; on conflict, run `git-conflict-resolve`, with the push of step 11 in place of its own.
+14. Re-run «Mergeability Check»; on conflict, run `git-conflict-resolve`, or when step 2 ruled out a checkout, propose in a comment that the author merges the base.
 
 ## Output
 - Each thread with its class, its disposition, and the commit or issue that answers it.

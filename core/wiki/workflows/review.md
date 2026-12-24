@@ -61,9 +61,9 @@ When a matching gate is skipped, the report names the gate and why: the `policy.
 
 ## Review Protocol
 
-1. Review exact commit IDs or an exact diff, never a moving branch.
+1. Review exact commit IDs or an exact diff, never a moving branch. Read and run a pull request from someone else's fork only per «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md). A check the user approved for it runs in a detached worktree of its own, made from the main checkout with `git worktree add --detach <worktree_root>/pr-<number>-review <approved commit>`; remove it afterward with `git worktree remove --force`, since it holds nothing but what the checks wrote.
 2. Read the intent first (issue, plan, pull request body), then the diff.
-3. Re-run the cheapest check that would expose the riskiest claim. A pull request from someone else's fork is read and run only per «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md).
+3. Re-run the cheapest check that would expose the riskiest claim.
 4. Judge against the change's intent and the owning rules; preferences never block.
 5. The reviewer does not fix findings. The author fixes them in new commits, never by amending or rebasing the reviewed ones, and the reviewer re-reviews the new commits. Why: a disposition names commit IDs, and a rewritten commit gets a new one.
 

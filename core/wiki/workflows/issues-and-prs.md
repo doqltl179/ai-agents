@@ -1,5 +1,5 @@
 ---
-owns: "Hosting-platform conventions: repository settings, issue bodies, labels, blocked issues, next step, recorded decisions, triage and closing, leftovers, pull request bodies, issue linking, mergeability, and review feedback"
+owns: "Hosting-platform conventions: repository settings, issue bodies, labels, blocked issues, next step, recorded decisions, triage and closing, leftovers, pull request bodies, issue linking, pull requests from forks, mergeability, and review feedback"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -16,8 +16,7 @@ Applies when `hosting.platform` is `github`; the `github-*` skills walk these ru
 ## Route Away When
 
 - branches and commits: [git-workflow.md](git-workflow.md),
-- review criteria: [review.md](review.md),
-- a pull request from someone else's fork, before you check it out or run it: «Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md).
+- review criteria: [review.md](review.md).
 
 ## Platform Preflight
 
@@ -116,6 +115,14 @@ No other combination. Without that decision, a pull request from a task branch i
 ## Linking Issues
 
 Use a closing keyword (`Closes #<n>`) for issues the pull request completes and a plain reference (`Refs #<n>`) otherwise. A closing keyword closes the issue when the pull request merges into the platform's default branch, which is the integration branch under «Repository Settings». When a project keeps the release branch as its default, the issue closes only with the promotion; that is expected, do not close it by hand.
+
+## Pull Requests From Forks
+
+«Code From Someone Else's Fork» in [integrity.md](../principles/integrity.md) says what must hold before any command on such a pull request. The commands, run from the main checkout:
+
+- Whose it is, its head commit, and its base: `gh pr view <number> --json isCrossRepository,headRepositoryOwner,headRefOid,baseRefName`. `isCrossRepository` is true for every fork, your own included.
+- Read it: `git fetch origin`, `git fetch origin refs/pull/<number>/head`, then `git diff origin/<base>...<headRefOid>`. For a whole file, take the fork's blob ID, the fourth field of its line in `git diff --raw --no-abbrev origin/<base>...<headRefOid>`, and run `git show <blob ID>`.
+- A local branch for it is named `pr-<number>`.
 
 ## Mergeability Check
 

@@ -22,7 +22,7 @@ description: "Bring base-branch changes into a task branch by merging, read the 
 - The verification commands for the affected change types.
 
 ## Steps
-1. For a pull request from someone else's fork («Code From Someone Else's Fork» in [integrity.md](core/wiki/principles/integrity.md)), first get its branch per steps 1 to 3 of `github-pr-review-respond`; when those steps check nothing out, stop and propose in a comment that the author merges the base. Then, for every branch, run «Preflight» in [git-workflow.md](core/wiki/workflows/git-workflow.md) on the head branch; stop per «Stop Conditions» on anything unexpected.
+1. For a pull request from someone else's fork («Code From Someone Else's Fork» in [integrity.md](core/wiki/principles/integrity.md)), first get its branch per steps 1 to 3 of `github-pr-review-respond`; when step 2 there rules out a checkout, stop and propose in a comment that the author merges the base. Then, for every branch, run «Preflight» in [git-workflow.md](core/wiki/workflows/git-workflow.md) on the head branch; stop per «Stop Conditions» on anything unexpected.
 2. Merge the base into the head per «Integrating Base Changes»: `git fetch origin`, then `git merge --no-commit origin/<base>`.
 3. If nothing conflicts, go to step 8.
 4. List conflicted paths: `git diff --name-only --diff-filter=U`.
