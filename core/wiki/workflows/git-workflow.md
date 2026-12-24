@@ -40,7 +40,7 @@ git status --short --branch
 git fetch origin
 ```
 
-Stop if the checkout is not the one expected for this step, holds changes you cannot attribute, or its branch diverged from its remote.
+Stop if the checkout is not the one expected for this step, holds changes you cannot attribute, or its branch diverged from its remote. In a repository without a remote, «Without A Remote» says what replaces the fetch and every later `origin` command.
 
 ## Without A Remote
 
