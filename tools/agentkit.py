@@ -116,11 +116,13 @@ ADAPTERS: dict[str, dict[str, str | None]] = {
 # Paths where AI tools look for instruction files. Files here that agentkit did not generate are reported,
 # because tools load them alongside the kit's files. Rendered into tool-adapters.md.
 INSTRUCTION_SURFACES = [
-    "**/AGENTS.md", "**/CLAUDE.md", "**/GEMINI.md", ".cursorrules", ".windsurfrules",
+    "**/AGENTS.md", "**/AGENTS.override.md", "**/CLAUDE.md", "**/GEMINI.md", ".cursorrules", ".windsurfrules",
     ".claude/agents/**", ".claude/commands/**", ".claude/rules/**", ".claude/skills/**",
-    ".codex/agents/**", ".agents/skills/**", ".cursor/rules/**",
-    ".github/copilot-instructions.md", ".github/agents/**", ".github/instructions/**",
+    ".codex/agents/**", ".codex/skills/**", ".agents/skills/**",
+    ".copilot/skills/**", ".github/copilot-instructions.md", ".github/agents/**", ".github/instructions/**",
     ".github/prompts/**", ".github/skills/**",
+    ".cursor/agents/**", ".cursor/rules/**", ".cursor/skills/**",
+    ".gemini/agents/**", ".gemini/skills/**", ".grok/agents/**", ".grok/rules/**", ".grok/skills/**",
 ]
 # Kit, overlay, and generated agent files: the paths «Editor Settings» and «Line Endings» in installation.md cover.
 AGENT_FILE_GLOBS = [".ai/**", "AGENTS.md", "CLAUDE.md", "GEMINI.md", ".claude/**", ".codex/**", ".agents/**", ".cursor/**",
@@ -1385,10 +1387,11 @@ def project_files(kit: Kit) -> list[str]:
     listed = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=kit.project, capture_output=True)
     if listed.returncode == 0:
         return [name for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
-    roots = [kit.project / d for d in (".claude", ".codex", ".agents", ".cursor", ".github")]
+    # Without git, only the folders and root files that hold instructions: walking the whole project could take long.
+    surfaces = [p.removeprefix("**/") for p in INSTRUCTION_SURFACES]
+    roots = [kit.project / d for d in sorted({p.split("/")[0] for p in surfaces if "/" in p})]
     files = [rel(f, kit.project) for r in roots if r.exists() for f in r.rglob("*") if f.is_file()]
-    return files + [n for n in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", ".cursorrules", ".windsurfrules")
-                    if (kit.project / n).exists()]
+    return files + [n for n in surfaces if "/" not in n and (kit.project / n).exists()]
 
 
 def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
@@ -1422,7 +1425,12 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
 
 def report_unmanaged(kit: Kit, managed: set[str], report: Report) -> None:
     for relpath in unmanaged_instruction_files(kit, managed):
-        report.warn(f"unmanaged instruction file {relpath}: tools load it alongside the kit's files; adopt it per "
+        effect = "tools load it alongside the kit's files"
+        if relpath == "AGENTS.override.md":
+            effect = "Codex reads it instead of the kit's AGENTS.md"
+        elif relpath.endswith("/AGENTS.override.md"):
+            effect = "Codex loads it alongside the kit's files, and instead of an AGENTS.md in the same folder"
+        report.warn(f"unmanaged instruction file {relpath}: {effect}; adopt it per "
                     "«Adopt Existing Instructions» in installation.md, or list it in tools.keep_unmanaged")
 
 

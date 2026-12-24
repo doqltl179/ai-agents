@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -1213,6 +1214,30 @@ class InstallTests(unittest.TestCase):
         path = self.project / ".ai" / "project" / "profile.toml"
         path.write_text(path.read_text(encoding="utf-8") + '\n[tools]\nkeep_unmanaged = [".claude/commands/**"]\n', encoding="utf-8")
         self.assertNotIn(".claude/commands/legacy.md", run(self.script, "check", cwd=self.project).stdout)
+
+    def test_folders_that_only_other_tools_read_are_scanned(self) -> None:
+        self.install()
+        relpaths = [".codex/skills/x/SKILL.md", ".copilot/skills/x/SKILL.md", ".cursor/agents/x.md", ".cursor/skills/x/SKILL.md",
+                    ".gemini/agents/x.md", ".gemini/skills/x/SKILL.md", ".grok/agents/x.md", ".grok/rules/x.md",
+                    ".grok/skills/x/SKILL.md"]
+        for relpath in [*relpaths, "AGENTS.override.md", "docs/AGENTS.override.md", ".gemini/settings.json", ".grok/config.toml"]:
+            (self.project / relpath).parent.mkdir(parents=True, exist_ok=True)
+            (self.project / relpath).write_text("old rules\n", encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for relpath in relpaths:
+                    self.assertIn(f"unmanaged instruction file {relpath}: tools load it alongside", result.stdout)
+                self.assertIn("file AGENTS.override.md: Codex reads it instead of the kit's AGENTS.md;", result.stdout)
+                self.assertIn("file docs/AGENTS.override.md: Codex loads it alongside", result.stdout)
+                self.assertNotIn(".gemini/settings.json", result.stdout)
+                self.assertNotIn(".grok/config.toml", result.stdout)
+        # Without git, the same folders and root files are scanned, but no `AGENTS.override.md` in another folder.
+        kit = agentkit.Kit(self.project)
+        managed = set(agentkit.load_manifest(kit))
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.project / "no-repository")}):
+            self.assertEqual(agentkit.unmanaged_instruction_files(kit, managed), sorted([*relpaths, "AGENTS.override.md"]))
 
     def test_instruction_files_are_reported_whatever_characters_their_path_has(self) -> None:
         self.install()
