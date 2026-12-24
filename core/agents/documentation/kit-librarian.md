@@ -1,6 +1,6 @@
 ---
 name: kit-librarian
-description: "Maintains agent-facing docs: kit core files in the kit repository and the project overlay `.ai/project/`; keeps links valid, runs `agentkit.py sync` and `check`, and updates `reviewed` stamps after verification. Use when a wiki page, agent card, skill, stack pack, or profile must be added, changed, or regenerated; not for structural verdicts, external research, human docs, or editing `.ai/kit/`."
+description: "Maintains agent-facing docs: kit core files in the kit repository and the project overlay `.ai/project/`; keeps links valid, runs `agentkit.py sync` and `check`, and updates `reviewed` stamps after verification. Use when a wiki page, agent card, skill, stack pack, or profile must be added, changed, or regenerated; not for structural verdicts, radar scans, human docs, or editing `.ai/kit/`."
 department: documentation
 tier: standard
 access: read-write
@@ -22,7 +22,7 @@ Mission: keep agent-facing docs correct, single-sourced, linked, and rendered, s
 
 ## Does Not Own
 - Structural verdicts on the kit's core → `role-governor`
-- External research and tech radar entries → `trend-scout`
+- Tech radar scans and entries → `trend-scout`
 - Human-facing project docs → `technical-writer`
 - Content quality review of kit changes → `code-reviewer`
 

@@ -11,11 +11,11 @@ reviewed: 2026-10-09
 ## Use When
 - `kit-agent-add`, `kit-skill-add`, or `kit-stack-add` submits a proposal for the kit's core, or a card, skill, or pack is being split, merged, narrowed, or removed.
 - Routing repeatedly finds two owners for one task, or none.
-- A department is added, removed, or has its coverage changed.
+- A department is added, removed, or has its coverage changed, or a rule for selecting an owner in [routing.md](../../wiki/operating-model/routing.md) changes.
 
 ## Do Not Use When
 - Picking an owner for one task → «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md).
-- Which kind of asset new guidance becomes, or where a page goes → «What To Add» in [agent-spec.md](../../wiki/authoring/agent-spec.md) and «Placement» in [page-spec.md](../../wiki/authoring/page-spec.md).
+- Which kind of asset new guidance becomes, or which existing section a page goes in → «What To Add» in [agent-spec.md](../../wiki/authoring/agent-spec.md) and «Placement» in [page-spec.md](../../wiki/authoring/page-spec.md).
 
 ## Inputs
 - The proposal, or the cards, skills, or packs under question, and the evidence that triggered the audit: sample tasks and where each was routed.
@@ -36,7 +36,7 @@ reviewed: 2026-10-09
 5. Check routing: run «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) on each evidence task using only the descriptions; each must resolve to exactly one agent. For a skill, match each evidence task against the descriptions and follow the arrows: it must end at exactly one skill and never return to one it left.
 6. Check boundary violations: list each evidence task where a role acted outside its card.
 7. Check a new or changed core card against the criteria under «What To Add» and the «Granularity Model» in [agent-spec.md](../../wiki/authoring/agent-spec.md).
-8. Decide for each agent, skill, or pack under question:
+8. Judge the catalog as it stands with the proposal applied. After a removal, split, or merge, every task the old card, skill, or pack covered resolves to another one, or the proposal says why nobody needs it, and no arrow, `Skills` list, or link still names what is gone; otherwise that is a gap. Decide for each agent, skill, or pack that remains or is proposed:
 
    | Decision | When |
    |---|---|

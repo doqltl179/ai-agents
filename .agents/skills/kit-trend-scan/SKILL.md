@@ -13,7 +13,7 @@ description: "Scan the tech radar watchlist for trend-scout: for each item due, 
 ## Do Not Use When
 - Overdue `reviewed` dates on kit files, or a release of a language, framework, or tool that a stack pack covers → `kit-freshness-review`.
 - Adapting one known article, prompt, or policy → `kit-external-adapt`.
-- Applying a change already in an intake record → the owning `kit-*` skill.
+- Applying a change already in an intake record → the owning `kit-*` skill, except to the radar itself, which step 7 updates.
 - You are in an installed project, where the radar under `.ai/kit/` is read-only → handle findings per step 4 of «Promotion» in [memory-policy.md](core/wiki/operating-model/memory-policy.md).
 
 ## Inputs
