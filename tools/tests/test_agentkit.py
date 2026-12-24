@@ -947,6 +947,13 @@ class InstallTests(unittest.TestCase):
                 self.assertIn(problem, sync.stdout)
                 if folders is not None:
                     self.assertEqual(self.skill_folders("demo"), folders)
+        skill.write_text(text.replace("category: docs\n", "category: docs\ntargets: [claude]\n"), encoding="utf-8")
+        card = self.project / ".ai" / "project" / "agents" / "demo-reviewer.md"
+        card.parent.mkdir()
+        card.write_text('---\nname: demo-reviewer\nextends: code-reviewer\ndescription: "Reviews the demo. Use when it changed."\n---\n\n'
+                        "# Demo Reviewer\n\n## Skills\n\n- `demo`\n", encoding="utf-8")
+        self.assertIn("demo-reviewer.md: 'Skills' names 'demo', which has 'targets'",
+                      run(self.script, "check", cwd=self.project).stdout)
 
     def test_overlay_freshness_fields_are_optional(self) -> None:
         self.install()

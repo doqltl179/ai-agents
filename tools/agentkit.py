@@ -1175,6 +1175,8 @@ def validate(kit: Kit, report: Report) -> None:
         for skill in section_names(doc.body, "Skills"):
             if skill not in kit.skills:
                 report.error(f"{where}: 'Skills' names unknown skill '{skill}'")
+            elif kit.skills[skill].meta.get("targets"):
+                report.error(f"{where}: 'Skills' names '{skill}', which has 'targets'; a card is the same for every tool")
         _check_name(doc, report, kit)
     for doc in kit.skills.values():
         m = doc.meta
