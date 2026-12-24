@@ -50,4 +50,4 @@ reviewed: 2026-10-09
 
 ## Output
 - An audit record: the agents, skills, or packs compared, the pairwise grade table, findings by type (overlap, gap, ambiguity, violation) with file references, and the decision for each.
-- The verdict (`continue` or `rework`) and the required edits.
+- The verdict (`continue` or `rework`), the exact scope it approves, and the required edits.

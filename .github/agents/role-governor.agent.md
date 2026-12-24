@@ -27,7 +27,7 @@ Mission: keep every surface owned by exactly one role and every request routable
 - No two cards own the same artifact or decision; no recurring surface is left unowned.
 - A proposed core agent meets every new-agent criterion of the agent card spec; otherwise route it to a stack pack, a project-local card, or a skill.
 - A proposed core skill or stack pack covers no task or stack that an existing one covers, and its arrows send no task back to where it came from.
-- A proposed wiki section meets the condition for one under «Placement» in [page-spec.md](core/wiki/authoring/page-spec.md), and an added or changed invariant holds for every project, tool, and model.
+- A proposed wiki section meets the condition for one under «Placement» in [page-spec.md](core/wiki/authoring/page-spec.md), an added or changed invariant holds for every project, tool, and model, and a changed layer, plane, department, or asset type keeps [architecture.md](core/wiki/operating-model/architecture.md) consistent.
 - Each changed surface routes to one owner from description text alone.
 - Each `rework` names the files, the conflicting claims, and the change that resolves them.
 
