@@ -1275,26 +1275,32 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("missing frontmatter", result.stdout)
         self.assertNotIn(".editorconfig forces utf-8-bom", result.stdout)
 
-    def test_sync_refuses_a_kit_that_is_not_installed_in_the_project(self) -> None:
+    def test_sync_and_update_refuse_a_kit_that_is_not_installed_in_the_project(self) -> None:
         def files() -> dict[Path, bytes]:
-            return {path: path.read_bytes() for path in self.project.rglob("*") if path.is_file()}
+            return {path: path.read_bytes() for root in (self.project, other) for path in root.rglob("*") if path.is_file()}
 
         self.install()
+        # A copy, because an update that is not refused replaces the kit that runs it. Like a checkout, it has no manifest.
+        other = Path(self.tmp.name) / "checkout"
+        agentkit.copy_payload(agentkit.KIT_ROOT, other)
+        (other / "MANIFEST.json").unlink()
         (self.project / "AGENTS.md").unlink()   # Something to write, so an unchanged tree proves the refusal.
         subfolder = self.project / "docs"
         subfolder.mkdir()
         before = files()
-        other_kit = TOOLS / "agentkit.py"
-        for script, project, wanted in (
-                (other_kit, self.project, "python .ai/kit/tools/agentkit.py sync"),
-                (other_kit, subfolder, f'install "{subfolder.resolve().as_posix()}"'),
-                (self.script, subfolder, "check the path given to --project")):
-            with self.subTest(script=script, project=project):
-                result = run(script, "--project", str(project), "sync", cwd=self.project)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("is not the one installed in", result.stdout)
-                self.assertIn(wanted, result.stdout)
-                self.assertEqual(files(), before)
+        other_kit = other / "tools" / "agentkit.py"
+        for command in (["sync"], ["update", "--from", str(agentkit.KIT_ROOT)]):
+            for script, project, wanted in (
+                    (other_kit, self.project, f"python .ai/kit/tools/agentkit.py {command[0]}"),
+                    (other_kit, subfolder, f'install "{subfolder.resolve().as_posix()}"'),
+                    (self.script, subfolder, "check the path given to --project")):
+                with self.subTest(command=command[0], script=script, project=project):
+                    result = run(script, "--project", str(project), *command, cwd=self.project)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("is not the one installed in", result.stdout)
+                    self.assertIn(f"and {command[0]} ", result.stdout)
+                    self.assertIn(wanted, result.stdout)
+                    self.assertEqual(files(), before)
         result = run(self.script, "--project", str(self.project), "sync", cwd=subfolder)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("](.ai/kit/core/", (self.project / "AGENTS.md").read_text(encoding="utf-8"))
