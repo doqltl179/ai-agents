@@ -11,7 +11,7 @@
 --warn:light-dark(#9a2b00,#ffb38a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-block:16px 140px}
+html{scroll-padding-top:16px}
 body{margin:0;background:var(--bg);color:var(--ink);overflow-x:clip;overflow-wrap:anywhere;
 font:16px/1.55 system-ui,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic","Hiragino Sans","Noto Sans CJK KR",sans-serif}
 header,main,footer{padding-inline:max(4vw,16px)}
@@ -128,6 +128,8 @@ footer p{margin:0;flex:1 1 240px}
   }
   byId("left_out").hidden = !board.left_out.length;
   byId("bar").hidden = !board.decide.length;
+  // The bar sticks to the bottom: keep what gets the focus above it, however many lines it takes.
+  new ResizeObserver(() => document.documentElement.style.scrollPaddingBottom = `${byId("bar").offsetHeight + 12}px`).observe(byId("bar"));
 
   // Answers: one document per issue in `answers`, named by the issue's number. `edited` marks what the reader changed
   // since the last save, so a copy that arrives from the store never replaces it; `sending` marks what a save is writing.
@@ -145,6 +147,11 @@ footer p{margin:0;flex:1 1 240px}
     for (const input of card.inputs) input.checked = input.value === card.choice;
     if (card.text.value !== card.note) card.text.value = card.note;
     card.clear.hidden = !answered(card);
+  };
+  const remind = card => {
+    const old = card.dropped || card.stale;
+    card.earlier.hidden = !old;
+    if (old) card.earlier.replaceChildren(labels.earlier, make("b", old));
   };
   const save = async card => {
     if (!loaded || mode !== "saved" || card.sending.length || !card.edited.size) return show();
@@ -165,6 +172,8 @@ footer p{margin:0;flex:1 1 240px}
         await new Promise(done => setTimeout(done, 500 + Math.random() * 1000));
         return write();
       });
+      card.dropped = "";
+      remind(card);
     } catch {
       mode = "unsaved";
       for (const field of card.sending) card.edited.add(field);
@@ -183,7 +192,7 @@ footer p{margin:0;flex:1 1 240px}
 
   for (const entry of board.decide) {
     const id = "issue-" + entry.issue;
-    const card = {entry, choice: "", note: "", edited: new Set(), sending: [], stored: false, dropped: "", inputs: []};
+    const card = {entry, choice: "", note: "", edited: new Set(), sending: [], stored: false, dropped: "", stale: "", inputs: []};
     const options = make("fieldset", "", ...entry.options.map((option, index) => {
       const input = make("input");
       Object.assign(input, {type: "radio", name: id, id: `${id}-${index + 1}`, value: option.label});
@@ -237,9 +246,8 @@ footer p{margin:0;flex:1 1 240px}
         if (!card.edited.has("note")) card.note = current ? text(answer.note) : "";
         paint(card);
       }
-      const old = card.dropped || (answer && !current ? words(answer) : "");
-      card.earlier.hidden = !old;
-      if (old) card.earlier.replaceChildren(labels.earlier, make("b", old));
+      card.stale = answer && !current ? words(answer) : "";
+      remind(card);
     }
     if (!snapshot.metadata.fromCache) {
       loaded = true;
@@ -288,6 +296,7 @@ footer p{margin:0;flex:1 1 240px}
       if (card.entry.asked === asked) Object.assign(card, {choice, note, edited: new Set(edited)});
       else card.dropped = words({choice, note});
       paint(card);
+      remind(card);
     }
     if (started) return cards.forEach(card => save(card));
     started = true;

@@ -24,7 +24,7 @@ reviewed: 2026-12-24
 ## Inputs
 - The scope, as in `github-issue-triage`.
 - The tool that publishes a claude.ai page (an artifact) and reads and writes its database, and the rules that tool gives for pages. Pages need a claude.ai sign-in; a new one is private to the user ([artifacts](https://code.claude.com/docs/en/artifacts.md)).
-- The board's folder: `.ai/tasks/issue-board/` in the main checkout, so that it outlives a unit's worktree. Its `address.txt` holds the repository as `owner/name`, the page's address, the date the user agreed to step 4, and who could open the page then. A file that names another repository does not count, nor does one that git tracks (`git ls-files <file>` prints it): that one came with the repository, not from the user. Without a file that counts, look for a page with the board's title among the user's own before making a new one, and ask in step 4 again.
+- The board's folder: `.ai/tasks/issue-board/` in the main checkout, so that it outlives a unit's worktree. Its `address.txt` holds the repository as `owner/name`, the page's address, the date the user agreed to step 4, and who could open the page then. One that names another repository does not count. Use no file in this folder that git tracks (`git ls-files <folder>` prints it): it came with the repository, not from the user or an earlier run. Without an `address.txt` that counts, look for a page with the board's title among the user's own before making a new one, and ask in step 4 again.
 
 When the user comes back with answers, start at step 8.
 
