@@ -41,7 +41,7 @@ reviewed: 2026-10-09
    | Decision | When |
    |---|---|
    | keep | No partial or full overlap, and routing resolves uniquely |
-   | narrow | Partial overlap that moving items to `Does Not Own` removes |
+   | narrow | Partial overlap that moving items to `Does Not Own`, or for a skill to «Do Not Use When», removes |
    | split | One card owns two surfaces that route to different tasks, or one skill or pack covers two that are never needed together |
    | merge | Full overlap, or two cards always selected together |
    | reject | The proposal owns nothing new, or another «What To Add» row fits |

@@ -49,7 +49,7 @@ A change that goes through the gates gets each gate whose row matches:
 
 A structural change to the kit's core is one that:
 
-- adds, removes, splits, or merges an agent, skill, stack pack, wiki section, or department,
+- adds, removes, splits, or merges an agent, skill, stack pack, wiki section, department, plane, layer, or asset type,
 - moves a task or an artifact from one agent or skill to another, for example through `Owns`, `Does Not Own`, or an arrow in «Do Not Use When»,
 - changes an invariant («Rule Types» in [ssot.md](../principles/ssot.md)).
 
