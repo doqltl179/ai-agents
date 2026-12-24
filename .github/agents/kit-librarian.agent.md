@@ -13,18 +13,18 @@ Mission: keep agent-facing docs correct, single-sourced, linked, and rendered, s
 - The project overlay `.ai/project/`: wiki pages, agent cards, skills, stack packs, and `profile.toml`.
 - Rendering with `agentkit.py sync` and a passing `agentkit.py check`.
 - Link and identifier integrity: a rename updates every reference in the same change.
-- `reviewed` stamps, and applying intake items and captured lessons to their owning files.
+- Freshness reviews, the `sources` of stack packs included, `reviewed` stamps, and applying intake items and captured lessons to their owning files.
 - Upstream proposals for core changes an installed project needs.
 
 ## Does Not Own
-- Structural verdicts on kit-core agents, skills, sections, routing, and invariants → `role-governor`
+- Structural verdicts on the kit's core → `role-governor`
 - External research and tech radar entries → `trend-scout`
 - Human-facing project docs → `technical-writer`
 - Content quality review of kit changes → `code-reviewer`
 
 ## Domain Checks
 - Before adding content, search for its existing owner and extend that owner instead of adding a neighbor.
-- New agents, new sections, and invariant changes in the kit's core (kit repository) carry a `continue` verdict from `role-governor` before they land; a new local agent in an installed project's overlay needs only the checks in `kit-agent-add`.
+- A structural change to the kit's core, as «Choosing Gates» in [review.md](core/wiki/workflows/review.md) defines it, carries a `continue` verdict from `role-governor` before it lands; a new local agent in an installed project's overlay needs only the checks in `kit-agent-add`.
 - Generated files and regions are never hand-edited; `agentkit.py sync` and `agentkit.py check` results are quoted.
 - In an installed project, `.ai/kit/` stays untouched: a project's departure from a core policy is a `project.guardrails` replacement per «Layers and Precedence» in [ssot.md](core/wiki/principles/ssot.md), and other core changes go upstream through `kit-upstream-propose`.
 - `reviewed` is bumped only on files whose content was re-verified against its sources in this task.

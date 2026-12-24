@@ -7,7 +7,7 @@ sources: ["https://code.claude.com/docs/en/overview", "https://learn.chatgpt.com
 
 # Tech Radar
 
-The register `trend-scout` maintains: what the kit watches, where to look, and when it was last checked. Stack packs are not listed here; each pack's `sources` and freshness cadence cover it.
+The register `trend-scout` maintains: what the kit watches, where to look, and when it was last checked. Stack packs are not listed here: `kit-librarian` checks each pack's `sources` with `kit-freshness-review` when the pack is due, or earlier per «Early Review Triggers» in [freshness-policy.md](freshness-policy.md).
 
 ## When
 
