@@ -2,7 +2,7 @@
 
 [English](../../README.md) | **한국어** | [日本語](../ja/README.md)
 
-여러 프로젝트에 이식해서 쓰는 **AI 코딩 에이전트용 문서 키트**입니다. 규칙(wiki), 역할(agent), 절차(skill), 언어·프레임워크 지식(stack pack)을 단일 원천(SSOT)으로 관리하고, Claude Code·Codex·GitHub Copilot·Cursor·Gemini CLI가 각자 읽는 형식으로 자동 생성합니다.
+여러 프로젝트에 이식해서 쓰는 **AI 코딩 에이전트용 문서 키트**입니다. 규칙(wiki), 역할(agent), 절차(skill), 언어·프레임워크 지식(stack pack)을 단일 원천(SSOT)으로 관리하고, Claude Code·Codex·GitHub Copilot·Grok Build(옛 이름 Cursor)·Gemini CLI·Antigravity가 각자 읽는 형식으로 자동 생성합니다.
 
 > 키트 문서의 1차 독자는 **AI 에이전트**입니다. 토큰 효율과 도구 호환성을 위해 에이전트용 문서는 영어로 쓰고, 보고·커밋·PR은 프로젝트 언어(`project.language`)를 따릅니다.
 
@@ -23,7 +23,7 @@
 
 **작업 내용 확인 → 이슈 생성 → 통합 브랜치 기준 워크트리 생성 → 작업 → 통합 브랜치로 PR → 작업 중 발견한 이슈 등록**.
 
-이 가운데 어떤 단계를 실행하고 어느 브랜치를 쓸지는 프로필이 정합니다. 이슈와 워크트리는 각각 끌 수 있고, 호스팅 플랫폼이 없는 프로젝트는 이슈와 PR 없이 작업합니다. 통합 브랜치와 릴리스 브랜치는 프로필에 적은 브랜치를 쓰며, 적지 않으면 둘 다 `main`입니다. 릴리스 브랜치를 따로 두면, 변경은 릴리스를 요청받았을 때 승격(promotion) PR로만 그 브랜치에 들어갑니다. 요청이 여러 작업 단위로 나뉘면, 에이전트는 먼저 각 단위가 읽고 쓰는 범위를 확인해 다른 단위가 아직 고치고 있는 문서를 참고하지 않도록 순서를 정하고, 여러 단위를 동시에 실행하기 전에 머신의 가용 자원(`agentkit.py capacity`)을 확인합니다.
+이 가운데 어떤 단계를 실행하고 어느 브랜치를 쓸지는 프로필이 정합니다. 이슈와 워크트리는 각각 끌 수 있고, 호스팅 플랫폼이 없는 프로젝트는 이슈와 PR 없이 작업합니다. 통합 브랜치와 릴리스 브랜치는 프로필에 적은 브랜치를 쓰며, 적지 않으면 둘 다 `main`입니다. 릴리스 브랜치를 따로 두면, 변경은 릴리스를 요청받았을 때의 승격(promotion) PR이나, 승격까지 기다릴 수 없다고 사용자가 결정한 긴급 수정으로만 그 브랜치에 들어갑니다. 요청이 여러 작업 단위로 나뉘면, 에이전트는 먼저 각 단위가 읽고 쓰는 범위를 확인해 다른 단위가 아직 고치고 있는 문서를 참고하지 않도록 순서를 정하고, 여러 단위를 동시에 실행하기 전에 머신의 가용 자원(`agentkit.py capacity`)을 확인합니다.
 
 ## 프로젝트에 적용하기
 
@@ -44,7 +44,7 @@ python agentkit/tools/agentkit.py install path/to/my-project --tools claude,code
 ```
 
 - `main`에는 릴리스된 버전이, `develop`에는 아직 릴리스되지 않은 변경이 있습니다. 특정 버전으로 고정하려면 `--branch v<버전>`으로 해당 릴리스 태그를 받습니다.
-- `--tools`로 파일을 생성할 AI 도구를 고릅니다: `claude`, `codex`, `copilot`, `cursor`, `gemini`.
+- `--tools`로 파일을 생성할 AI 도구를 고릅니다: `claude`, `codex`, `copilot`, `grok`, `gemini`, `antigravity`.
 
 ### 2. 설치 결과
 
@@ -67,7 +67,7 @@ AI 도구로 프로젝트를 열고 **`kit-install` 스킬을 실행해 달라�
 
 - 코드베이스를 읽고 `.ai/project/profile.toml`을 채웁니다: 보고에 쓸 언어, 빌드·테스트 명령, 활성 역할, 역할별 담당 경로와 stack pack, 코드베이스에서 찾은 브랜치·호스팅·문서 설정, 그리고 사용자가 고른 이슈·워크트리 정책.
 - 직접 작성한 지침 파일의 내용을 `.ai/project/`로 옮기고, 원래 파일은 확인을 받은 뒤에만 지웁니다.
-- 고른 작업 흐름에 필요한 저장소 설정(통합 브랜치를 따로 두기로 했다면 그 브랜치를 기본 브랜치로, 병합된 브랜치 자동 삭제)을 제안하고, 확인을 받은 뒤에만 적용합니다.
+- 고른 작업 흐름에 필요한 저장소 설정(통합 브랜치를 따로 두기로 했다면 그 브랜치를 기본 브랜치로 하고 병합 커밋을 허용, 병합된 브랜치 자동 삭제)을 제안하고, 확인을 받은 뒤에만 적용합니다.
 
 직접 설정하려면 `.ai/project/profile.toml`을 편집하고(모든 키 설명은 `.ai/kit/core/templates/project/profile.toml`에 있습니다) `python .ai/kit/tools/agentkit.py sync`를 실행합니다.
 
@@ -77,7 +77,7 @@ AI 도구로 프로젝트를 열고 **`kit-install` 스킬을 실행해 달라�
 
 ### 5. 사용
 
-평소처럼 AI 도구에 작업을 요청하면 됩니다. 에이전트가 `AGENTS.md`를 읽고 [작업 흐름](#작업-흐름)을 따릅니다. 스킬을 직접 실행할 수도 있습니다(예: Claude Code에서 `/translate`). 프로젝트 고유 정보는 `.ai/project/`에만 두고, 바꾼 뒤에는 `sync`를 실행합니다. `.ai/kit/`와 생성 파일은 직접 고치지 않습니다. 키트 wiki의 policy 규칙을 이 프로젝트에서만 대체하려면 [ssot.md](../../core/wiki/principles/ssot.md)의 «Layers and Precedence»에 따라 `project.guardrails`에 항목을 추가합니다.
+AI 도구를 프로젝트 루트에서 실행하고 평소처럼 작업을 요청하면 됩니다. 에이전트가 `AGENTS.md`를 읽고 [작업 흐름](#작업-흐름)을 따릅니다. 하위 폴더에서 실행하면 Claude Code는 사용자가 import를 승인하기 전까지 `AGENTS.md`를 불러오지 않으며, `claude -p`는 승인을 요청할 수도 없습니다. 하위 폴더에서 실행해야만 할 때의 대처 방법은 [installation.md](../../core/wiki/integration/installation.md)의 «Start At The Project Root»에 있습니다. 스킬을 직접 실행할 수도 있습니다(예: Claude Code에서 `/translate`). 프로젝트 고유 정보는 `.ai/project/`에만 두고, 바꾼 뒤에는 `sync`를 실행합니다. `.ai/kit/`와 생성 파일은 직접 고치지 않습니다. 키트 wiki의 policy 규칙을 이 프로젝트에서만 대체하려면 [ssot.md](../../core/wiki/principles/ssot.md)의 «Layers and Precedence»에 따라 `project.guardrails`에 항목을 추가합니다.
 
 ### 6. 업데이트
 
@@ -109,8 +109,8 @@ tools/agentkit.py      install, update, sync, check, capacity, freshness, excerp
 
 - 원본을 수정한 뒤: `python tools/agentkit.py sync` → `python tools/agentkit.py check`
 - 테스트: `python -m unittest discover -s tools/tests -v`
-- 재검증이 필요한 파일: `python tools/agentkit.py freshness`
-- CI(`.github/workflows/kit-health.yml`): 푸시·PR마다 테스트와 `check`, 매주 freshness 점검 후 기한이 지난 파일이 있으면 이슈를 엽니다.
+- 재검증이 필요한 파일과 스캔할 때가 된 tech radar 항목: `python tools/agentkit.py freshness`
+- CI(`.github/workflows/kit-health.yml`): 푸시·PR마다 테스트와 `check`, 매주 freshness 점검 후 파일이나 tech radar 항목 중 기한이 지난 것이 있으면 이슈를 엽니다.
 - 진화 절차 전체: [evolution/README.md](../../core/wiki/evolution/README.md)
 
 ## 라이선스

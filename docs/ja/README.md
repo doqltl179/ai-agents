@@ -2,7 +2,7 @@
 
 [English](../../README.md) | [한국어](../ko/README.md) | **日本語**
 
-複数のプロジェクトに組み込んで使う **AI コーディングエージェント向けドキュメントキット** です。ルール(wiki)、役割(agent)、手順(skill)、言語・フレームワークの知識(stack pack)を単一の情報源(SSOT)で管理し、Claude Code・Codex・GitHub Copilot・Cursor・Gemini CLI がそれぞれ読み込む形式へ自動生成します。
+複数のプロジェクトに組み込んで使う **AI コーディングエージェント向けドキュメントキット** です。ルール(wiki)、役割(agent)、手順(skill)、言語・フレームワークの知識(stack pack)を単一の情報源(SSOT)で管理し、Claude Code・Codex・GitHub Copilot・Grok Build(旧称 Cursor)・Gemini CLI・Antigravity がそれぞれ読み込む形式へ自動生成します。
 
 > キットの文書の第一の読者は **AI エージェント** です。トークン効率とツール互換性のため、エージェント向け文書は英語で書き、報告・コミット・プルリクエストはプロジェクトの言語(`project.language`)に従います。
 
@@ -23,7 +23,7 @@
 
 **依頼内容の確認 → Issue 作成 → 統合ブランチからワークツリー作成 → 作業 → 統合ブランチへのプルリクエスト → 作業中に見つけた Issue の登録**。
 
-このうちどの手順を実行し、どのブランチを使うかはプロフィールで決まります。Issue とワークツリーはそれぞれ無効にでき、ホスティングプラットフォームのないプロジェクトは Issue とプルリクエストなしで作業します。統合ブランチとリリースブランチはプロフィールに書いたブランチを使い、書かなければどちらも `main` です。リリースブランチを別に置く場合、変更はリリースを依頼されたときの昇格(promotion)プルリクエストでのみそのブランチに入ります。依頼が複数の作業単位に分かれる場合、エージェントはまず各単位が読み書きする範囲を確認し、別の単位が変更中の文書を参照しないよう順序を決めます。複数の単位を同時に実行する前には、マシンの利用可能なリソース(`agentkit.py capacity`)も確認します。
+このうちどの手順を実行し、どのブランチを使うかはプロフィールで決まります。Issue とワークツリーはそれぞれ無効にでき、ホスティングプラットフォームのないプロジェクトは Issue とプルリクエストなしで作業します。統合ブランチとリリースブランチはプロフィールに書いたブランチを使い、書かなければどちらも `main` です。リリースブランチを別に置く場合、変更がそのブランチに入るのは、リリースを依頼されたときの昇格(promotion)プルリクエストか、昇格まで待てないと利用者が判断した緊急修正だけです。依頼が複数の作業単位に分かれる場合、エージェントはまず各単位が読み書きする範囲を確認し、別の単位が変更中の文書を参照しないよう順序を決めます。複数の単位を同時に実行する前には、マシンの利用可能なリソース(`agentkit.py capacity`)も確認します。
 
 ## プロジェクトへの導入
 
@@ -44,7 +44,7 @@ python agentkit/tools/agentkit.py install path/to/my-project --tools claude,code
 ```
 
 - `main` にはリリース済みのバージョン、`develop` には未リリースの変更があります。バージョンを固定するには、`--branch v<バージョン>` でそのリリースタグを取得します。
-- `--tools` でファイルを生成する AI ツールを選びます: `claude`、`codex`、`copilot`、`cursor`、`gemini`。
+- `--tools` でファイルを生成する AI ツールを選びます: `claude`、`codex`、`copilot`、`grok`、`gemini`、`antigravity`。
 
 ### 2. 生成されるもの
 
@@ -67,7 +67,7 @@ AI ツールでプロジェクトを開き、**`kit-install` スキルの実行�
 
 - コードベースを読み取り、`.ai/project/profile.toml` を埋めます: 報告に使う言語、ビルドとテストのコマンド、有効にする役割、役割ごとの担当パスと stack pack、コードベースから見つけたブランチ・ホスティング・文書の設定、そして利用者が選んだ Issue とワークツリーの方針。
 - 手書きの指示ファイルの内容を `.ai/project/` へ移し、元のファイルは確認を得てから削除します。
-- 選んだ作業の流れに必要なリポジトリ設定(統合ブランチを別に置く場合はそれをデフォルトブランチに、マージ済みブランチの自動削除)を提案し、確認を得てから適用します。
+- 選んだ作業の流れに必要なリポジトリ設定(統合ブランチを別に置く場合はそれをデフォルトブランチにしてマージコミットを許可、マージ済みブランチの自動削除)を提案し、確認を得てから適用します。
 
 手動で設定する場合は `.ai/project/profile.toml` を編集し(各キーの説明は `.ai/kit/core/templates/project/profile.toml` にあります)、`python .ai/kit/tools/agentkit.py sync` を実行します。
 
@@ -77,7 +77,7 @@ AI ツールでプロジェクトを開き、**`kit-install` スキルの実行�
 
 ### 5. 使い方
 
-いつもどおり AI ツールに作業を依頼するだけです。エージェントが `AGENTS.md` を読み、[作業の流れ](#作業の流れ)に従います。スキルを直接実行することもできます(例: Claude Code で `/translate`)。プロジェクト固有の情報は `.ai/project/` にだけ置き、変更したら `sync` を実行します。`.ai/kit/` と生成ファイルは直接編集しません。キットの wiki の policy ルールをこのプロジェクトだけで置き換えるには、[ssot.md](../../core/wiki/principles/ssot.md) の «Layers and Precedence» に従って `project.guardrails` に項目を追加します。
+AI ツールをプロジェクトのルートで起動し、いつもどおり作業を依頼するだけです。エージェントが `AGENTS.md` を読み、[作業の流れ](#作業の流れ)に従います。サブフォルダで起動すると、Claude Code は利用者がインポートを承認するまで `AGENTS.md` を読み込みません。`claude -p` では承認を求めることもできません。サブフォルダで起動しなければならない場合の対処方法は、[installation.md](../../core/wiki/integration/installation.md) の «Start At The Project Root» にあります。スキルを直接実行することもできます(例: Claude Code で `/translate`)。プロジェクト固有の情報は `.ai/project/` にだけ置き、変更したら `sync` を実行します。`.ai/kit/` と生成ファイルは直接編集しません。キットの wiki の policy ルールをこのプロジェクトだけで置き換えるには、[ssot.md](../../core/wiki/principles/ssot.md) の «Layers and Precedence» に従って `project.guardrails` に項目を追加します。
 
 ### 6. 更新
 
@@ -109,8 +109,8 @@ tools/agentkit.py      install, update, sync, check, capacity, freshness, excerp
 
 - 元ファイルを編集した後: `python tools/agentkit.py sync` → `python tools/agentkit.py check`
 - テスト: `python -m unittest discover -s tools/tests -v`
-- 再検証が必要なファイル: `python tools/agentkit.py freshness`
-- CI(`.github/workflows/kit-health.yml`): プッシュとプルリクエストごとにテストと `check` を実行し、毎週 freshness を確認して期限切れのファイルがあれば Issue を作成します。
+- 再検証が必要なファイルと、スキャン時期を迎えた tech radar の項目: `python tools/agentkit.py freshness`
+- CI(`.github/workflows/kit-health.yml`): プッシュとプルリクエストごとにテストと `check` を実行し、毎週 freshness を確認して、ファイルや tech radar の項目に期限切れがあれば Issue を作成します。
 - 進化の手順全体: [evolution/README.md](../../core/wiki/evolution/README.md)
 
 ## ライセンス

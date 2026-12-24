@@ -1,6 +1,10 @@
 """Tests for tools/agentkit.py. Run: python -m unittest discover -s tools/tests -v"""
 from __future__ import annotations
 
+import contextlib
+import datetime as dt
+import io
+import os
 import re
 import shutil
 import subprocess
@@ -8,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS))
@@ -36,6 +41,52 @@ class FrontmatterTests(unittest.TestCase):
         meta, body = agentkit.parse_frontmatter("# Title\n")
         self.assertIsNone(meta)
         self.assertEqual(body, "# Title\n")
+
+    def problems(self, block: str) -> list[str]:
+        problems: list[str] = []
+        meta, _ = agentkit.parse_frontmatter(f"---\n{block}\nlast: x\n---\n", problems)
+        self.assertEqual(meta["last"], "x", "reading goes on after a problem")
+        return problems
+
+    def test_forms_that_are_read(self) -> None:
+        for block in ("a: b", "a: \"b: c\"", "a: 'it''s'", "a: [b, \"c, d\"]", "a:\n  - b\n  - \"c\"", "a:\n- b\n- c",
+                      "a:   # why\n  - b", "# note\n\na: b", "a:", "작성일: 2026-01-01", "last updated: b", "1st: b", "a.b : c",
+                      "a:b"):
+            with self.subTest(block=block):
+                self.assertEqual(self.problems(block), [])
+        self.assertEqual(agentkit.parse_frontmatter("---\na:  # why\n- b\n- c\n---\n")[0], {"a": ["b", "c"]})
+        self.assertEqual(agentkit.parse_frontmatter("---\nlast updated : b: c\n작성일: d\n---\n")[0],
+                         {"last updated": "b: c", "작성일": "d"})
+
+    def test_forms_that_are_not_read_are_reported_once_per_key(self) -> None:
+        cases = (("a: >-\n  b\n  c: d\n  - e", "line 2: 'a' starts a block scalar"),
+                 ("a: |\n  b\n\n  c", "line 2: 'a' starts a block scalar"),
+                 ("a: |2+\n    b", "line 2: 'a' starts a block scalar"),
+                 ("a:\n  - >\n    b\n  - c", "line 3: 'a' starts a block scalar"),
+                 ("a: b\n  c\n  d", "line 3: 'a' continues on this line"),
+                 ("a: b\n  - c", "line 3: 'a' continues on this line"),
+                 ("a:\n  b: c\n  d: e", "line 3: 'a' continues on this line"),
+                 ("a: \"b\n  c\"", "line 2: 'a' opens with `\"` but the line does not end with `\"`"),
+                 ("a: [b,\n  c]", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a: [\"b\"]  # c", "line 2: 'a' opens with `[` but the line does not end with `]`"),
+                 ("a b", 'line 2: "a b" is not `key: value`'),
+                 ("a: b\n- c", 'line 3: "- c" is not `key: value`'),
+                 ("a: b\n- c: d", 'line 3: "- c: d" is not `key: value`'),
+                 ('"a": b', 'line 2: "\\"a\\": b" is not `key: value`'),
+                 ("see https://e.com", 'line 2: "see https://e.com" is not `key: value`'),
+                 ("a: b\na: c", "line 3: 'a' appears a second time"))
+        for block, expected in cases:
+            with self.subTest(block=block):
+                problems = self.problems(block)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith(f"frontmatter {expected}"), problems[0])
+
+
+class PathTests(unittest.TestCase):
+    def test_a_path_on_another_drive_stays_absolute(self) -> None:
+        self.assertEqual(agentkit.rel(TOOLS / "agentkit.py", agentkit.KIT_ROOT), "tools/agentkit.py")
+        with mock.patch.object(agentkit.os.path, "relpath", side_effect=ValueError("path is on mount 'D:', start on mount 'C:'")):
+            self.assertEqual(agentkit.rel(agentkit.KIT_ROOT, Path(tempfile.gettempdir())), agentkit.KIT_ROOT.as_posix())
 
 
 class LinkTests(unittest.TestCase):
@@ -92,6 +143,16 @@ class SkillListTests(unittest.TestCase):
         self.assertEqual(agentkit.without_skills(body, {"a", "b", "c"}), "# A\n\n## Output\n- x\n")
         self.assertEqual(agentkit.without_skills(body, set()), body)
         self.assertEqual(agentkit.without_skills("# A\n", {"a"}), "# A\n")
+
+
+class SkillArrowTests(unittest.TestCase):
+    def test_only_a_bullet_whose_one_arrow_leads_to_absent_skills_goes(self) -> None:
+        kept = ["- A → `here`.", "- B, not `gone` → report it.", "- C → `gone` or `here`.", "- D → `gone`; E → the owner.",
+                "- F `gone`."]
+        body = "# T\n\n## Do Not Use When\n{}\n\n## Steps\n1. X → `gone`\n"
+        text = body.format("\n".join([kept[0], "- G `here` → `gone`.", "- H → `gone`, then `away`.", *kept[1:]]))
+        self.assertEqual(agentkit.without_arrows(text, {"gone", "away"}), body.format("\n".join(kept)))
+        self.assertEqual(agentkit.without_arrows(text, set()), text)
 
 
 class ReleaseTagTests(unittest.TestCase):
@@ -173,6 +234,66 @@ class ProfileUpdateNoticeTests(unittest.TestCase):
         self.assertEqual(agentkit.toml_value({"README.md": "docs/{locale}/README.md"}),
                          '{ "README.md" = "docs/{locale}/README.md" }')
         self.assertEqual(agentkit.toml_value(0), "0")
+
+
+class ProfileShapeTests(unittest.TestCase):
+    TEMPLATE = agentkit.CORE / "templates" / "project" / "profile.toml"
+
+    def shape(self, text: str) -> agentkit.Report:
+        report = agentkit.Report()
+        schema = agentkit.profile_schema(agentkit.tomllib.loads(self.TEMPLATE.read_text(encoding="utf-8")))
+        agentkit.check_profile_shape(report, agentkit.tomllib.loads(text), schema)
+        return report
+
+    def test_template_and_project_named_entries_fit(self) -> None:
+        own = ('[commands]\ntest_editmode = "unity"\n[stack_paths]\npython = ["src/**"]\n[models.claude]\ndeep = "opus"\n'
+               '[bindings.x]\npaths = ["a/**"]\nstacks = []\ncommands = ["test"]\nnotes = "n"\ntools.claude = ["mcp__x__*"]\n'
+               '[[release.packages]]\nname = "a"\nversion_file = "b"\nchangelog = "c"\ntag_pattern = "a/v{version}"\n')
+        for text in (self.TEMPLATE.read_text(encoding="utf-8"), own, ""):
+            report = self.shape(text)
+            self.assertEqual((report.errors, report.warnings), ([], []))
+
+    def test_template_shows_every_key_of_the_open_parts(self) -> None:
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        for key in (*agentkit.PROFILE_OPEN["bindings"]["*"], *agentkit.PROFILE_OPEN["release"]["packages"][0]):
+            self.assertRegex(text, rf"(?m)^# {key}\b[.\w]* = ")
+        for section in agentkit.PROFILE_OPEN:
+            self.assertRegex(text, rf"(?m)^(# )?\[+{section}\b")
+
+    def test_unknown_keys_and_sections_are_warnings(self) -> None:
+        cases = (('[policy]\nintegration_brnch = "develop"',
+                  "profile policy.integration_brnch: the kit does not read this key; did you mean 'integration_branch'?"),
+                 ('[hostng]\nplatform = "github"', "profile [hostng]: the kit does not read this section; did you mean 'hosting'?"),
+                 ('[docs]\nlocales = ["ko"]', "profile docs.locales: the kit does not read this key"),   # Close to nothing
+                 ('[bindings.x]\npath = ["a/**"]',
+                  "profile bindings.x.path: the kit does not read this key; did you mean 'paths'?"),
+                 ('[[release.packages]]\nversion = "a"', "profile release.packages[0].version: the kit does not read this key"),
+                 ("qqq = 1", "profile qqq: the kit does not read this key"))
+        for text, expected in cases:
+            with self.subTest(text=text):
+                report = self.shape(text)
+                self.assertEqual(report.errors, [])
+                self.assertEqual(len(report.warnings), 1, report.warnings)
+                self.assertEqual(report.warnings[0], expected)
+
+    def test_values_of_another_type_are_errors(self) -> None:
+        cases = (('[policy]\nissue_first = "false"', 'policy.issue_first: must be true or false, without quotes, not "false"'),
+                 ('[policy]\nmax_parallel_units = "2"', 'policy.max_parallel_units: must be a whole number, without quotes, not "2"'),
+                 ("[policy]\nmax_parallel_units = true", "policy.max_parallel_units: must be a whole number, without quotes, not true"),
+                 ("[hosting]\nplatform = false", "hosting.platform: must be a string, not false"),
+                 ('[agents]\nenabled = "*"', 'agents.enabled: must be a list of strings, not "*"'),
+                 ("[hosting]\narea_labels = [1]", "hosting.area_labels: must be a list of strings, not [1]"),
+                 ('[commands]\nown = ["a"]', 'commands.own: must be a string, not ["a"]'),
+                 ('[stack_paths]\npython = "src/**"', 'stack_paths.python: must be a list of strings, not "src/**"'),
+                 ('[bindings.x]\npaths = "a/**"', 'bindings.x.paths: must be a list of strings, not "a/**"'),
+                 ('[bindings]\nx = ["a"]', 'bindings.x: must be a table, not ["a"]'),
+                 ("[models.claude]\ndeep = 1", "models.claude.deep: must be a string, not 1"),
+                 ('[release]\npackages = ["a"]', "release.packages: must be a list of tables, each under its own [[release.packages]]"),
+                 ("policy = 1", "policy: must be a table, not 1"))
+        for text, expected in cases:
+            with self.subTest(text=text):
+                report = self.shape(text)
+                self.assertEqual((report.errors, report.warnings), ([f"profile {expected}"], []))
 
 
 class OverlayTemplateTests(unittest.TestCase):
@@ -357,6 +478,57 @@ class KitRepositoryTests(unittest.TestCase):
         self.assertIn("core/wiki/README.md: missing frontmatter 'reviewed'", missing)
         self.assertFalse([e for e in missing if e.startswith(".ai/project/")], missing)
 
+    def test_radar_items_past_their_interval_are_overdue(self) -> None:
+        parse_table = agentkit.parse_table
+
+        def watchlist(*items: list[str]):
+            return mock.patch.object(agentkit, "parse_table",
+                                     lambda path, name: list(items) if name == "watchlist" else parse_table(path, name))
+
+        def freshness(day: str, show_all: bool = False) -> tuple[int, list[str]]:
+            """The exit code and the radar lines of `freshness --strict` on a day."""
+            out = io.StringIO()
+            with mock.patch.object(agentkit, "today", lambda: dt.date.fromisoformat(day)), contextlib.redirect_stdout(out):
+                code = agentkit.cmd_freshness(agentkit.Kit(agentkit.KIT_ROOT), show_all, True, False)
+            return code, [line for line in out.getvalue().split("\n") if "tech radar" in line]
+
+        with watchlist(["Some CLI", "tool", "2020-01-01", "30"], ["Some standard", "standard", "2020-01-01", "90"]):
+            self.assertEqual(freshness("2020-01-31"), (0, ["0 overdue of 2 tech radar item(s)"]), "due, not yet overdue")
+            self.assertEqual(freshness("2020-02-01"), (1, ["OVERDUE  due 2020-01-31  30 days   tech radar: Some CLI",
+                                                           "1 overdue of 2 tech radar item(s) (run kit-trend-scan)"]))
+            self.assertIn("ok       due 2020-03-31  90 days   tech radar: Some standard", freshness("2020-02-01", True)[1])
+        for row in (["Some CLI", "tool", "2020-02-30", "30"], ["Some CLI", "tool", "2020-01-01", "monthly"], ["Some CLI"]):
+            with self.subTest(row=row), watchlist(row):
+                report = agentkit.Report()
+                agentkit.validate(agentkit.Kit(agentkit.KIT_ROOT), report)
+                self.assertEqual([e.split(" must ")[0] for e in report.errors],
+                                 ["core/wiki/evolution/tech-radar.md: watchlist item 'Some CLI'"])
+                with self.assertRaisesRegex(SystemExit, "watchlist item 'Some CLI'"):
+                    freshness("2020-01-31")
+
+    def test_a_break_in_a_marked_table_stops_the_command(self) -> None:
+        marker, head, line, first, second = "<!-- agentkit:table t -->", "| Item | Days |", "|---|---|", "| `a` | 1 |", "| b | 2 |"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "page.md"
+
+            def rows(*lines: str) -> list[list[str]]:
+                path.write_text("\n".join(["# Page", *lines]), encoding="utf-8")
+                return agentkit.parse_table(path, "t")
+
+            whole = [["a", "1"], ["b", "2"]]
+            self.assertEqual(rows(marker, "", head, line, first, second, "", "Text.", "", "| x | y |"), whole)
+            self.assertEqual(rows(marker, head, line, first, second), whole)
+            for name, number, lines in [
+                ("text before the table", 3, [marker, "Text.", "", head, line, first, second]),
+                ("first row without its bar", 5, [marker, head, line, first[2:], second]),
+                ("later row without its bar", 6, [marker, head, line, first, second[2:]]),
+                ("blank line inside", 7, [marker, head, line, first, "", second]),
+            ]:
+                with self.subTest(name), self.assertRaisesRegex(SystemExit, f"table 't' in .* breaks at line {number}:"):
+                    rows(*lines)
+            with self.assertRaisesRegex(SystemExit, "table 't' in .* has no rows"):
+                rows(marker, head, line, "", "Text.")
+
     def test_impossible_review_dates_are_errors(self) -> None:
         kit = agentkit.Kit(agentkit.KIT_ROOT)
         page = next(doc for doc in kit.pages if doc.origin == "core")
@@ -373,15 +545,20 @@ class KitRepositoryTests(unittest.TestCase):
         self.assertEqual([e.split(":")[0] for e in report.errors], ["core/START.md"])
         self.assertEqual(sorted(w.split(":")[0] for w in report.warnings), [".ai/project/lessons.md", "AGENTS.md"])
 
-    def test_platform_must_be_github_or_none(self) -> None:
-        for value, ok in (("github", True), ("none", True), ("gitlab", False), ("", False), ("None", False)):
-            with self.subTest(platform=value):
-                kit = agentkit.Kit(agentkit.KIT_ROOT)
-                kit.profile["hosting"]["platform"] = value
-                report = agentkit.Report()
-                agentkit.validate_profile(kit, report)
-                errors = [e for e in report.errors if e.startswith("profile hosting.platform:")]
-                self.assertEqual(errors, [] if ok else [f'profile hosting.platform: "{value}" is not one of "github", "none"'])
+    def test_keys_with_fixed_values(self) -> None:
+        cases = (("hosting", "platform", ("github", "none"), ("gitlab", "", "None")),
+                 ("policy", "commit_convention", ("conventional", "none"), ("convetional", "")),
+                 ("policy", "review_gate", ("all", "non-trivial", "none"), ("sometimes", "nontrivial", "")))
+        for section, key, allowed, refused in cases:
+            for value in (*allowed, *refused):
+                with self.subTest(key=key, value=value):
+                    kit = agentkit.Kit(agentkit.KIT_ROOT)
+                    kit.profile[section][key] = value
+                    report = agentkit.Report()
+                    agentkit.validate_profile(kit, report)
+                    choices = ", ".join(f'"{choice}"' for choice in allowed)
+                    self.assertEqual([e for e in report.errors if e.startswith(f"profile {section}.{key}:")],
+                                     [] if value in allowed else [f'profile {section}.{key}: "{value}" is not one of {choices}'])
 
     def test_new_core_scaffolds_keep_freshness_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -400,6 +577,28 @@ class KitRepositoryTests(unittest.TestCase):
                     meta, _ = agentkit.parse_frontmatter(path.read_text(encoding="utf-8"))
                     self.assertTrue({"volatility", "reviewed"} <= set(meta), path)
 
+    def test_duplicate_core_names_are_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for part in ("core", "tools"):
+                shutil.copytree(agentkit.KIT_ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
+            for kind, first, second in (("agents", "quality", "governance"), ("stacks", "languages", "frameworks")):
+                name = "code-reviewer.md" if kind == "agents" else "python.md"
+                shutil.copy(root / "core" / kind / first / name, root / "core" / kind / second / name)
+            result = run(root / "tools" / "agentkit.py", "check", cwd=root)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("error: core/agents/quality/code-reviewer.md: duplicate agent name 'code-reviewer' "
+                          "(also core/agents/governance/code-reviewer.md)", result.stdout)
+            self.assertIn("error: core/stacks/languages/python.md: duplicate stack pack id 'python' "
+                          "(also core/stacks/frameworks/python.md)", result.stdout)
+
+    def test_carries_mark_matches_what_the_renderer_writes(self) -> None:
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        kit.profile["tools"]["targets"] = ["claude", "codex", "copilot", "grok", "gemini", "antigravity"]
+        for relpath, content in agentkit.Renderer(kit).render().files.items():
+            text = content if isinstance(content, str) else content.decode("utf-8")
+            self.assertEqual(agentkit.carries_mark(relpath), agentkit.GEN_MARK in text, relpath)
+
     def test_kit_repository_renders_its_own_skills(self) -> None:
         files = agentkit.Renderer(agentkit.Kit(agentkit.KIT_ROOT)).render().files
         self.assertIn(".claude/skills/kit-stack-add/SKILL.md", files)
@@ -416,7 +615,7 @@ class InstallTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def install(self, tools: str = "claude,codex,copilot,cursor,gemini") -> subprocess.CompletedProcess[str]:
+    def install(self, tools: str = "claude,codex,copilot,grok,gemini,antigravity") -> subprocess.CompletedProcess[str]:
         return run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
 
     def bind(self) -> None:
@@ -438,6 +637,8 @@ class InstallTests(unittest.TestCase):
                         ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-commit/SKILL.md",
                         ".agents/skills/git-commit/SKILL.md", ".claude/rules/stack-typescript.md",
                         ".github/instructions/stack-react.instructions.md", ".cursor/rules/stack-react.mdc",
+                        ".cursor/agents/web-frontend-engineer.md",
+                        ".agents/agents/web-frontend-engineer.md", ".agents/rules/stack-react.md",
                         ".ai/generated/catalog.md", ".ai/project/profile.toml", ".claude/skills/translate/SKILL.md"]:
             self.assertTrue((self.project / relpath).exists(), relpath)
         self.assertFalse((self.project / ".ai" / "project" / "wiki" / "glossary.md").exists(), "install never copies the glossary")
@@ -460,6 +661,18 @@ class InstallTests(unittest.TestCase):
         self.assertIn('\ntools: ["read", "search", "execute", "web", "agent"]\n',
                       (copilot_agents / "orchestrator.agent.md").read_text(encoding="utf-8"))
         self.assertNotIn("\ntools:", (copilot_agents / "web-frontend-engineer.agent.md").read_text(encoding="utf-8"))
+        antigravity_agents = self.project / ".agents" / "agents"
+        self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message"]\n',
+                      (antigravity_agents / "code-reviewer.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message", "invoke_subagent"]\n',
+                      (antigravity_agents / "orchestrator.md").read_text(encoding="utf-8"))
+        self.assertNotIn("\ntools:", (antigravity_agents / "web-frontend-engineer.md").read_text(encoding="utf-8"))
+        # Grok Build documents no tool list for a subagent, only a key that keeps it from writing.
+        grok_agents = self.project / ".cursor" / "agents"
+        for name, read_only in (("code-reviewer", True), ("orchestrator", True), ("web-frontend-engineer", False)):
+            frontmatter = (grok_agents / f"{name}.md").read_text(encoding="utf-8").split("---\n")[1]
+            self.assertEqual("\nreadonly: true\n" in frontmatter, read_only, name)
+            self.assertNotIn("tools:", frontmatter, name)
         gitignore = (self.project / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".ai/tasks/", gitignore)
         self.assertIn(".worktrees/", gitignore)
@@ -477,6 +690,38 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("This role is read-only",
                          (self.project / ".github" / "agents" / "code-reviewer.agent.md").read_text(encoding="utf-8"))
 
+    def test_claude_rules_exclude_copilot_only_when_it_has_its_own_copy(self) -> None:
+        self.install("claude,copilot")
+        self.bind()
+        page = self.project / ".ai" / "project" / "wiki" / "rules" / "packages.md"
+        page.parent.mkdir(parents=True)
+        page.write_text('---\nowns: "Rules for package code"\napplies_to: ["Packages/**", "Tools/**"]\n---\n\n# Packages\n\n'
+                        "Keep runtime code free of editor APIs.\n", encoding="utf-8")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        rules, instructions = self.project / ".claude" / "rules", self.project / ".github" / "instructions"
+
+        def frontmatter(path: Path) -> list[str]:
+            return path.read_text(encoding="utf-8").split("---\n")[1].splitlines()
+
+        # Stack packs and project pages with `applies_to` render through the same rule files.
+        names = {"stack-typescript", "stack-react", "project-packages"}
+        for targets, excluded in (('["claude", "copilot"]', True), ('["claude"]', False), ('["claude", "grok"]', False)):
+            with self.subTest(targets=targets):
+                profile.write_text(re.sub(r"(?m)^targets = .*$", f"targets = {targets}", profile.read_text(encoding="utf-8")),
+                                   encoding="utf-8")
+                result = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual({path.stem for path in rules.glob("*.md")}, names)
+                for name in names:
+                    self.assertEqual('excludeAgent: "cloud-agent"' in frontmatter(rules / f"{name}.md"), excluded, name)
+                self.assertEqual(frontmatter(rules / "project-packages.md")[:3],
+                                 ["paths:", '  - "Packages/**"', '  - "Tools/**"'])
+                # Copilot's own copy stays, and no agent is kept out of it.
+                copies = {path.name.removesuffix(".instructions.md"): frontmatter(path)
+                          for path in instructions.glob("*.instructions.md")}
+                self.assertEqual(set(copies), names if excluded else set())
+                self.assertFalse([name for name, lines in copies.items() if any("excludeAgent" in line for line in lines)])
+
     def set_switches(self, issue_first: bool, worktrees: bool, platform: str, extra: str = "") -> None:
         """Rewrite the profile from its installed form with these switches set explicitly, so tests do not depend
         on the template defaults."""
@@ -491,21 +736,23 @@ class InstallTests(unittest.TestCase):
         self.install()
         lifecycle = "[request-lifecycle.md](.ai/kit/core/wiki/operating-model/request-lifecycle.md)"
         git_workflow = "[git-workflow.md](.ai/kit/core/wiki/workflows/git-workflow.md)"
+        exceptions = "an urgent fix uses the release branch instead, and a stacked unit starts from the branch it builds on"
         cases = [
             ((True, True, "github"),
-             f"- Each unit: issue first, its own worktree from the integration branch, pull request back into it — {lifecycle}",
+             f"- Each unit: issue first, its own worktree from the integration branch, pull request back into it; "
+             f"{exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch or edit files in the main checkout — {git_workflow}"),
             ((True, False, "github"),
              "- Each unit: issue first, its own task branch (in its own worktree when units run at the same time) from the "
-             f"integration branch, pull request back into it — {lifecycle}",
+             f"integration branch, pull request back into it; {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch — {git_workflow}"),
             ((True, True, "none"),
              "- Each unit: its own worktree from the integration branch, merged back with a recorded merge commit after "
-             f"the user approves («Scaling The Order») — {lifecycle}",
+             f"the user approves («Scaling The Order»); {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch or edit files in the main checkout — {git_workflow}"),
             ((False, False, "none"),
              "- Each unit: its own task branch (in its own worktree when units run at the same time) from the integration "
-             f"branch, merged back with a recorded merge commit after the user approves («Scaling The Order») — {lifecycle}",
+             f"branch, merged back with a recorded merge commit after the user approves («Scaling The Order»); {exceptions} — {lifecycle}",
              f"- Never commit directly to a protected branch — {git_workflow}"),
         ]
         for switches, unit_line, commit_line in cases:
@@ -643,9 +890,77 @@ class InstallTests(unittest.TestCase):
                          encoding="utf-8")
         self.assertIn("unknown scope 'anywhere'", run(self.script, "check", cwd=self.project).stdout)
 
+    def skill_folders(self, name: str) -> list[str]:
+        return [r for r in (".claude/skills", ".agents/skills", ".github/skills") if (self.project / r / name / "SKILL.md").exists()]
+
+    def test_opt_in_skill_is_rendered_only_when_named_and_only_for_its_targets(self) -> None:
+        self.install()
+        arrow = "→ `github-issue-board`"
+        triage = {}
+        for enabled, folders in (('["*"]', []), ('["@github"]', []), ('["*", "github-issue-board"]', [".claude/skills"])):
+            with self.subTest(enabled=enabled):
+                self.set_switches(True, True, "github", f"\n[skills]\nenabled = {enabled}\n")
+                sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 0, sync.stdout)
+                self.assertNotIn("github-issue-board", sync.stdout)
+                self.assertEqual(self.skill_folders("github-issue-board"), folders)
+                for root in (".claude/skills", ".agents/skills"):
+                    triage[enabled, root] = (self.project / root / "github-issue-triage" / "SKILL.md").read_text(encoding="utf-8")
+                    self.assertEqual(arrow in triage[enabled, root], root in folders)
+                catalog = (self.project / ".ai" / "generated" / "catalog.md").read_text(encoding="utf-8")
+                self.assertEqual("github-issue-board/SKILL.md) (only for claude) |" in catalog, bool(folders))
+        for name in ("build_board.py", "board.html"):
+            self.assertEqual((self.project / ".claude" / "skills" / "github-issue-board" / name).read_bytes(),
+                             (agentkit.CORE / "skills" / "github-issue-board" / name).read_bytes())
+        # Nothing else about the triage skill depends on the board.
+        source = (agentkit.CORE / "skills" / "github-issue-triage" / "SKILL.md").read_text(encoding="utf-8")
+        bullet = next(line for line in source.split("\n") if arrow in line)
+        off, on = triage['["*"]', ".claude/skills"], triage['["*", "github-issue-board"]', ".claude/skills"]
+        self.assertEqual(off, on.replace(bullet + "\n", ""))
+        self.assertEqual(triage['["*"]', ".agents/skills"], triage['["*", "github-issue-board"]', ".agents/skills"])
+
+    def test_skill_for_other_targets_is_left_out_with_a_warning(self) -> None:
+        self.install("codex,copilot")
+        self.set_switches(True, True, "github", '\n[skills]\nenabled = ["*", "github-issue-board"]\n')
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertIn("profile [skills].enabled: 'github-issue-board' is not rendered, since it is only for claude", sync.stdout)
+        self.assertEqual(self.skill_folders("github-issue-board"), [])
+        self.assertEqual(self.skill_folders("github-issue-triage"), [".agents/skills"])
+
+    def test_skill_targets_choose_the_folder(self) -> None:
+        self.install("claude,copilot")
+        self.assertEqual(run(self.script, "new", "skill", "demo", "--category", "docs", cwd=self.project).returncode, 0)
+        skill = self.project / ".ai" / "project" / "skills" / "demo" / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        for field, folders, problem in (
+                ("targets: [copilot]", [".github/skills"], ""), ("targets: [claude, copilot]", [".claude/skills"], ""),
+                ("targets: [codex]", [], "not rendered, since it is only for codex"),
+                ("targets: [grok]", None, "targets must list one or more of claude, codex, copilot, antigravity"),
+                ("targets: []", None, "targets must list one or more of"),
+                ("targets: claude", None, "frontmatter 'targets' must be a list"),
+                ("scope: opt-in", None, "scope 'opt-in' is for core skills")):
+            with self.subTest(field=field):
+                skill.write_text(text.replace("category: docs\n", f"category: docs\n{field}\n"), encoding="utf-8")
+                sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 1 if folders is None else 0, sync.stdout)
+                self.assertIn(problem, sync.stdout)
+                if folders is not None:
+                    self.assertEqual(self.skill_folders("demo"), folders)
+        skill.write_text(text.replace("category: docs\n", "category: docs\ntargets: [claude]\n"), encoding="utf-8")
+        card = self.project / ".ai" / "project" / "agents" / "demo-reviewer.md"
+        card.parent.mkdir()
+        card.write_text('---\nname: demo-reviewer\nextends: code-reviewer\ndescription: "Reviews the demo. Use when it changed."\n---\n\n'
+                        "# Demo Reviewer\n\n## Skills\n\n- `demo`\n", encoding="utf-8")
+        self.assertIn("demo-reviewer.md: 'Skills' names 'demo', which has 'targets'",
+                      run(self.script, "check", cwd=self.project).stdout)
+
     def test_overlay_freshness_fields_are_optional(self) -> None:
         self.install()
         self.assertNotIn(".ai/project/", run(self.script, "freshness", "--all", cwd=self.project).stdout)
+        kit_files = run(self.script, "freshness", "--all", "--kit", cwd=self.project).stdout
+        self.assertIn("core/wiki/evolution/tech-radar.md", kit_files)
+        self.assertNotIn("tech radar", kit_files, "an installed radar is read-only, so its scans are not due here")
         overlay = self.project / ".ai" / "project"
         (overlay / "wiki" / "plain.md").write_text('---\nowns: "Plain facts"\n---\n\n# Plain\n\nA fact.\n', encoding="utf-8")
         (overlay / "wiki" / "old.md").write_text('---\nowns: "Old facts"\nvolatility: evolving\nreviewed: 2020-01-01\n---\n\n'
@@ -709,6 +1024,38 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("kit file edited locally", result.stdout)
 
+    def test_added_kit_files_fail_check_and_stop_the_update(self) -> None:
+        self.install()
+        core = self.project / ".ai" / "kit" / "core"
+        # Python, an operating system, or an editor leaves these; they are not kit files.
+        for leftover in ("tools/__pycache__/agentkit.cpython-312.pyc", "core/.DS_Store", "core/._START.md", "core/Desktop.ini",
+                         "core/.directory", "core/.START.md.swp", "core/START.md~"):
+            (core.parent / leftover).parent.mkdir(exist_ok=True)
+            (core.parent / leftover).write_bytes(b"\x00")
+        clean = run(self.script, "check", cwd=self.project)
+        self.assertEqual(clean.returncode, 0, clean.stdout)
+        card = core / "agents" / "quality" / "my-gate.md"
+        card.write_text((core / "agents" / "quality" / "code-reviewer.md").read_text(encoding="utf-8")
+                        .replace("name: code-reviewer", "name: my-gate"), encoding="utf-8")
+        page = core / "wiki" / "principles" / "my-rule.md"
+        page.write_text('---\nowns: "A rule"\nvolatility: stable\nreviewed: 2026-01-01\n---\n\n# My Rule\n', encoding="utf-8")
+        draft = core / "wiki" / "drafts~" / "my-draft.md"   # Only a file name that ends in `~` marks an editor's copy.
+        draft.parent.mkdir()
+        shutil.copyfile(page, draft)
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        for command in (("check",), ("update", "--from", str(agentkit.KIT_ROOT))):
+            with self.subTest(command=command[0]):
+                result = run(self.script, *command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual(re.findall(r"kit file added locally: (\S+)", result.stdout),
+                                 [path.relative_to(self.project).as_posix() for path in (card, draft, page)])
+        self.assertIn("update aborted", result.stdout)
+        self.assertNotIn("kit updated", result.stdout)
+        for path in (card, draft, page):
+            path.unlink()
+        result = run(self.script, "update", "--from", str(agentkit.KIT_ROOT), cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_check_reports_malformed_start_conditions(self) -> None:
         self.install()
         start = self.project / ".ai" / "kit" / "core" / "START.md"
@@ -725,6 +1072,281 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout)
         self.assertIn("installed, adoption needed", result.stdout)
         self.assertEqual((self.project / "AGENTS.md").read_text(encoding="utf-8"), "# Hand-written rules\n")
+
+    def test_sync_refuses_to_overwrite_a_hand_written_file_that_replaced_a_generated_one(self) -> None:
+        self.install()
+        claude_md = self.project / "CLAUDE.md"
+        agent = self.project / ".codex" / "agents" / "code-reviewer.toml"
+        # Not UTF-8 on purpose: a file from another editor must be protected, not crash the command.
+        written = {claude_md: b"# My own rules\n", agent: "# \uaddc\uce59\n".encode("cp949")}
+        for path, content in written.items():
+            path.write_bytes(content)
+        for command, code in (("check", 1), ("sync", 2)):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                wanted = ("hand-written file at a generated path: {}" if command == "check"
+                          else "refusing to overwrite hand-written file {}")
+                for path, content in written.items():
+                    self.assertIn(wanted.format(path.relative_to(self.project).as_posix()), result.stdout)
+                    self.assertEqual(path.read_bytes(), content)
+        claude_md.unlink()
+        agent.write_bytes(b"")  # an interrupted write leaves nothing to protect
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        self.assertIn("@AGENTS.md", claude_md.read_text(encoding="utf-8"))
+
+    def test_sync_keeps_a_hand_written_file_it_no_longer_generates(self) -> None:
+        self.install("claude,codex,gemini")
+        gemini_md = self.project / "GEMINI.md"
+        gemini_md.write_text("# My own rules\n", encoding="utf-8")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        text = profile.read_text(encoding="utf-8")
+        self.assertIn('targets = ["claude", "codex", "gemini"]', text)
+        profile.write_text(text.replace('targets = ["claude", "codex", "gemini"]', 'targets = ["claude"]'), encoding="utf-8")
+        self.assertIn("hand-written file still listed as generated: GEMINI.md", run(self.script, "check", cwd=self.project).stdout)
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertIn("kept hand-written file GEMINI.md", sync.stdout)
+        self.assertIn("unmanaged instruction file GEMINI.md", sync.stdout)
+        self.assertEqual(gemini_md.read_text(encoding="utf-8"), "# My own rules\n")
+        self.assertFalse((self.project / ".codex").exists(), "sync still removes the files it generated")
+        self.assertFalse((self.project / ".agents").exists(), "sync still removes the files it generated")
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+
+    def test_antigravity_gets_rules_agents_and_skills_in_its_own_format(self) -> None:
+        self.install("copilot,antigravity")
+        self.bind()
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        profile.write_text(profile.read_text(encoding="utf-8") + '\n[models.antigravity]\nstandard = "flash"\n', encoding="utf-8")
+        page = self.project / ".ai" / "project" / "wiki" / "rules" / "packages.md"
+        page.parent.mkdir(parents=True)
+        page.write_text('---\nowns: "Rules for package code"\napplies_to: ["Packages/**", "Tools/**/*.{cs,{uxml,uss}}"]\n---\n\n# Packages\n\n'
+                        "Keep runtime code free of editor APIs.\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertNotIn("unmanaged instruction file", check.stdout)
+        # It drops a rule file that does not start with frontmatter holding a valid `trigger`, without saying so.
+        rules = self.project / ".agents" / "rules"
+        self.assertEqual({path.name for path in rules.iterdir()}, {"stack-typescript.md", "stack-react.md", "project-packages.md"})
+        # It splits `globs` at commas, so a brace group is written out as one pattern per alternative.
+        self.assertTrue((rules / "project-packages.md").read_text(encoding="utf-8").startswith(
+            '---\ntrigger: glob\nglobs: "Packages/**, Tools/**/*.cs, Tools/**/*.uxml, Tools/**/*.uss"\ndescription: "Rules for package code"\n---\n<!-- agentkit:generated'))
+        engineer = (self.project / ".agents" / "agents" / "web-frontend-engineer.md").read_text(encoding="utf-8")
+        self.assertTrue(engineer.startswith("---\nname: web-frontend-engineer\ndescription: \""), engineer[:80])
+        self.assertIn('\nmodel: "flash"\n', engineer.split("---\n")[1])
+        self.assertNotIn("which this tool loads into your context", engineer)
+        # Copilot reads `.agents/skills/` too, so it gets no copy of its own.
+        self.assertTrue((self.project / ".agents" / "skills" / "git-commit" / "SKILL.md").exists())
+        self.assertFalse((self.project / ".github" / "skills").exists())
+
+    def test_every_stack_pack_fits_into_an_antigravity_rule_file(self) -> None:
+        self.install("antigravity")
+        kit = agentkit.Kit(self.project)
+        kit.profile["stacks"] = {"active": sorted(kit.stacks)}
+        # The project's own globs replace the pack's, so a pack without any is rendered too.
+        kit.profile["stack_paths"] = {stack: ["**/*"] for stack in kit.stacks if not kit.stack_paths(stack)}
+        files = agentkit.Renderer(kit).render().files
+        sizes = {name: len(text.encode("utf-8")) for name, text in files.items() if name.startswith(".agents/rules/stack-")}
+        self.assertEqual(len(sizes), len(kit.stacks))
+        # Antigravity cuts a rule file off at 24,000 bytes («Tool Notes» in tool-adapters.md).
+        self.assertEqual({name: size for name, size in sizes.items() if size > 24_000}, {})
+
+    def test_grok_agents_carry_their_tier_model_and_read_only_key(self) -> None:
+        self.install("grok")
+        self.bind()
+        card = self.project / ".ai" / "project" / "agents" / "package-reviewer.md"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text('---\nname: package-reviewer\ndescription: "Reviews package changes. Use when package code is ready."\n'
+                        "department: quality\nextends: code-reviewer\n---\n\n# Package Reviewer\n\n## Owns\n\n- Package reviews.\n",
+                        encoding="utf-8")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        profile.write_text(profile.read_text(encoding="utf-8")
+                           + '\n[bindings.code-reviewer]\ntools.grok = ["x"]\n\n[models.grok]\nstandard = "grok-4.7[effort=high]"\n',
+                           encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertNotIn("unmanaged instruction file", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.grok: has no effect", check.stdout)
+        agents = self.project / ".cursor" / "agents"
+        engineer = (agents / "web-frontend-engineer.md").read_text(encoding="utf-8")
+        self.assertTrue(engineer.startswith("---\nname: web-frontend-engineer\ndescription: \""), engineer[:80])
+        self.assertIn('\nmodel: "grok-4.7[effort=high]"\n', engineer.split("---\n")[1])
+        self.assertNotIn("which this tool loads into your context", engineer)
+        # A project card takes `access` from the core card it extends.
+        self.assertIn("\nreadonly: true\n", (agents / "package-reviewer.md").read_text(encoding="utf-8").split("---\n")[1])
+        self.assertFalse((self.project / ".grok").exists(), "the docs give no format for an agent file of the terminal")
+        self.assertFalse((self.project / ".cursor" / "skills").exists())
+
+    def test_renamed_target_names_the_new_name_and_keeps_its_files(self) -> None:
+        self.install("claude,grok")
+        self.bind()
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        rule = self.project / ".cursor" / "rules" / "stack-react.mdc"
+        before = rule.read_bytes()
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        current = profile.read_text(encoding="utf-8")
+        self.assertIn('targets = ["claude", "grok"]', current)
+        # The profile of a project that installed the target under its former name.
+        profile.write_text(current.replace('targets = ["claude", "grok"]', 'targets = ["claude", "cursor"]')
+                           + '\n[bindings.code-reviewer]\ntools.cursor = ["x"]\n\n[models.cursor]\nstandard = "m"\n', encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                for key in ("[tools].targets", "[bindings.code-reviewer].tools.cursor", "[models.cursor]"):
+                    self.assertIn(f"error: profile {key}: the target 'cursor' was renamed; write 'grok' instead", result.stdout)
+                self.assertEqual(rule.read_bytes(), before)
+        profile.write_text(current, encoding="utf-8")
+        self.assertIn("0 written, 0 removed", run(self.script, "sync", cwd=self.project).stdout)
+
+    def test_skill_supporting_files_carry_no_mark_and_stay_managed(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "notes.md").write_text("one\n", encoding="utf-8")
+        (skill / "data.json").write_text("{}\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        rendered = self.project / ".claude" / "skills" / "demo"
+        for path in agentkit.json.loads((self.project / ".ai/generated/manifest.json").read_text(encoding="utf-8"))["files"]:
+            self.assertEqual(agentkit.carries_mark(path), agentkit.GEN_MARK.encode() in (self.project / path).read_bytes(), path)
+        (skill / "notes.md").write_text("two\n", encoding="utf-8")
+        (skill / "data.json").unlink()
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "two\n")
+        self.assertFalse((rendered / "data.json").exists())
+        # Supporting files carry no mark, so a hand-written SKILL.md protects the ones beside it.
+        shutil.copytree(skill, skill.with_name("other"))
+        other = skill.with_name("other") / "SKILL.md"
+        other.write_text(other.read_text(encoding="utf-8").replace("name: demo", "name: other"), encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (rendered / "SKILL.md").write_text("# Mine\n", encoding="utf-8")
+        (rendered / "notes.md").write_text("mine\n", encoding="utf-8")
+        shutil.rmtree(skill)
+        shutil.rmtree(skill.with_name("other"))
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "mine\n")
+        self.assertIn("kept hand-written file .claude/skills/demo/notes.md", sync.stdout)
+        self.assertFalse(rendered.with_name("other").exists())
+
+    def test_sync_refuses_to_overwrite_a_hand_written_skill_file_of_any_type(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        rendered.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        for name in ("run.sh", "notes.md", "same.py", "same.md", "empty.txt"):
+            (skill / name).write_bytes(b"from the overlay\n")
+        written = {"run.sh": b"mine\n", "notes.md": b"agentkit:generated is what the kit writes\n"}
+        for name, content in written.items():
+            (rendered / name).write_bytes(content)
+        for name in ("same.py", "same.md"):  # what sync would write, as a converting checkout leaves it
+            (rendered / name).write_bytes(b"from the overlay\r\n")
+        (rendered / "empty.txt").write_bytes(b"")
+        for command, code, wanted in (("check", 1, r"hand-written file at a generated path: (\S+)"),
+                                      ("sync", 2, r"refusing to overwrite hand-written file ([^\s;]+)")):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(sorted(re.findall(wanted, result.stdout)),
+                                 [f".claude/skills/demo/{name}" for name in sorted(written)])
+        for name, content in written.items():
+            self.assertEqual((rendered / name).read_bytes(), content)
+            (rendered / name).unlink()
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertEqual((rendered / "run.sh").read_bytes(), b"from the overlay\n")
+        self.assertEqual((rendered / "empty.txt").read_bytes(), b"from the overlay\n")
+        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        # Without the manifest, sync cannot know that it wrote run.sh itself, so the message names that cause.
+        (self.project / ".ai" / "generated" / "manifest.json").unlink()
+        (skill / "run.sh").write_bytes(b"changed in the overlay\n")
+        for command, code in (("check", 1), ("sync", 2)):
+            with self.subTest(command=command, manifest="missing"):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertRegex(result.stdout, r"demo/run\.sh.*; \.ai/generated/manifest\.json is missing")
+
+    def test_leftovers_in_a_skill_folder_are_no_skill_files(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "scripts" / "main.py").write_text("x = 1\n", encoding="utf-8")
+        sample = skill / "template" / "Samples~" / "Demo.cs"   # A Unity package's own folder, not an editor's copy
+        sample.parent.mkdir(parents=True)
+        sample.write_text("class Demo {}\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        leftovers = (".DS_Store", "scripts/__pycache__/main.cpython-312.pyc")
+        for folder, content in ((skill, b"source"), (rendered, b"rendered")):  # Both copies ran, or were opened.
+            for relpath in leftovers:
+                (folder / relpath).parent.mkdir(exist_ok=True)
+                (folder / relpath).write_bytes(content)
+        for command in ("check", "sync"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn("warning:", result.stdout)
+        files = agentkit.json.loads((self.project / ".ai/generated/manifest.json").read_text(encoding="utf-8"))["files"]
+        self.assertEqual([path for path in files if "/demo/" in path],
+                         [".claude/skills/demo/SKILL.md", ".claude/skills/demo/scripts/main.py",
+                          ".claude/skills/demo/template/Samples~/Demo.cs"])
+        instructions = self.project / "Packages" / "com.x" / "Documentation~" / "CLAUDE.md"
+        instructions.parent.mkdir(parents=True)
+        instructions.write_text("old rules\n", encoding="utf-8")
+        self.assertIn("unmanaged instruction file Packages/com.x/Documentation~/CLAUDE.md:",
+                      run(self.script, "check", cwd=self.project).stdout)
+
+    def test_unreadable_manifest_is_named_as_the_cause(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "notes.md").write_text("one\n", encoding="utf-8")
+        (skill / "old.md").write_text("old\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (skill / "notes.md").write_text("two\n", encoding="utf-8")
+        (skill / "old.md").unlink()
+        manifest = self.project / ".ai" / "generated" / "manifest.json"
+        good = manifest.read_text(encoding="utf-8")
+        entry = '    ".claude/skills/demo/notes.md",\n'
+        self.assertIn(entry, good)
+        manifest.write_text(good.replace(entry, f"<<<<<<< HEAD\n{entry}=======\n>>>>>>> other\n"), encoding="utf-8")
+        for command in ("check", "sync"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("error: .ai/generated/manifest.json cannot be read", result.stdout)
+                self.assertIn("After a merge conflict, delete the marker lines", result.stdout)
+                self.assertNotIn("hand-written file", result.stdout)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "one\n")
+        kit = agentkit.Kit(self.project)
+        for broken in (b"", b"[]", b"{}", b'{"files": "AGENTS.md"}', b'{"files": [1]}', b'{"files": ["\xb9\xae"]}'):
+            with self.subTest(broken=broken):
+                manifest.write_bytes(broken)
+                report = agentkit.Report()
+                self.assertEqual(agentkit.load_manifest(kit, report), [])
+                self.assertEqual(len(report.errors), 1)
+        manifest.write_text(good, encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertEqual((rendered / "notes.md").read_text(encoding="utf-8"), "two\n")
+        self.assertFalse((rendered / "old.md").exists())
 
     def test_minimal_profile_takes_defaults(self) -> None:
         self.install()
@@ -770,6 +1392,59 @@ class InstallTests(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8") + '\n[tools]\nkeep_unmanaged = [".claude/commands/**"]\n', encoding="utf-8")
         self.assertNotIn(".claude/commands/legacy.md", run(self.script, "check", cwd=self.project).stdout)
 
+    def test_folders_that_only_other_tools_read_are_scanned(self) -> None:
+        self.install()
+        relpaths = [".codex/skills/x/SKILL.md", ".copilot/skills/x/SKILL.md", ".cursor/agents/x.md", ".cursor/skills/x/SKILL.md",
+                    ".gemini/agents/x.md", ".gemini/skills/x/SKILL.md", ".grok/agents/x.md", ".grok/rules/x.md",
+                    ".grok/skills/x/SKILL.md", ".agents/agents/x.md", ".agents/rules/x.md", ".agents/workflows/x.md",
+                    ".agent/agents/x.md", ".agent/rules/x.md", ".agent/skills/x/SKILL.md", ".agent/workflows/x.md",
+                    "_agents/rules/x.md", "_agent/skills/x/SKILL.md"]
+        for relpath in [*relpaths, "AGENTS.override.md", "docs/AGENTS.override.md", ".gemini/settings.json", ".grok/config.toml",
+                        ".agents/hooks.json"]:
+            (self.project / relpath).parent.mkdir(parents=True, exist_ok=True)
+            (self.project / relpath).write_text("old rules\n", encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for relpath in relpaths:
+                    self.assertIn(f"unmanaged instruction file {relpath}: tools load it alongside", result.stdout)
+                self.assertIn("file AGENTS.override.md: Codex reads it instead of the kit's AGENTS.md;", result.stdout)
+                self.assertIn("file docs/AGENTS.override.md: Codex loads it alongside", result.stdout)
+                self.assertNotIn(".gemini/settings.json", result.stdout)
+                self.assertNotIn(".grok/config.toml", result.stdout)
+                self.assertNotIn(".agents/hooks.json", result.stdout)
+        # Without git, the same folders and root files are scanned, but no `AGENTS.override.md` in another folder.
+        kit = agentkit.Kit(self.project)
+        managed = set(agentkit.load_manifest(kit))
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.project / "no-repository")}):
+            self.assertEqual(agentkit.unmanaged_instruction_files(kit, managed), sorted([*relpaths, "AGENTS.override.md"]))
+
+    def test_instruction_files_are_reported_whatever_characters_their_path_has(self) -> None:
+        self.install()
+        subprocess.run(["git", "config", "core.quotePath", "true"], cwd=self.project, check=True)  # git's default
+        relpaths = ("\ubb38\uc11c/CLAUDE.md", "two words/CLAUDE.md", "docs/\u898f\u5247/AGENTS.md")
+        for relpath in relpaths:
+            (self.project / relpath).parent.mkdir(parents=True, exist_ok=True)
+            (self.project / relpath).write_text("old rules\n", encoding="utf-8")
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=b"x\n", cwd=self.project,
+                              capture_output=True, check=True).stdout.strip()
+        # A tracked name that is not UTF-8, as an older archive leaves it, must not stop the command.
+        subprocess.run(["git", "update-index", "--index-info"], input=b"100644 " + blob + b"\t\xb9\xae\xbc\xad/CLAUDE.md\n",
+                       cwd=self.project, capture_output=True, check=True)
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for relpath in relpaths:
+                    self.assertIn(f"unmanaged instruction file {relpath}:", result.stdout)
+        # macOS may store a name in decomposed form, which git lists and people type in the composed one.
+        kit = agentkit.Kit(self.project)
+        for name in (relpaths[0], agentkit.unicodedata.normalize("NFD", relpaths[0])):
+            with self.subTest(name=ascii(name)), mock.patch.object(agentkit, "project_files", return_value=[relpaths[0]]):
+                self.assertEqual(agentkit.unmanaged_instruction_files(kit, {name}), [])
+                self.assertEqual(agentkit.unmanaged_instruction_files(kit, set()), [relpaths[0]])
+
     def test_byte_order_marks_are_tolerated(self) -> None:
         (self.project / ".editorconfig").write_text("root = true\n\n[*.md]\ncharset = utf-8-bom\n", encoding="utf-8")
         self.install()
@@ -780,6 +1455,37 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertNotIn("missing frontmatter", result.stdout)
         self.assertNotIn(".editorconfig forces utf-8-bom", result.stdout)
+
+    def test_sync_and_update_refuse_a_kit_that_is_not_installed_in_the_project(self) -> None:
+        def files() -> dict[Path, bytes]:
+            return {path: path.read_bytes() for root in (self.project, other) for path in root.rglob("*") if path.is_file()}
+
+        self.install()
+        # A copy, because an update that is not refused replaces the kit that runs it. Like a checkout, it has no manifest.
+        other = Path(self.tmp.name) / "checkout"
+        agentkit.copy_payload(agentkit.KIT_ROOT, other)
+        (other / "MANIFEST.json").unlink()
+        (self.project / "AGENTS.md").unlink()   # Something to write, so an unchanged tree proves the refusal.
+        subfolder = self.project / "docs"
+        subfolder.mkdir()
+        before = files()
+        other_kit = other / "tools" / "agentkit.py"
+        for command, options in ((["sync"], ""), (["update", "--from", str(agentkit.KIT_ROOT)],
+                                                  f', with --from "{other.resolve().as_posix()}" to install this kit')):
+            for script, project, wanted in (
+                    (other_kit, self.project, f"python .ai/kit/tools/agentkit.py {command[0]}{options}"),
+                    (other_kit, subfolder, f'install "{subfolder.resolve().as_posix()}"'),
+                    (self.script, subfolder, "check the path given to --project")):
+                with self.subTest(command=command[0], script=script, project=project):
+                    result = run(script, "--project", str(project), *command, cwd=self.project)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("is not the one installed in", result.stdout)
+                    self.assertIn(f"and {command[0]} ", result.stdout)
+                    self.assertIn(wanted, result.stdout)
+                    self.assertEqual(files(), before)
+        result = run(self.script, "--project", str(self.project), "sync", cwd=subfolder)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("](.ai/kit/core/", (self.project / "AGENTS.md").read_text(encoding="utf-8"))
 
     def test_stale_generated_files_are_removed(self) -> None:
         self.install()
@@ -868,6 +1574,7 @@ class InstallTests(unittest.TestCase):
         profile.write_text(profile.read_text(encoding="utf-8").replace(
             'commands = ["test_editmode"]\n', 'commands = ["test_editmode"]\ntools.claude = ["mcp__unity__*"]\n') +
             '\n[bindings.package-reviewer]\ntools.claude = ["mcp__unity__*", "Read"]\ntools.copilot = ["unity/*"]\n'
+            'tools.antigravity = ["call_mcp_tool"]\n'
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
             encoding="utf-8")
         result = run(self.script, "sync", cwd=self.project)
@@ -884,6 +1591,8 @@ class InstallTests(unittest.TestCase):
                       (copilot_agents / "package-planner.agent.md").read_text(encoding="utf-8"))
         self.assertIn('\ntools: ["read", "search", "execute", "web", "unity/*"]\n',
                       (copilot_agents / "package-reviewer.agent.md").read_text(encoding="utf-8"))
+        self.assertIn('\ntools: ["read_file", "run_command", "manage_task", "search_web", "send_message", "call_mcp_tool"]\n',
+                      (self.project / ".agents" / "agents" / "package-reviewer.md").read_text(encoding="utf-8"))
         check = run(self.script, "check", cwd=self.project)
         self.assertEqual(check.returncode, 0, check.stdout)
         self.assertIn("profile [bindings.editor-tools].tools.claude: has no effect", check.stdout)
@@ -902,14 +1611,15 @@ class InstallTests(unittest.TestCase):
                            '\n[bindings.code-reviewer]\ntools = ["Read"]\n', encoding="utf-8")
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
-        self.assertIn("profile [bindings.code-reviewer].tools: must be a table of tool lists", check.stdout)
+        self.assertIn('profile bindings.code-reviewer.tools: must be a table, not ["Read"]', check.stdout)
         # A read-only role's binding adds no edit tool and, unless the role dispatches, no dispatch tool, under any name.
         base_profile = profile.read_text(encoding="utf-8").split("\n[bindings.code-reviewer]")[0]
         profile.write_text(base_profile.replace(
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*"]\n',
             '\n[bindings.package-planner]\ntools.claude = ["mcp__unity__*"]\ntools.copilot = ["unity/*", "Agent", "edit"]\n') +
             '\n[bindings.code-reviewer]\ntools.claude = ["mcp__editor__*", "Edit", "task", "Workflow", "*"]\n'
-            'tools.copilot = ["editor/*", "custom-agent", "MultiEdit", "edit/*", "agent/runSubagent"]\n',
+            'tools.copilot = ["editor/*", "custom-agent", "MultiEdit", "edit/*", "agent/runSubagent"]\n'
+            'tools.antigravity = ["call_mcp_tool", "write_file", "invoke_subagent"]\n',
             encoding="utf-8")
         check = run(self.script, "check", cwd=self.project)
         self.assertNotEqual(check.returncode, 0)
@@ -917,6 +1627,8 @@ class InstallTests(unittest.TestCase):
                       "edit tool", check.stdout)
         self.assertIn("profile [bindings.code-reviewer].tools.copilot: custom-agent, MultiEdit, edit/*, "
                       "agent/runSubagent: a read-only role", check.stdout)
+        self.assertIn("profile [bindings.code-reviewer].tools.antigravity: write_file, invoke_subagent: a read-only role",
+                      check.stdout)
         self.assertIn("profile [bindings.package-planner].tools.copilot: edit: a read-only role", check.stdout)
         self.assertNotIn("[bindings.package-reviewer].tools", check.stdout)
         profile.write_text(base_profile, encoding="utf-8")
@@ -953,11 +1665,140 @@ class InstallTests(unittest.TestCase):
         self.assertIn("| `docs.translations` | README.md → docs/{lang}/README.md |", agents_md)
         self.assertNotIn("docs.locale_pattern", agents_md)
         self.assertIn("| `release.packages` | core |", agents_md)
-        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        check = run(self.script, "check", cwd=self.project)
+        self.assertEqual(check.returncode, 0, check.stdout)
+        self.assertIn("warning: profile docs.translations: the kit does not read this key\n0 error(s), 1 warning(s)", check.stdout)
         profile.write_text(base + '\n[[release.packages]]\nname = "core"\nversion_file = "core/package.json"\ntag_pattern = "core"\n',
                            encoding="utf-8")
         out = run(self.script, "check", cwd=self.project).stdout
         self.assertIn("tag_pattern must contain {version}", out)
+
+    def test_frontmatter_that_is_not_read_stops_sync_and_check(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, skill, page = (overlay / "agents" / "my-role.md", overlay / "skills" / "my-skill" / "SKILL.md",
+                             overlay / "wiki" / "facts.md")
+        for path in (card, skill, page):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname: my-role\ndescription: >-\n  Reviews x. Use when y;\n  not for z.\ndepartment: quality\n"
+                        "tier: standard\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        skill.write_text("---\nname: my-skill\ndescription: |\n  Does x.\n  Use when y.\ncategory: docs\n---\n\n# My Skill\n",
+                         encoding="utf-8")
+        page.write_text("---\nowns: Facts about x\n  and y\n---\n\n# Facts\n", encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                errors = [line for line in result.stdout.split("\n") if line.startswith("error:")]
+                self.assertEqual(len(errors), 3, errors)
+                self.assertIn("error: .ai/project/agents/my-role.md: frontmatter line 3: 'description' starts a block scalar",
+                              result.stdout)
+                self.assertIn("error: .ai/project/skills/my-skill/SKILL.md: frontmatter line 3: 'description' starts a block",
+                              result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 3: 'owns' continues on this line",
+                              result.stdout)
+        self.assertFalse((self.project / ".claude" / "agents" / "my-role.md").exists())
+
+    def test_frontmatter_fields_of_the_wrong_shape_are_errors(self) -> None:
+        self.install("claude")
+        overlay = self.project / ".ai" / "project"
+        card, rule = overlay / "agents" / "my-role.md", overlay / "wiki" / "rules" / "code.md"
+        for path in (card, rule):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text("---\nname:\n- my-role\ndescription:\n- Reviews x. Use when y; not for z.\ndepartment:\n- quality\n"
+                        "tier: [standard]\naccess: read-only\n---\n\n# My Role\n", encoding="utf-8")
+        rule.write_text("---\nowns: Code rules\napplies_to: src/**\n---\n\n# Code\n", encoding="utf-8")
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+        for key in ("name", "description", "department", "tier"):
+            self.assertIn(f"error: .ai/project/agents/my-role.md: frontmatter '{key}' must be one value, not a list\n",
+                          result.stdout)
+        self.assertIn("error: .ai/project/wiki/rules/code.md: frontmatter 'applies_to' must be a list, such as `[a, b]`\n",
+                      result.stdout)
+        self.assertIn("5 error(s)", result.stdout, "each mistake is reported once")
+        # A field that another kind of doc has is the project's own on a page.
+        card.unlink()
+        rule.write_text("---\nowns: Code rules\napplies_to: [src/**]\ncategory: [infra, db]\nscope:\n  - api\n  - web\n"
+                        "related: 0002-use-x.md\ntitle: [Draft]\nname: [a, b]\n---\n\n# Code\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        result = run(self.script, "check", cwd=self.project)
+        self.assertIn("0 error(s), 0 warning(s)", result.stdout)
+
+    def test_frontmatter_shapes_cover_every_field_of_the_kit(self) -> None:
+        kit = agentkit.Kit(agentkit.KIT_ROOT)
+        for kind, docs in (("agent", kit.agents.values()), ("skill", kit.skills.values()), ("stack", kit.stacks.values()),
+                           ("page", kit.pages)):
+            with self.subTest(kind=kind):
+                texts, lists = agentkit.FRONTMATTER_TEXTS[kind], agentkit.FRONTMATTER_LISTS[kind]
+                self.assertFalse(texts & lists)
+                spec = (agentkit.CORE / "wiki" / "authoring" / f"{kind}-spec.md").read_text(encoding="utf-8")
+                table = spec.split("\n## Frontmatter\n")[1].split("\n## ")[0]
+                self.assertEqual(set(re.findall(r"(?m)^\| `(\w+)` \|", table)), texts | lists)
+                self.assertLessEqual({key for doc in docs if doc.origin == "core" for key in doc.meta}, texts | lists)
+
+    def test_project_names_that_core_uses_stop_sync_and_check(self) -> None:
+        self.install("claude")
+        rendered = [self.project / ".claude" / "agents" / "code-reviewer.md",
+                    self.project / ".claude" / "skills" / "git-commit" / "SKILL.md"]
+        before = [path.read_text(encoding="utf-8") for path in rendered]
+        overlay = self.project / ".ai" / "project"
+        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-commit" / "SKILL.md"
+        nameless = [overlay / "skills" / name / "SKILL.md" for name in ("one", "two")]
+        for path in (card, skill, *nameless):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text('---\nname: code-reviewer\ndescription: "Reviews x. Use when y; not for z."\ndepartment: quality\n'
+                        "tier: standard\naccess: read-only\n---\n\n# Reviewer\n", encoding="utf-8")
+        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Commit\n',
+                         encoding="utf-8")
+        for path in nameless:
+            path.write_text('---\ndescription: "Does x. Use when y."\ncategory: docs\n---\n\n# X\n', encoding="utf-8")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                result = run(self.script, command, cwd=self.project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("error: .ai/project/agents/code-reviewer.md: duplicate agent name 'code-reviewer' "
+                              "(also .ai/kit/core/agents/quality/code-reviewer.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: duplicate skill name 'git-commit' "
+                              "(also .ai/kit/core/skills/git-commit/SKILL.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: frontmatter line 4: 'category' starts a block",
+                              result.stdout, "the other mistakes of a duplicate show in the same run")
+                self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
+                self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)
+        self.assertEqual([path.read_text(encoding="utf-8") for path in rendered], before)
+
+    def test_profile_mistakes_are_reported_by_sync_and_check(self) -> None:
+        self.install("claude")
+        profile = self.project / ".ai" / "project" / "profile.toml"
+        base = profile.read_text(encoding="utf-8")
+        before = (self.project / "AGENTS.md").read_text(encoding="utf-8")
+        cases = ((1, '[hosting]\nplatform = "github"\n[policy]\nissue_first = "false"\nworktrees = "false"\n',
+                  ("error: profile policy.issue_first: must be true or false", "error: profile policy.worktrees: must be true or")),
+                 (1, '[policy]\nreview_gate = "sometimes"\ncommit_convention = "convetional"\n',
+                  ('error: profile policy.review_gate: "sometimes" is not one of "all", "non-trivial", "none"',
+                   'error: profile policy.commit_convention: "convetional" is not one of "conventional", "none"')),
+                 (0, '[policy]\nintegration_brnch = "develop"\n[hostng]\nplatform = "github"\n',
+                  ("warning: profile policy.integration_brnch: the kit does not read this key; did you mean",
+                   "warning: profile [hostng]: the kit does not read this section; did you mean 'hosting'?")))
+        for code, text, expected in cases:
+            profile.write_text(f"{base}\n{text}", encoding="utf-8")
+            for command in ("sync", "check"):
+                with self.subTest(command=command, text=text):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    for message in expected:
+                        self.assertIn(message, result.stdout)
+            if code:
+                self.assertEqual((self.project / "AGENTS.md").read_text(encoding="utf-8"), before)
+        # A wrong type stops only the checks that read the profile: the errors of other files still show, so one run lists both.
+        (self.project / ".ai" / "project" / "wiki" / "facts.md").write_text("---\nowns: >-\n  Facts\n---\n\n# Facts\n",
+                                                                             encoding="utf-8")
+        for text in ("policy = 1", "skills = 1", "bindings = 1"):
+            with self.subTest(text=text):
+                profile.write_text(f"{text}\n{base}", encoding="utf-8")
+                result = run(self.script, "check", cwd=self.project)
+                self.assertEqual((result.returncode, result.stderr), (1, ""), result.stdout)
+                self.assertIn(f"error: profile {text.split()[0]}: must be a table, not 1\n", result.stdout)
+                self.assertIn("error: .ai/project/wiki/facts.md: frontmatter line 2: 'owns' starts a block scalar", result.stdout)
 
     def test_unfilled_scaffolds_are_reported(self) -> None:
         self.install()

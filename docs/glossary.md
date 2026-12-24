@@ -32,9 +32,10 @@ The single owner of how agentkit terms are written in each README language. Sour
 | worktree | A Git worktree for one work unit | 워크트리 | ワークツリー | |
 | issue | A hosting-platform issue | 이슈 | Issue | |
 | pull request | A hosting-platform pull request | PR | プルリクエスト | |
-| integration branch | The branch every unit starts from and merges into (`policy.integration_branch`) | 통합 브랜치 | 統合ブランチ | |
+| integration branch | The branch units start from and merge into (`policy.integration_branch`) | 통합 브랜치 | 統合ブランチ | |
 | release branch | The branch releases come from (`policy.release_branch`) | 릴리스 브랜치 | リリースブランチ | |
 | promotion | Pull request from the integration branch into a separate release branch at release | 승격(promotion) | 昇格(promotion) | |
+| urgent fix | A fix a released version needs before the next promotion, merged straight into the release branch | 긴급 수정 | 緊急修正 | |
 | translation | Producing text in another language | 번역 | 翻訳 | |
 | work unit | One bounded piece of work with one owner, and its own issue and worktree when the profile uses them | 작업 단위 | 作業単位 | |
 | capacity | CPU and memory available for running units at the same time | 가용 자원 | 利用可能なリソース | |
