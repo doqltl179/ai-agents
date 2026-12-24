@@ -30,8 +30,8 @@ description: "Audit the boundaries of agents, skills, and stack packs for role-g
    | handoff | A shared boundary that both sides route explicitly, cards via `Does Not Own`, skills via «Do Not Use When» |
    | partial | At least one artifact, decision, task, or stack claimed by both |
    | full | Everything one of them owns or covers is contained in the other |
-4. Check missing ownership: each `Does Not Own` target exists, each handed-off concern has an owner, and each evidence task has one.
-5. Check routing: run «Selection Procedure» in [routing.md](core/wiki/operating-model/routing.md) on each evidence task using only the descriptions; each must resolve to exactly one agent. For a skill, match each evidence task against the descriptions and follow the arrows: it must end at exactly one skill and never return to one it left.
+4. Check missing ownership: each `Does Not Own` target exists, each handed-off concern has an owner, each evidence task has one or is covered by a skill in the table of «Selecting Skills» in [routing.md](core/wiki/operating-model/routing.md), and each core skill is either on a card or in that table, not both.
+5. Check routing: run «Selection Procedure» in [routing.md](core/wiki/operating-model/routing.md) on each evidence task using only the descriptions; each must resolve to exactly one agent, or to a skill in that table. For a skill, match each evidence task against the descriptions and follow the arrows: it must end at exactly one skill and never return to one it left.
 6. Check boundary violations: list each evidence task where a role acted outside its card.
 7. Check a new or changed core card against the criteria under «What To Add» and the «Granularity Model» in [agent-spec.md](core/wiki/authoring/agent-spec.md).
 8. Judge the catalog as it stands with the proposal applied. After a removal, split, or merge, every task the old card, skill, or pack covered resolves to another one, or the proposal says why nobody needs it, and no arrow, `Skills` list, or link still names what is gone; otherwise that is a gap. Decide for each agent, skill, or pack that remains or is proposed:

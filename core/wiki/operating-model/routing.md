@@ -1,5 +1,5 @@
 ---
-owns: "How to select the owner for a unit of work, break ties, and act when no owner fits"
+owns: "How to select the owner for a unit of work, break ties, act when no owner fits, and tell who runs a skill that is on no agent card"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -21,6 +21,8 @@ Owner selection procedure. The inventory of owners is not here: it is generated 
 - adding or changing an owner: [agent-spec.md](../authoring/agent-spec.md).
 
 ## Selection Procedure
+
+A request that only asks for a skill in the table of «Selecting Skills», such as triaging the open issues, needs no owner: the main session runs it.
 
 1. Name the primary artifact or decision the unit produces (for example "a new API endpoint", "a migration", "a release tag").
 2. Find the owners whose `Owns` covers that artifact: scan descriptions in `.ai/generated/catalog.md`, then read only the candidate cards.
@@ -54,3 +56,13 @@ Owner selection procedure. The inventory of owners is not here: it is generated 
 ## Selecting Skills
 
 After the owner is chosen, scan the skills in `.ai/generated/catalog.md` and run any whose trigger matches the unit.
+
+These core skills are on no agent card on purpose, per «Body Shape» in [agent-spec.md](../authoring/agent-spec.md). Choose no owner for them:
+
+| Skill | Run by |
+|---|---|
+| `git-branch-start`, `git-commit`, `git-worktree-cleanup` | The main session, at steps 5, 9, and 14 of «Required Order» in [request-lifecycle.md](request-lifecycle.md) |
+| `github-pr-review-respond` | The main session, which has the unit's execution owner fix each defect per «Running An Owner» in [delegation.md](delegation.md) |
+| `github-issue-triage` | The main session: the issues belong to every owner, and the decisions it records are the user's |
+
+When a step of another skill runs one of them, or some of its steps, whoever runs that skill runs that part too. A step that hands work over to one of them returns that work to the main session.

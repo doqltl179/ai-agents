@@ -18,5 +18,5 @@ Open this section when the question is about how work moves through the agent or
 | [handoff-contract.md](handoff-contract.md) | The packet passed between owners and the shape and language of the final report to the user |
 | [memory-policy.md](memory-policy.md) | Where each kind of knowledge is stored (session, plan, project lessons and wiki, kit upstream, tool memory), what is never persisted, and how knowledge is promoted |
 | [request-lifecycle.md](request-lifecycle.md) | The required order for handling one request, from confirming the request to the final report and cleanup |
-| [routing.md](routing.md) | How to select the owner for a unit of work, break ties, and act when no owner fits |
+| [routing.md](routing.md) | How to select the owner for a unit of work, break ties, act when no owner fits, and tell who runs a skill that is on no agent card |
 <!-- agentkit:end index -->
