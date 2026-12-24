@@ -1,5 +1,5 @@
 ---
-owns: "How to select the owner for a unit of work, break ties, and act when no owner fits"
+owns: "How to select the owner for a unit of work, break ties, act when no owner fits, and tell who runs a skill that is on no agent card"
 volatility: evolving
 reviewed: 2026-10-09
 ---
@@ -54,3 +54,13 @@ Owner selection procedure. The inventory of owners is not here: it is generated 
 ## Selecting Skills
 
 After the owner is chosen, scan the skills in `.ai/generated/catalog.md` and run any whose trigger matches the unit.
+
+These core skills are on no agent card on purpose: their work belongs to no single role, because units of every owner need it or because it spans them. Choose no owner for them:
+
+| Skill | Run by |
+|---|---|
+| `git-branch-start`, `git-commit`, `git-worktree-cleanup` | The main session, at steps 5, 9, and 14 of «Required Order» in [request-lifecycle.md](request-lifecycle.md) |
+| `github-pr-review-respond` | The main session, which has the unit's execution owner fix each defect per «Running An Owner» in [delegation.md](delegation.md) |
+| `github-issue-triage` | The main session: the issues belong to every owner, and the decisions it records are the user's |
+
+When a step of another skill names one of them, whoever runs that skill runs it too.
