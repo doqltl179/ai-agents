@@ -4,6 +4,8 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-24
+
 ### Added
 - Skills `document-import` and `document-change-analyze` for documents maintained outside the repository, such as a planning document in PDF or a requirements sheet. The first keeps one Markdown copy per document, converted by a command the project chooses and the copy records, updates it in place, lists the pages the converter could not read, and asks before hidden or confidential content enters the repository; the second compares two versions, checks the author's change summary against the actual difference, and lists work items that each trace to a change. «Imported Documents» in `documentation.md` owns the rules for the copies. `requirements-analyst` owns the copies and runs both skills; `technical-writer` hands the copies to it. Before, the kit covered only documents the project writes itself. (minor)
 - «Next Step» in `issues-and-prs.md` groups open issues by what has to happen next: `decide`, `confirm`, `act`, or `wait`. `github-issue-triage` groups every open issue that is neither a duplicate nor a close candidate, and orders the work in `act`. Before, triage gave one work order, in which issues that only wait for a check or a decision were not set apart. (minor)
