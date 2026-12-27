@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+- Skill `character-model-build` builds a stylized 3D character in Blender, from the design to a painted model split into parts, and repairs one part of such a model. The user judges each stage before the next one starts; four supporting pages hold what to check on the head, hair, body, clothes, and paint. Two scripts run inside Blender: `check_model.py` counts vertices, faces that cut through each other, overlapping UVs, missing or unsaved textures, and mixed shading styles, and `render_views.py` renders small views from chosen angles, one at a time, in color, in gray under a chosen light, or in stripes that show an uneven surface. The skill has a category of its own, `art`, and is off until the profile names it: `enabled = ["*", "character-model-build"]` under `[skills]`. The generated files of projects that do not turn it on stay as they are. Rigging, expressions, and export are not covered. «No Owner Fits» in `core/wiki/operating-model/routing.md` now also looks at the skills marked (opt-in), so that such a skill is proposed when a request needs it. Before, the kit had no procedure for making artwork. (minor)
+
 ## [2.0.0] - 2026-12-24
 
 ### Added

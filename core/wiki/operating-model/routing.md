@@ -49,7 +49,7 @@ A request that only asks for a skill in the table of «Selecting Skills», such 
 
 ## No Owner Fits
 
-1. Check inactive core owners listed at the end of the Owners section in `.ai/generated/catalog.md`. If one fits, propose enabling it in `.ai/project/profile.toml`.
+1. Check inactive core owners listed at the end of the Owners section in `.ai/generated/catalog.md`, and the skills marked (opt-in) in [skills/CATALOG.md](../../skills/CATALOG.md). If one fits, propose enabling it in `.ai/project/profile.toml`.
 2. Otherwise adopt the closest owner for this unit only, state the stretch in the report, and record the gap for `role-governor`.
 3. Never widen a card's scope silently to absorb the unit.
 
@@ -65,5 +65,6 @@ These core skills are on no agent card on purpose, per «Body Shape» in [agent-
 | `github-pr-review-respond` | The main session, which has the unit's execution owner fix each defect per «Running An Owner» in [delegation.md](delegation.md) |
 | `github-issue-triage` | The main session: the issues belong to every owner, and the decisions it records are the user's |
 | `github-issue-board` | The main session, as for `github-issue-triage`, and only when `.ai/generated/catalog.md` lists it for your tool |
+| `character-model-build` | The main session, when `.ai/generated/catalog.md` lists it: each stage ends with a verdict of the user |
 
 When a step of another skill runs one of them, or some of its steps, whoever runs that skill runs that part too. A step that hands work over to one of them returns that work to the main session.
