@@ -55,7 +55,7 @@ class JudgeTest(unittest.TestCase):
     def test_faults_of_the_rig_are_errors(self) -> None:
         cases = ((report(missing_libraries=["//body.blend"]), "linked file not found, so its objects are missing: //body.blend"),
                  (report(posed=["Rig"]), "armature Rig: bones are not in their rest pose"),
-                 (report(mesh("A", tied=False), mesh("B", tied=False)), "no armature moves these meshes: A, B"),
+                 (report(mesh("A", tied=False), mesh("B", tied=False)), "no armature of this scene moves these meshes: A, B"),
                  (report(mesh("A", unweighted=3, unweighted_at=(1, 2, 3))), "A: 3 vertices have no weight on a bone and stay behind, near (1, 2, 3)"))
         for found, text in cases:
             with self.subTest(text=text):

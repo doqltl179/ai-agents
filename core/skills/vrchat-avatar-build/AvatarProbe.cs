@@ -238,6 +238,7 @@ ENDCG } } }";
         var avatar = Open();
         var body = avatar.transform;
         body.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+        foreach (var other in Object.FindObjectsOfType<Renderer>().Where(r => !r.transform.IsChildOf(body))) other.enabled = false;
         foreach (var c in avatar.GetComponentsInChildren<VRCConstraintBase>()) c.enabled = false;   // they do not run outside play mode
         var head = avatar.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
         Vector3 headAt = head.position;
@@ -251,7 +252,6 @@ ENDCG } } }";
         RenderSettings.ambientLight = Color.white * .4f;
         string folder = Arg("out");
         if (folder != "") { Directory.CreateDirectory(folder); Eyes(views[0], Path.Combine(folder, "eyes.png")); }
-        foreach (var other in Object.FindObjectsOfType<Renderer>().Where(r => !r.transform.IsChildOf(body))) other.enabled = false;
         var meshes = avatar.GetComponentsInChildren<Renderer>().Where(r => r.enabled && (r is SkinnedMeshRenderer || r is MeshRenderer)).ToList();
         var camera = NewCamera(folder == "" ? 256 : 640, folder == "" ? 144 : 360);
         camera.fieldOfView = 60;

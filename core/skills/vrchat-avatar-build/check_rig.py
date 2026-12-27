@@ -54,7 +54,7 @@ def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str],
         errors.append(f"armature {name}: bones are not in their rest pose, so what you see is not what is exported")
     untied = [o["name"] for o in objects if not o["tied"]]
     if untied:
-        errors.append(f"no armature moves these meshes: {', '.join(untied)}")
+        errors.append(f"no armature of this scene moves these meshes: {', '.join(untied)}")
     for o in objects:
         if o["unweighted"]:
             errors.append(f"{o['name']}: {o['unweighted']} vertices have no weight on a bone and stay behind, near {o['unweighted_at']}")
@@ -120,8 +120,11 @@ def unapplied_scale(obj) -> tuple[float, ...] | None:
 
 def measure(obj, borders: list) -> dict:
     """The counts of one mesh. Adds the vertices of its open borders, with their weights, to `borders`."""
+    import bpy
     tied_by = next((m for m in obj.modifiers if m.type == "ARMATURE" and m.object), None)
     armature = tied_by.object if tied_by else obj.parent if obj.parent and obj.parent.type == "ARMATURE" else None
+    if armature and armature.name_full not in {o.name_full for o in bpy.context.scene.objects}:
+        tied_by = armature = None   # the export writes only what is in the scene
     skinned = tied_by is not None or (armature is not None and obj.parent_type == "ARMATURE")
     info = {"name": obj.name_full, "tied": skinned or (armature is not None and obj.parent_type == "BONE"), "unweighted": 0, "unweighted_at": None,
             "over_4_bones": 0, "triangles": sum(len(p.vertices) - 2 for p in obj.data.polygons), "keys": measure_keys(obj),
