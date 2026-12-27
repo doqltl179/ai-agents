@@ -1,12 +1,14 @@
 """Tests for run_parallel.py: whatever keeps a test from passing must fail the command."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RUNNER = Path(__file__).resolve().parent / "run_parallel.py"
 HEAD = "import os, unittest\n\nclass T(unittest.TestCase):\n    def test_fine(self):\n        pass\n\n    def test_other(self):\n"
@@ -57,7 +59,8 @@ class RunParallelTest(unittest.TestCase):
         code, out = self.run_with("--jobs", "1", test_a=text)
         self.assertEqual(code, 1, out)
         self.assertIn("AssertionError: reason", out)
-        self.assertIn("1 test(s) have no result. It ran one of these:\n  test_a.T.test_other\n", out)
+        self.assertIn("a process died while it ran one of these:\n  test_a.T.test_other\n", out)
+        self.assertIn("1 failed, 0 skipped, 1 without a result", out)
 
     def test_tests_that_share_an_id_fail_the_command(self) -> None:
         text = HEAD + "        pass\n\n\ndef load_tests(loader, tests, pattern):\n    return unittest.TestSuite([T('test_fine'), T('test_fine')])\n"
@@ -65,10 +68,13 @@ class RunParallelTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("several tests share one id, so not each of them would run: test_a.T.test_fine\n", out)
 
-    def test_warnings_are_shown(self) -> None:
-        code, out = self.run_with(test_a=HEAD + "        import warnings\n        warnings.warn('old call', DeprecationWarning)\n")
-        self.assertEqual(code, 0, out)
-        self.assertIn("DeprecationWarning: old call", out)
+    def test_warnings_are_shown_and_fail_when_the_user_makes_them_errors(self) -> None:
+        text = HEAD + "        import warnings\n        warnings.warn('old call', DeprecationWarning)\n"
+        for chosen, wanted in (("", 0), ("error", 1)):
+            with self.subTest(chosen=chosen), mock.patch.dict(os.environ, {"PYTHONWARNINGS": chosen}):
+                code, out = self.run_with(test_a=text)
+                self.assertEqual(code, wanted, out)
+                self.assertIn("DeprecationWarning: old call", out)
 
     def test_a_file_that_cannot_be_loaded_fails_the_command(self) -> None:
         code, out = self.run_with(test_a=HEAD + "        pass\n", test_b="import no_such_module\n")

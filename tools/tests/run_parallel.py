@@ -36,7 +36,8 @@ def run_test(test_id: str) -> tuple[bool, bool, float, str]:
     """Whether the test passed, whether it was skipped, its seconds, and what unittest printed."""
     stream = io.StringIO()
     started = time.perf_counter()
-    runner = unittest.TextTestRunner(stream, warnings="default")   # The filter that `python -m unittest` sets
+    # Like `python -m unittest`: show every warning, unless the user chose a filter with -W or PYTHONWARNINGS.
+    runner = unittest.TextTestRunner(stream, warnings=None if sys.warnoptions else "default")
     result = runner.run(unittest.defaultTestLoader.loadTestsFromName(test_id))
     # A class whose setUpClass skips it starts no test.
     passed = result.wasSuccessful() and (result.testsRun == 1 or bool(result.skipped))
@@ -77,13 +78,14 @@ def main() -> int:
             skipped += skip
             if not passed:
                 failures.append(output)
-    if lost:   # Tests start in the order of `ids`, so the first ones without a result were running.
-        running = [test_id for test_id in ids if test_id in lost][:jobs]
-        failures.append(f"error: a process died, so {len(lost)} test(s) have no result. It ran one of these:\n  "
-                        + "\n  ".join(running))
-    print("\n" + "\n".join([*failures, f"{len(ids)} tests in {time.perf_counter() - started:.1f}s with {jobs} job(s): "
-                                       f"{len(failures)} failed, {skipped} skipped"]))
-    return 1 if failures else 0
+        # Printed before the folder is deleted: after a crash, a child process may still hold it, and deleting it then fails.
+        print("\n" + "\n".join(failures))
+        if lost:   # Tests start in the order of `ids`, so the first ones without a result were running.
+            running = [test_id for test_id in ids if test_id in lost][:jobs]
+            print("error: a process died while it ran one of these:\n  " + "\n  ".join(running) + "\n")
+        print(f"{len(ids)} tests in {time.perf_counter() - started:.1f}s with {jobs} job(s): {len(failures)} failed, "
+              f"{skipped} skipped" + (f", {len(lost)} without a result" if lost else ""), flush=True)
+    return 1 if failures or lost else 0
 
 
 if __name__ == "__main__":
