@@ -183,6 +183,7 @@ def visible_box() -> tuple[float, ...]:
         if obj.name_full in shown:
             everything.objects.link(obj)
             obj.hide_viewport = False
+            obj.hide_set(False)   # the H key hides an object from the viewport only
     corners = []
     for instance in bpy.context.evaluated_depsgraph_get().object_instances:   # curves and instances have their faces here
         obj, source = instance.object, (instance.parent or instance.object).original

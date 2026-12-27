@@ -163,6 +163,7 @@ def show_like_a_render(objects) -> None:
     for obj in objects:
         everything.objects.link(obj)
         obj.hide_viewport = False
+        obj.hide_set(False)   # the H key hides an object from the viewport only
         for modifier in obj.modifiers:   # the viewport can show fewer steps than a render
             modifier.show_viewport = modifier.show_render
             for shown, final in (("levels", "render_levels"), ("steps", "render_steps")):
