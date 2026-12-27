@@ -1,4 +1,7 @@
-"""Run the unit tests in several processes at once. Run: python tools/tests/run_parallel.py [--jobs N]"""
+"""Run the unit tests in several processes at once. Run: python tools/tests/run_parallel.py [--jobs N]
+
+To run only some of them: python -m unittest discover -s tools/tests -k <part of a test name>
+"""
 from __future__ import annotations
 
 import argparse
@@ -10,6 +13,7 @@ import time
 import unittest
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 MAX_DEFAULT_JOBS = 8   # Each job keeps about one core busy; more jobs gain little and slow down everything else on the machine.
@@ -32,8 +36,10 @@ def run_test(test_id: str) -> tuple[bool, bool, float, str]:
     """Whether the test passed, whether it was skipped, its seconds, and what unittest printed."""
     stream = io.StringIO()
     started = time.perf_counter()
-    result = unittest.TextTestRunner(stream).run(unittest.defaultTestLoader.loadTestsFromName(test_id))
-    passed = result.testsRun == 1 and result.wasSuccessful()
+    runner = unittest.TextTestRunner(stream, warnings="default")   # The filter that `python -m unittest` sets
+    result = runner.run(unittest.defaultTestLoader.loadTestsFromName(test_id))
+    # A class whose setUpClass skips it starts no test.
+    passed = result.wasSuccessful() and (result.testsRun == 1 or bool(result.skipped))
     return passed, bool(result.skipped), time.perf_counter() - started, stream.getvalue()
 
 
@@ -52,17 +58,29 @@ def main() -> int:
     if loader.errors or not ids:
         print("\n".join(loader.errors) or "error: no tests found")
         return 1
+    if repeated := sorted({test_id for test_id in ids if ids.count(test_id) > 1}):   # A job finds its test by the id alone.
+        print("error: several tests share one id, so not each of them would run: " + ", ".join(repeated))
+        return 1
     failures: list[str] = []
+    lost: set[str] = set()
     skipped = 0
     with tempfile.TemporaryDirectory() as folder, ProcessPoolExecutor(jobs, initializer=use_temp_folder,
                                                                       initargs=(folder,)) as pool:
         futures = {pool.submit(run_test, test_id): test_id for test_id in ids}
         for future in as_completed(futures):
-            passed, skip, seconds, output = future.result()
-            print(f"{'skipped' if skip else 'ok' if passed else 'FAILED':7} {seconds:6.2f}s  {futures[future]}", flush=True)
+            try:
+                passed, skip, seconds, output = future.result()
+            except BrokenProcessPool:
+                lost.add(futures[future])
+                continue
+            print(f"{'FAILED' if not passed else 'skipped' if skip else 'ok':7} {seconds:6.2f}s  {futures[future]}", flush=True)
             skipped += skip
             if not passed:
                 failures.append(output)
+    if lost:   # Tests start in the order of `ids`, so the first ones without a result were running.
+        running = [test_id for test_id in ids if test_id in lost][:jobs]
+        failures.append(f"error: a process died, so {len(lost)} test(s) have no result. It ran one of these:\n  "
+                        + "\n  ".join(running))
     print("\n" + "\n".join([*failures, f"{len(ids)} tests in {time.perf_counter() - started:.1f}s with {jobs} job(s): "
                                        f"{len(failures)} failed, {skipped} skipped"]))
     return 1 if failures else 0
