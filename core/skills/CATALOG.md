@@ -105,3 +105,9 @@ Every core skill, by category.
 | Skill | Use when |
 |---|---|
 | [`ci-failure-triage`](ci-failure-triage/SKILL.md) | Diagnose a failing CI run: fetch the failed logs, classify the failure as code defect, dependency upgrade, test flake, environment, configuration, or external outage, reproduce it locally with the matching profile command, then fix it or hand it to its owner without disabling checks or labeling flakes without evidence. Use when a CI check fails on a pull request, branch, or release, or a check is suspected to be flaky. |
+
+## asset
+
+| Skill | Use when |
+|---|---|
+| [`character-model-build`](character-model-build/SKILL.md) (opt-in) | Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also repairs one part of such a model. Rigging and expressions are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off. |

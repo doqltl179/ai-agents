@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+- Skill `character-model-build` builds a stylized 3D character in Blender, from the design to a painted model split into parts, and repairs one part of such a model. The user judges each stage before the next one starts; four supporting pages hold what to check on the head, hair, body, clothes, and paint. Two scripts run inside Blender: `check_model.py` counts vertices, faces that cut through each other, overlapping UVs, missing textures, and mixed shading styles, and `render_views.py` renders small views from chosen angles, one at a time. The skill has a category of its own, `asset`, and is off until the profile names it: `enabled = ["*", "character-model-build"]` under `[skills]`. The files of projects that do not turn it on stay as they are. Rigging, expressions, and export are not covered. Before, the kit had no procedure for art assets. (minor)
+
 ## [2.0.0] - 2026-12-24
 
 ### Added
