@@ -1,6 +1,7 @@
 """Tests for tools/agentkit.py. Run: python -m unittest discover -s tools/tests -v"""
 from __future__ import annotations
 
+import atexit
 import contextlib
 import datetime as dt
 import io
@@ -23,6 +24,9 @@ import agentkit  # noqa: E402
 def run(script: Path, *args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(script), *args], cwd=cwd, capture_output=True,
                           text=True, encoding="utf-8")
+
+
+INSTALLED: dict[str, tuple[Path, subprocess.CompletedProcess[str]]] = {}   # Per tool list: a copy of an install, see InstallTests.install
 
 
 class FrontmatterTests(unittest.TestCase):
@@ -615,8 +619,23 @@ class InstallTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def install(self, tools: str = "claude,codex,copilot,grok,gemini,antigravity") -> subprocess.CompletedProcess[str]:
-        return run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
+    def install(self, tools: str = "claude,codex,copilot,grok,gemini,antigravity",
+                fresh: bool = False) -> subprocess.CompletedProcess[str]:
+        """Install the kit into the project. An install into an empty project gives the same files every time and is slow, so
+        the first one per tool list is kept and copied into later projects. A project that holds files already gets an install
+        of its own, and so does a test that is about `install` itself (`fresh`)."""
+        empty = [path.name for path in self.project.iterdir()] == [".git"]
+        if not fresh and empty and tools in INSTALLED:
+            kept, result = INSTALLED[tools]
+            shutil.copytree(kept, self.project, dirs_exist_ok=True)
+            return result
+        result = run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
+        if not fresh and empty and result.returncode == 0:
+            folder = Path(tempfile.mkdtemp())
+            atexit.register(shutil.rmtree, folder, ignore_errors=True)
+            shutil.copytree(self.project, folder / "kept", ignore=shutil.ignore_patterns(".git"))
+            INSTALLED[tools] = folder / "kept", result
+        return result
 
     def bind(self) -> None:
         profile = self.project / ".ai" / "project" / "profile.toml"
@@ -626,7 +645,7 @@ class InstallTests(unittest.TestCase):
         profile.write_text(text, encoding="utf-8")
 
     def test_install_sync_and_check(self) -> None:
-        result = self.install()
+        result = self.install(fresh=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.bind()
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
@@ -1523,7 +1542,7 @@ class InstallTests(unittest.TestCase):
                                   cwd=self.project, capture_output=True, text=True, check=True).stdout
 
         git("config", "core.autocrlf", "true")
-        self.install()
+        self.install(fresh=True)
         git("add", "-A")
         git("commit", "-qm", "install")
         # A fresh clone: tracked files come back through the checkout's line-ending conversion.
