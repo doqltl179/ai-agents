@@ -16,6 +16,7 @@ reviewed: 2026-10-09
 - A CI pipeline fails and the cause may be the pipeline or its environment → `ci-failure-triage`.
 - The output is right but slow or heavy → `performance-investigate`.
 - The defect may be a security vulnerability → also run `security-review-perform`.
+- The fault is in how a VRChat avatar looks or moves, not in code → `vrchat-avatar-build`.
 
 ## Inputs
 - The symptom: expected and actual behavior, steps, environment, version or commit, frequency.

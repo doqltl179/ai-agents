@@ -1,0 +1,38 @@
+# Unity, VRChat Settings, And Upload
+
+VRChat changes its versions and limits. Before relying on a number here, read it in the [creator documentation](https://creators.vrchat.com/avatars/).
+
+## Project
+- Use the [Unity version that VRChat names](https://creators.vrchat.com/sdk/upgrade/current-unity-version); another one makes content that does not load. Take Unity from Unity and the SDK from VRChat, and ask the user before each download, with source and size.
+- Make a project of its own for the avatar. Do not add it to one that the user already has.
+- Build with editor scripts: import, materials, avatar, controllers. Run them with `-batchmode -executeMethod`; only the upload needs the window.
+- Import: humanoid rig in the T-pose, normals from the file, shape keys without normals of their own, streaming mipmaps on. Masks are not sRGB.
+- Before making a texture smaller, fill the area outside the UV islands with the color at their borders. Otherwise seams such as the wrist show as lines.
+- Compare the material with the approved pictures in white, dim, colored, and back light. Rebuild painted steps of light with the masks of a toon shader, not with a plain unlit material.
+
+## Limits
+[Performance ranks on PC](https://creators.vrchat.com/avatars/avatar-performance-ranking-system), read on 2026-12-27. For Good: 70,000 triangles, 75 MB texture memory, 2 skinned meshes, 8 material slots, 150 bones, 8 PhysBones, 64 transforms moved by them, 8 colliders, 128 collision checks.
+
+## Avatar
+- Loose parts: the root of a [PhysBone](https://creators.vrchat.com/common-components/physbones) is the extra joint under the human bone, never the human bone itself, and never a bone that a constraint turns. Otherwise the component pulls the bone back to its place: the body trembles, and in a crouch it stays up. Set «Multi-Child Type» to Ignore for a root with several chains.
+- Hems and straps: colliders on thighs, belly, and hips keep them out of the body. Make the radius of a chain follow the cloth, and test with a kick and on a chair.
+- View position: at the height of the middle of the pupils. The game turns the camera around the head bone and cuts away what is nearer than about 5 cm, so at the depth of the eyes a deep nod shows the inside of the clothes. Then move the position back towards the head bone, and leave its height alone. Compare candidates with `View`.
+- Head Chop is seen only by the wearer, and hiding the neck with it leaves a hole there. Do not use it in place of a better view position.
+- Eyes: bones for looking around, shape keys for blinking and for the lids.
+- Gestures: `GestureLeft` and `GestureRight` are 0 neutral, 1 fist, 2 open hand, 3 pointing, 4 victory, 5 rock, 6 gun, 7 thumbs up. While an expression closes the eyes, switch the eyelids from tracking to animation, or a blink closes them twice.
+- Add a menu to choose an expression, and a switch that turns off expressions by gesture.
+
+## Checks
+- Run [AvatarProbe.cs](AvatarProbe.cs) in a copy, so that it is never part of the uploaded project.
+- In play mode, test the swing of the loose parts and each state of the controllers. Without a window, set the Animator to always animate, or it stands still. If the hips have the same height in every pose, something holds them; do not take that for a stable result.
+- Several pictures in one frame all show the first pose of a skinned mesh. Bake the mesh for each picture.
+
+## Upload
+1. The user signs in to the SDK themselves. Never type or ask for a password or code, and never open the files in which the tools keep the sign-in.
+2. Ask for approval with the avatar's name, who will see it, and whether it is new or replaces one. Each upload needs an approval of its own, per «Confirm Before Irreversible Or Outward Actions» in [integrity.md](../../wiki/principles/integrity.md); trying the same upload again after it stopped is covered, a changed avatar is not.
+3. The SDK can open a window in which the user certifies that they hold the rights to the content. It is their statement: show them its wording, and press OK only when they answered that it is true. Otherwise leave the window to them.
+4. For an update, read name and visibility from the server first, and stop when they differ from the brief.
+5. Upload from a menu item that calls the builder API of the SDK, with the SDK's window open, and log its progress. A new avatar is private unless the brief says otherwise.
+6. The SDK makes the avatar's record and ID before it builds. Save the ID as soon as it exists, in the project and in a second place. Without it, the next upload makes a second avatar. When a first upload fails before or during the build, or the rights window is cancelled, the SDK deletes the record again: drop that ID. Keep it when only the sending failed. Keep the ID out of anything public, since it leads to the user's account.
+7. Afterwards read the values from the server again: name, visibility, platform, and version. When the log stops after a successful build and shows no progress of the upload, read them before anything else, then reload the scripts and start again.
+8. Changing the visibility, renaming, or deleting an avatar are separate actions that need their own approval.
