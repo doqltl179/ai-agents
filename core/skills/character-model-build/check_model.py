@@ -7,9 +7,9 @@ It reads every mesh, hidden ones included, with its modifiers as a render applie
 are no mesh, such as a curve, nor instances, and warns when the file has them. --apart names two objects, or patterns,
 whose surfaces must not cut through each other; it can be given more than once. An ERROR has to be fixed. A WARNING can
 be intended, for example layered hair, so look at the place it names. A CUTS line counts, per object, the pairs of faces
-that cut through another object; name the pairs that must stay clear with --apart. Faces that only share a corner, as at
-the border of two parts, do not count as cuts, and faces that lie exactly on each other are not found. The exit code is
-0 without an ERROR, 1 with one, and 2 when the check itself failed.
+that cut through another object; name the pairs that must stay clear with --apart. Faces with a corner at the same place,
+as at the border of two parts, are not compared, and faces that lie exactly on each other are not found. The exit code
+is 0 without an ERROR, 1 with one, and 2 when the check itself failed.
 """
 from __future__ import annotations
 
@@ -69,6 +69,8 @@ def judge(report: dict, max_vertices: int, apart: list[tuple[str, str]]) -> tupl
         largest = ", ".join(f"{o['name']} {o['vertices']}" for o in sorted(objects, key=lambda o: -o["vertices"])[:3])
         errors.append(f"{total} vertices, {total - max_vertices} over the limit of {max_vertices}; largest: {largest}")
     for o in objects:
+        if o["broken_uvs"]:
+            errors.append(f"{o['name']}: {o['broken_uvs']} faces have UV coordinates that are not numbers")
         if o["lacks_uv"] is not None:
             errors.append(f"{o['name']}: has an image texture but no UV map" + (f" named {o['lacks_uv']}" if o["lacks_uv"] else ""))
     for key, what in WARNED:
@@ -92,7 +94,7 @@ def judge(report: dict, max_vertices: int, apart: list[tuple[str, str]]) -> tupl
         errors.append(f"linked file not found, so its objects are missing: {name}")
     for what, found in (("not counted, since they are no mesh", report["not_meshes"]), ("draw instances, which are not counted", report["instancers"])):
         if found:
-            warnings.append(f"{what}: {', '.join(found)}")
+            warnings.append(f"{what}: " + ", ".join(f"{name} ({count} vertices)" for name, count in sorted(found.items())))
     images = report["images"]
     for image in images:
         if image["unsaved"]:
@@ -116,24 +118,21 @@ def collect(path: str) -> dict:
     import bpy
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
     meshes, rendered = sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: o.name_full), rendered_objects()
+    show_like_a_render([o for o in bpy.data.objects if o.type == "MESH" or o.name_full in rendered])
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    instancers = {i.parent.original.name_full for i in depsgraph.object_instances if i.is_instance and i.parent}
-    everything = bpy.data.collections.new("check_model")   # Blender applies no modifier to what is off in the viewport
-    bpy.context.scene.collection.children.link(everything)
-    for obj in meshes:
-        everything.objects.link(obj)
-        obj.hide_viewport = False
-        for modifier in obj.modifiers:   # the viewport can show fewer subdivisions than a render
-            modifier.show_viewport = modifier.show_render
-            if hasattr(modifier, "render_levels"):
-                modifier.levels = modifier.render_levels
-    depsgraph = bpy.context.evaluated_depsgraph_get()
+    not_meshes, instancers = not_counted(depsgraph, rendered)
+    materials = {s.material.name_full: s.material for o in meshes for s in o.material_slots if s.material}
+    nodes = {name: used_nodes(m) for name, m in sorted(materials.items())}
+    maps = {name: uv_maps(used) for name, used in nodes.items()}
     objects, trees, uv_faces = [], {}, {}
     for obj in meshes:
         mesh = obj.evaluated_get(depsgraph).to_mesh()
         info, trees[obj.name_full] = measure(obj, mesh)
-        objects.append({**info, "hidden": obj.name_full not in rendered})
-        gather_uv(obj, mesh, uv_faces)
+        slots = {i: obj.material_slots[i].material.name_full for i in {p.material_index for p in mesh.polygons}
+                 if i < len(obj.material_slots) and obj.material_slots[i].material}   # the materials that a face has
+        lacking = [name for used in slots.values() for name, needed in maps[used].items() if needed and not uv_layer(mesh, name)]
+        objects.append({**info, "hidden": obj.name_full not in rendered, "lacks_uv": lacking[0] if lacking else None,
+                        "broken_uvs": gather_uv(obj.name_full, mesh, slots, maps, uv_faces)})
     names = list(trees)
     cuts = []
     for i, a in enumerate(names):
@@ -141,33 +140,63 @@ def collect(path: str) -> dict:
             hits = crossing(trees[a], trees[b]) if trees[a] and trees[b] else []
             if hits:
                 cuts.append({"a": a, "b": b, "pairs": len(hits), "at": trees[a][1][hits[0][0]]})
-    materials = {s.material.name_full: s.material for o in meshes for s in o.material_slots if s.material}
-    kinds = {name: shading({n.type for n in used_nodes(m)}) for name, m in sorted(materials.items())}
-    painted = {n.image for m in materials.values() for n in used_nodes(m) if n.type == "TEX_IMAGE" and n.image}
+    kinds = {name: shading({n.type for n in used}) for name, used in nodes.items()}
+    painted = {n.image for used in nodes.values() for n in used if n.type == "TEX_IMAGE" and n.image}
     return {
         "model": os.path.basename(path), "blender": bpy.app.version_string, "objects": objects, "cuts": cuts,
-        "uv": [{"material": name, **overlap([face for face, _ in faces.values()]), **stacked(faces.values())}
-               for name, faces in sorted(uv_faces.items())],
+        "uv": [{"material": f"{name}, UV map {uv_map}" if uv_map else name, **overlap([face for face, _ in faces.values()]), **stacked(faces.values())}
+               for (name, uv_map), faces in sorted(uv_faces.items())],
         "images": [image_info(i) for i in bpy.data.images if i.users and (i.source in {"FILE", "TILED"} or i in painted)],
         "shading": {kind: [n for n, k in kinds.items() if k == kind] for kind in SHADING},
-        "not_meshes": sorted(o.name_full for o in bpy.data.objects
-                             if o.type in {"CURVE", "CURVES", "SURFACE", "FONT", "META"} and o.name_full in rendered),
-        "instancers": sorted(instancers - {o.name_full for o in bpy.data.objects if o.type != "MESH" and not o.instance_collection}),
-        "missing_libraries": [lib.filepath for lib in bpy.data.libraries if not os.path.exists(bpy.path.abspath(lib.filepath))],
+        "not_meshes": not_meshes, "instancers": instancers,
+        "missing_libraries": [lib.filepath for lib in bpy.data.libraries if lib.is_missing],
     }
 
 
-def rendered_objects(layer=None) -> set[str]:
+def show_like_a_render(objects) -> None:
+    """Make the viewport, which is all that a script can measure, show the objects as a render does."""
+    import bpy
+    scene = bpy.context.scene
+    everything = bpy.data.collections.new("check_model")   # Blender applies no modifier to what is off in the viewport
+    scene.collection.children.link(everything)
+    scene.render.simplify_subdivision = scene.render.simplify_subdivision_render
+    for obj in objects:
+        everything.objects.link(obj)
+        obj.hide_viewport = False
+        for modifier in obj.modifiers:   # the viewport can show fewer steps than a render
+            modifier.show_viewport = modifier.show_render
+            for shown, final in (("levels", "render_levels"), ("steps", "render_steps")):
+                if hasattr(modifier, final):
+                    setattr(modifier, shown, getattr(modifier, final))
+
+
+def not_counted(depsgraph, rendered: set[str]) -> tuple[dict, dict]:
+    """The vertices that a render adds to those of the meshes: from other kinds of objects, and from instances."""
+    not_meshes, instancers = {}, {}
+    for instance in depsgraph.object_instances:
+        obj, source = instance.object, (instance.parent or instance.object).original
+        if source.name_full not in rendered or not (instance.is_instance or obj.type == "CURVES"):
+            continue
+        found = not_meshes if source.type in {"CURVE", "CURVES", "SURFACE", "FONT", "META"} else instancers
+        count = len(obj.data.points if obj.type == "CURVES" else getattr(obj.data, "vertices", ()))
+        if count:
+            found[source.name_full] = found.get(source.name_full, 0) + count
+    return not_meshes, instancers
+
+
+def rendered_objects(layers=None) -> set[str]:
     """The names of the objects that show in a render: neither they nor all collections that hold them are off.
 
     render_views.py holds a copy, since each script has to run on its own.
     """
     import bpy
-    layer = layer or bpy.context.view_layer.layer_collection
-    if layer.exclude or layer.collection.hide_render:
-        return set()
-    found = {o.name_full for o in layer.collection.objects if not o.hide_render}
-    return found.union(*(rendered_objects(child) for child in layer.children))
+    if layers is None:
+        layers = [view.layer_collection for view in bpy.context.scene.view_layers if view.use]
+    found = set()
+    for layer in layers:
+        if not layer.exclude and not layer.collection.hide_render:
+            found |= {o.name_full for o in layer.collection.objects if not o.hide_render} | rendered_objects(layer.children)
+    return found
 
 
 def measure(obj, mesh) -> tuple[dict, tuple | None]:
@@ -191,51 +220,62 @@ def measure(obj, mesh) -> tuple[dict, tuple | None]:
         "flat_faces": sum(p.area < 1e-12 for p in mesh.polygons), "edges_with_3_faces": sum(n > 2 for n in uses.values()),
         "self_cuts": len(own), "self_cut_at": centre[own[0][0]] if own else None,
         "scale": scale if any(abs(v - 1) > 1e-3 for v in scale) else None,
-        "lacks_uv": next((name for s in obj.material_slots if s.material for name in uv_maps(s.material) if not uv_layer(mesh, name)), None),
     }, shape
 
 
 def crossing(first: tuple, second: tuple) -> list[tuple[int, int]]:
-    """The pairs of faces that cut through each other, without those that only share a corner."""
+    """The pairs of faces that cut through each other, without those that have a corner at the same place."""
     return [(a, b) for a, b in first[0].overlap(second[0]) if not first[2][a] & second[2][b]]
 
 
 def used_nodes(material) -> list:
     """The nodes that reach the output of a material, with those inside groups. Others do not change how it looks."""
-    tree = material.node_tree
-    out = tree.get_output_node("ALL") if tree else None
-    return upstream([out]) if out else []
+    import bpy
+    engines = ("CYCLES", "EEVEE") if bpy.context.scene.render.engine == "CYCLES" else ("EEVEE", "CYCLES")
+    outputs = [material.node_tree.get_output_node(e) for e in engines] if material.node_tree else []
+    out = next(filter(None, outputs), None)   # each engine also finds an output that is meant for all
+    return upstream([link for socket in out.inputs for link in socket.links]) if out else []
 
 
-def upstream(start: list) -> list:
-    found, waiting = [], list(start)
+def upstream(links: list) -> list:
+    """The nodes that the links start from, directly or through other nodes, and in a group only what feeds the used outlet."""
+    found, seen, waiting = [], set(), list(links)
     while waiting:
-        node = waiting.pop()
-        if node in found:
+        link = waiting.pop()
+        node, outlet = link.from_node, link.from_socket.identifier
+        if link.is_muted or (node, outlet) in seen:
             continue
-        found.append(node)
-        waiting += [link.from_node for socket in node.inputs for link in socket.links if not link.is_muted]
+        seen.add((node, outlet))
+        if node not in found:
+            found.append(node)
+        waiting += [before for socket in node.inputs for before in socket.links]
         if node.type == "GROUP" and node.node_tree:
-            waiting += [n for n in node.node_tree.nodes if n.type == "GROUP_OUTPUT" and n.is_active_output]
+            ends = [n for n in node.node_tree.nodes if n.type == "GROUP_OUTPUT" and n.is_active_output]
+            waiting += [before for end in ends for socket in end.inputs if socket.identifier == outlet for before in socket.links]
     return found
 
 
-def uv_maps(material) -> list[str]:
-    """The UV maps that the image textures of a material read: a name, or "" for the active one."""
-    names = set()
-    for node in used_nodes(material):
+def uv_maps(used: list) -> dict[str, bool]:
+    """The UV maps that the image textures among the nodes read, "" for the active one, and whether a mesh has to have it.
+
+    An Attribute node can name something else than a UV map, so what it names does not have to be one.
+    """
+    names = {}
+    for node in used:
         if node.type != "TEX_IMAGE" or not node.image:
             continue
-        links = node.inputs["Vector"].links
+        links = [link for link in node.inputs["Vector"].links if not link.is_muted]
         if not links:
-            names.add("")
-        before = upstream([link.from_node for link in links])
+            names[""] = True
+        before = upstream(links)
         if any(n.type == "GROUP_INPUT" for n in before):   # the coordinates come from outside the group
-            before = used_nodes(material)
-        names |= {n.uv_map for n in before if n.type == "UVMAP"}
+            before = used
         if any(n.type == "TEX_COORD" and n.outputs["UV"].is_linked for n in before):
-            names.add("")
-    return sorted(names)
+            names[""] = True
+        names.update({n.uv_map: True for n in before if n.type == "UVMAP"})
+        for name in (n.attribute_name for n in before if n.type == "ATTRIBUTE"):
+            names.setdefault(name, False)
+    return names
 
 
 def uv_layer(mesh, name: str):
@@ -246,26 +286,31 @@ def shading(kinds: set[str]) -> str:
     """The key of SHADING for the types of the nodes that a material uses, or "" when none of them gives light."""
     if "SHADERTORGB" in kinds:
         return "SHADERTORGB"
-    if any(k.startswith("BSDF_") and k != "BSDF_TRANSPARENT" for k in kinds):
+    if kinds & {"SUBSURFACE_SCATTERING", "EEVEE_SPECULAR"} or any(k.startswith("BSDF_") and k != "BSDF_TRANSPARENT" for k in kinds):
         return "BSDF"
     return "EMISSION" if "EMISSION" in kinds else ""
 
 
-def gather_uv(obj, mesh, uv_faces: dict) -> None:
-    """Sort the UV outlines of the faces by material, since faces with one material share its textures.
+def gather_uv(owner: str, mesh, slots: dict[int, str], maps: dict[str, dict], uv_faces: dict) -> int:
+    """Sort the UV outlines of the faces by material and UV map, since faces with one material share its textures.
 
     A mirrored half that shares its texture has the same outlines as the other half, so each outline is kept once,
-    together with the objects of all faces that have it.
+    together with the objects of all faces that have it. Returns the number of faces whose UVs are not numbers.
     """
-    layers = [next((layer for name in uv_maps(s.material) if (layer := uv_layer(mesh, name))), None) if s.material else None
-              for s in obj.material_slots]
+    broken = set()
     for polygon in mesh.polygons:
-        layer = layers[polygon.material_index] if polygon.material_index < len(layers) else None
-        if layer:
+        used = slots.get(polygon.material_index)
+        for name in maps.get(used, ()):
+            layer = uv_layer(mesh, name)
+            if not layer:
+                continue
             corners = [tuple(layer.data[i].uv) for i in polygon.loop_indices]
+            if not all(math.isfinite(c) for corner in corners for c in corner):
+                broken.add(polygon.index)
+                continue
             outline = frozenset((round(u, 5), round(v, 5)) for u, v in corners)
-            faces = uv_faces.setdefault(obj.material_slots[polygon.material_index].material.name_full, {})
-            faces.setdefault(outline, ((obj.name_full, corners), []))[1].append(obj.name_full)
+            uv_faces.setdefault((used, name), {}).setdefault(outline, ((owner, corners), []))[1].append(owner)
+    return len(broken)
 
 
 def stacked(faces) -> dict:
@@ -290,9 +335,12 @@ def overlap(faces: list[tuple[str, list]]) -> dict:
     from mathutils import Vector
     from mathutils.bvhtree import BVHTree
     tiles, down, rng = by_tile(faces), Vector((0, 0, -1)), random.Random(1)
-    side = max(64, int(UV_SAMPLES / math.sqrt(len(tiles) or 1)))
+    side = max(8, int(UV_SAMPLES / math.sqrt(len(tiles) or 1)))   # a cloth that repeats its texture can fill thousands
     once, twice = 0, {}
     for tile in tiles:
+        if len(tile) == 1:   # nothing to overlap with
+            once += side * side * min(1, area(tile[0][1]))
+            continue
         points, polygons = [], []
         for height, (_, face) in enumerate(tile):   # one height per face, so that a ray meets them one after the other
             polygons.append(tuple(range(len(points), len(points) + len(face))))
@@ -311,6 +359,10 @@ def overlap(faces: list[tuple[str, list]]) -> dict:
                     twice[names] = twice.get(names, 0) + 1
     return {"overlap": round(sum(twice.values()) / once, 4) if once else 0.0,
             "objects": ", ".join(sorted(twice, key=twice.get, reverse=True)[:4])}
+
+
+def area(corners: list) -> float:
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(corners, corners[1:] + corners[:1]))) / 2
 
 
 def tile_paths(path: str, numbers: list[int]) -> list[str]:
@@ -351,11 +403,15 @@ def main() -> int:
     return 1 if errors else 0
 
 
+def run() -> int:
+    """The exit code. Without this, Blender would print a failure itself and still end with 0."""
+    try:
+        return main()
+    except Exception:
+        traceback.print_exc()
+        return 2
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    try:
-        code = main()
-    except Exception:   # Blender itself would print it and still end with 0
-        traceback.print_exc()
-        code = 2
-    sys.exit(code)
+    sys.exit(run())

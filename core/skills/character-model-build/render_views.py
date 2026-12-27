@@ -138,7 +138,9 @@ def prepare(args: argparse.Namespace) -> None:
         if fits(obj.name, args.hide):
             obj.hide_render = True
     if args.clay or args.stripes:
-        bpy.context.view_layer.material_override = shape_material(args.light if args.clay else None)
+        material = shape_material(args.light if args.clay else None)
+        for layer in scene.view_layers:
+            layer.material_override = material
         scene.view_settings.view_transform = "Standard"
     if args.cpu:
         scene.render.engine = "CYCLES"
@@ -156,27 +158,37 @@ def prepare(args: argparse.Namespace) -> None:
     render.image_settings.file_format, render.image_settings.color_mode = "PNG", "RGBA"
 
 
-def rendered_objects(layer=None) -> set[str]:
+def rendered_objects(layers=None) -> set[str]:
     """The names of the objects that show in a render: neither they nor all collections that hold them are off.
 
     check_model.py holds a copy, since each script has to run on its own.
     """
     import bpy
-    layer = layer or bpy.context.view_layer.layer_collection
-    if layer.exclude or layer.collection.hide_render:
-        return set()
-    found = {o.name_full for o in layer.collection.objects if not o.hide_render}
-    return found.union(*(rendered_objects(child) for child in layer.children))
+    if layers is None:
+        layers = [view.layer_collection for view in bpy.context.scene.view_layers if view.use]
+    found = set()
+    for layer in layers:
+        if not layer.exclude and not layer.collection.hide_render:
+            found |= {o.name_full for o in layer.collection.objects if not o.hide_render} | rendered_objects(layer.children)
+    return found
 
 
 def visible_box() -> tuple[float, ...]:
     """The middle of everything that renders, and the height that shows a ball around all of it."""
     import bpy
     from mathutils import Vector
-    bpy.context.view_layer.update()
-    shown, solid = rendered_objects(), {"MESH", "CURVE", "CURVES", "SURFACE", "FONT", "META"}
-    solids = [o for o in bpy.data.objects if o.type in solid and o.name_full in shown]
-    corners = [o.matrix_world @ Vector(c) for o in solids for c in o.bound_box]
+    shown, everything = rendered_objects(), bpy.data.collections.new("visible_box")
+    bpy.context.scene.collection.children.link(everything)   # Blender evaluates nothing that is off in the viewport
+    for obj in bpy.data.objects:
+        if obj.name_full in shown:
+            everything.objects.link(obj)
+            obj.hide_viewport = False
+    corners = []
+    for instance in bpy.context.evaluated_depsgraph_get().object_instances:   # curves and instances have their faces here
+        obj, source = instance.object, (instance.parent or instance.object).original
+        if source.name_full in shown and (obj.type == "CURVES" or getattr(obj.data, "polygons", ())):
+            corners += [instance.matrix_world @ Vector(c) for c in obj.bound_box]
+    bpy.data.collections.remove(everything)
     if not corners:
         raise SystemExit("ERROR nothing in the model renders")
     low, high = ([pick(c[i] for c in corners) for i in range(3)] for pick in (min, max))
@@ -229,11 +241,15 @@ def main() -> int:
     return 0
 
 
+def run() -> int:
+    """The exit code. Without this, Blender would print a failure itself and still end with 0."""
+    try:
+        return main()
+    except Exception:
+        traceback.print_exc()
+        return 2
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    try:
-        code = main()
-    except Exception:   # Blender itself would print it and still end with 0
-        traceback.print_exc()
-        code = 2
-    sys.exit(code)
+    sys.exit(run())
