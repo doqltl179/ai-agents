@@ -18,7 +18,7 @@ commit_convention = "conventional"
 commit_language = "ko"
 
 [commands]
-test = "python -m unittest discover -s tools/tests -v"
+test = "python tools/tests/run_parallel.py"
 lint = "python tools/agentkit.py check"
 build = "python tools/agentkit.py sync"
 

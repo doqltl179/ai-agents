@@ -108,7 +108,7 @@ The layout inside an installed project and the files generated per tool are desc
 Opening this repository with an AI tool makes the generated `AGENTS.md` the entry point for kit maintenance (`kit-librarian`, `role-governor`, `trend-scout`, and others are active).
 
 - After editing sources: `python tools/agentkit.py sync`, then `python tools/agentkit.py check`
-- Tests: `python -m unittest discover -s tools/tests -v`
+- Tests: `python tools/tests/run_parallel.py`
 - Files due for re-verification and tech radar items due for a scan: `python tools/agentkit.py freshness`
 - CI (`.github/workflows/kit-health.yml`): tests and `check` on every push and pull request, plus a weekly freshness run that opens an issue when files or tech radar items are overdue.
 - The full evolution process: [evolution/README.md](core/wiki/evolution/README.md)
