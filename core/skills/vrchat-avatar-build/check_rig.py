@@ -2,7 +2,8 @@
 
     blender -b --factory-startup -P check_rig.py -- MODEL.blend [--max-triangles 70000] [--key NAME ...] [--json REPORT.json]
 
-It reads every mesh, hidden ones included, so run it on the file that is exported. --key names a shape key that the
+It reads every mesh of the open scene, hidden ones included, as it is stored, without its modifiers. So run it on the file
+that is exported, with all modifiers but the armature applied. --key names a shape key that the
 avatar needs, such as the blink, or a pattern such as "Mouth*"; it can be given more than once. The 15 visemes are asked
 for by their usual names, vrc.v_sil to vrc.v_ou, as soon as the file holds a shape key. An ERROR has to be fixed. A
 WARNING can be intended, so look at the place it names. The exit code is 0 without an ERROR, 1 with one, and 2 when the
@@ -17,6 +18,7 @@ import sys
 import traceback
 
 VISEMES = [f"vrc.v_{name}" for name in ("sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou")]
+SHAPES = {"CURVE", "CURVES", "FONT", "META", "SURFACE"}   # objects that are no mesh but have a surface
 STILL = {"vrc.v_sil"}   # the closed mouth may be the shape at rest
 MOVES = 1e-4   # meters; a shape key that moves every vertex less than this does nothing
 SAME_PLACE = 1e-5   # meters between two vertices that count as one place
@@ -42,6 +44,10 @@ def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str],
     if total > max_triangles:
         largest = ", ".join(f"{o['name']} {o['triangles']}" for o in sorted(objects, key=lambda o: -o["triangles"])[:3])
         errors.append(f"{total} triangles, {total - max_triangles} over the limit of {max_triangles}; largest: {largest}")
+    for name in report["missing_libraries"]:
+        errors.append(f"linked file not found, so its objects are missing: {name}")
+    if report["not_meshes"]:
+        warnings.append(f"not counted, but the export may write them as meshes; convert or remove them: {', '.join(report['not_meshes'])}")
     if len(report["armatures"]) != 1:
         errors.append(f"the file holds {len(report['armatures'])} armatures, not one: {', '.join(report['armatures']) or 'none'}")
     for name in report["posed"]:
@@ -55,20 +61,21 @@ def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str],
         if o["over_4_bones"]:
             warnings.append(f"{o['name']}: {o['over_4_bones']} vertices follow more than 4 bones; the export or the game drops the weakest")
         if o["modifiers"]:
-            warnings.append(f"{o['name']}: has shape keys and the modifiers {', '.join(o['modifiers'])}; the FBX export keeps only one of the two")
-        if o["scale"]:
-            warnings.append(f"{o['name']}: scale {o['scale']} is not applied")
+            warnings.append(f"{o['name']}: counted without its modifiers {', '.join(o['modifiers'])}; the FBX export loses either them or all shape keys, so apply them")
+    for name, scale in report["scaled"].items():
+        warnings.append(f"{name}: scale {scale} is not applied")
     if report["seams"]:
         places = "; ".join(f"{s['a']} and {s['b']} {s['places']} near {s['at']}" for s in report["seams"])
         warnings.append(f"open borders that touch but have different weights, so a gap opens when they move: {places}")
-    found = {k["name"]: k for o in objects for k in o["keys"]}
+    found = {k["name"] for o in objects for k in o["keys"]}
     if found:
-        missing = [name for name in VISEMES if name not in found]
+        face = max(objects, key=lambda o: sum(k["name"] in VISEMES for k in o["keys"]))
+        missing = [name for name in VISEMES if name not in {k["name"] for k in face["keys"]}]
         if missing:
-            errors.append(f"visemes missing: {', '.join(missing)}")
+            errors.append(f"visemes missing: {', '.join(missing)}" + (f"; VRChat reads all of them from one mesh, here {face['name']}" if found & set(missing) else ""))
     elif not keys:
         warnings.append("the file holds no shape keys, so expressions were not checked")
-    errors += [f"--key {pattern}: no shape key fits" for pattern in keys if not fnmatch.filter(found, pattern)]
+    errors += [f"--key {pattern}: no shape key fits" for pattern in keys if not any(fnmatch.fnmatchcase(name, pattern) for name in found)]
     moves = {}
     for o in objects:
         for k in o["keys"]:
@@ -88,38 +95,37 @@ def collect(path: str) -> dict:
 
     import bpy
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
-    armatures = [o for o in bpy.data.objects if o.type == "ARMATURE"]
-    meshes = sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: o.name_full)
+    scene = sorted(bpy.context.scene.objects, key=lambda o: o.name_full)
+    armatures, meshes = [o for o in scene if o.type == "ARMATURE"], [o for o in scene if o.type == "MESH"]
     borders = []
     return {"model": os.path.basename(path), "armatures": [a.name_full for a in armatures], "bones": sum(len(a.data.bones) for a in armatures),
-            "posed": [a.name_full for a in armatures if posed(a)], "objects": [measure(o, borders) for o in meshes], "seams": seams(borders)}
+            "posed": [a.name_full for a in armatures if posed(a)], "objects": [measure(o, borders) for o in meshes], "seams": seams(borders),
+            "scaled": {o.name_full: scale for o in armatures + meshes if (scale := unapplied_scale(o))},
+            "not_meshes": [o.name_full for o in scene if o.type in SHAPES or o.instance_type != "NONE"],
+            "missing_libraries": [library.filepath for library in bpy.data.libraries if library.is_missing]}
 
 
 def posed(armature) -> bool:
-    from mathutils import Matrix
-    still = Matrix.Identity(4)
+    """Whether a bone is away from its rest pose, by its own values or by a constraint."""
     return armature.data.pose_position == "POSE" and any(
-        abs(bone.matrix_basis[i][j] - still[i][j]) > 1e-4 for bone in armature.pose.bones for i in range(4) for j in range(4))
+        abs(bone.matrix[i][j] - bone.bone.matrix_local[i][j]) > 1e-4 for bone in armature.pose.bones for i in range(4) for j in range(4))
+
+
+def unapplied_scale(obj) -> tuple[float, ...] | None:
+    scale = tuple(round(v, 3) for v in obj.matrix_world.to_scale())
+    if obj.matrix_world.is_negative and min(scale) > 0:
+        scale = tuple(-v for v in scale)
+    return scale if any(abs(v - 1) > 1e-3 for v in scale) else None
 
 
 def measure(obj, borders: list) -> dict:
     """The counts of one mesh. Adds the vertices of its open borders, with their weights, to `borders`."""
-    import bpy
     tied_by = next((m for m in obj.modifiers if m.type == "ARMATURE" and m.object), None)
     armature = tied_by.object if tied_by else obj.parent if obj.parent and obj.parent.type == "ARMATURE" else None
     skinned = tied_by is not None or (armature is not None and obj.parent_type == "ARMATURE")
     info = {"name": obj.name_full, "tied": skinned or (armature is not None and obj.parent_type == "BONE"), "unweighted": 0, "unweighted_at": None,
-            "over_4_bones": 0, "materials": len({p.material_index for p in obj.data.polygons}), "keys": measure_keys(obj)}
-    others = [m.name for m in obj.modifiers if m.type != "ARMATURE"]
-    info["modifiers"] = others if info["keys"] else []
-    scale = tuple(round(v, 3) for v in obj.matrix_world.to_scale())
-    info["scale"] = scale if any(abs(v - 1) > 1e-3 for v in scale) else None
-    if info["keys"] or not others:
-        info["triangles"] = sum(len(p.vertices) - 2 for p in obj.data.polygons)
-    else:
-        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        info["triangles"] = sum(len(p.vertices) - 2 for p in evaluated.to_mesh().polygons)
-        evaluated.to_mesh_clear()
+            "over_4_bones": 0, "triangles": sum(len(p.vertices) - 2 for p in obj.data.polygons), "keys": measure_keys(obj),
+            "materials": len({p.material_index for p in obj.data.polygons}), "modifiers": [m.name for m in obj.modifiers if m.type != "ARMATURE"]}
     if skinned:
         measure_weights(obj, armature, info, borders)
     return info

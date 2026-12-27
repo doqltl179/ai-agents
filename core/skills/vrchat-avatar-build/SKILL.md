@@ -38,9 +38,9 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
 1. Write the brief down with the user. Done when each input has an answer.
 2. Skeleton, weights, and hands per [rig.md](rig.md). Done when no test pose shows skin or an inner layer through the clothes, and each gesture has been looked at from the thumb's side and from the back of the hand.
 3. Expressions per [expressions.md](expressions.md). Done when the table of all shape keys has no fault at 45 degrees and from the side.
-4. Lighter version per «Light Version» in rig.md. Done when [check_rig.py](check_rig.py) reports no ERROR and each WARNING is fixed or explained, and the full and the light version look the same side by side, at rest and bent.
+4. Lighter version per «Light Version» in rig.md. Done when [check_rig.py](check_rig.py) reports no ERROR and each WARNING is fixed or explained, the full and the light version look the same side by side, at rest and bent, and the exported file has passed «Export» in rig.md.
 5. Unity project per «Project» and «Avatar» in [unity.md](unity.md). Done when the scripts build the avatar from the exported file without a manual step.
-6. Copy the project, put [AvatarProbe.cs](AvatarProbe.cs) into the copy, and run `Check`, `View`, and `Crouch` as its header says. Done when none reports an ERROR, no WARNING is left unexplained, and the red line in `eyes.png` crosses the middle of the pupils.
+6. Copy the project, put [AvatarProbe.cs](AvatarProbe.cs) into the copy, and run `Check`, `View`, and `Crouch` as its header says. Then go through «Checks» in unity.md. Done when none of the three reports an ERROR, no WARNING is left unexplained, the red line in `eyes.png` crosses the middle of the pupils, and every state of the controllers has been played.
 7. Ask for approval of the upload, then follow «Upload» in unity.md. Done when the values on the server match the brief.
 8. Ask the user to try the avatar in the game: stand still, look down, crouch, sit, lie down, talk, and make each gesture. Record the verdict; a fault goes to «Repair».
 

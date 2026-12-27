@@ -23,12 +23,13 @@ def key(name: str, moves: float = .01, value: float = 0) -> dict:
 
 def mesh(name: str, **changes) -> dict:
     return {"name": name, "triangles": 100, "materials": 1, "tied": True, "unweighted": 0, "unweighted_at": None,
-            "over_4_bones": 0, "modifiers": [], "scale": None, "keys": [], **changes}
+            "over_4_bones": 0, "modifiers": [], "keys": [], **changes}
 
 
 def report(*objects: dict, **changes) -> dict:
     face = mesh("Face", keys=[key(name) for name in check_rig.VISEMES])
-    return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [], **changes}
+    return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [],
+            "scaled": {}, "not_meshes": [], "missing_libraries": [], **changes}
 
 
 class JudgeTest(unittest.TestCase):
@@ -52,7 +53,8 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.judge(report(armatures=["A", "B"]))[0], ["the file holds 2 armatures, not one: A, B"])
 
     def test_faults_of_the_rig_are_errors(self) -> None:
-        cases = ((report(posed=["Rig"]), "armature Rig: bones are not in their rest pose"),
+        cases = ((report(missing_libraries=["//body.blend"]), "linked file not found, so its objects are missing: //body.blend"),
+                 (report(posed=["Rig"]), "armature Rig: bones are not in their rest pose"),
                  (report(mesh("A", tied=False), mesh("B", tied=False)), "no armature moves these meshes: A, B"),
                  (report(mesh("A", unweighted=3, unweighted_at=(1, 2, 3))), "A: 3 vertices have no weight on a bone and stay behind, near (1, 2, 3)"))
         for found, text in cases:
@@ -65,8 +67,10 @@ class JudgeTest(unittest.TestCase):
         clean = report()["objects"][0]
         seam = {"a": "Head", "b": "Torso", "places": 4, "at": (0, 0, 1)}
         cases = ((report({**clean, "over_4_bones": 2}), "Face: 2 vertices follow more than 4 bones"),
-                 (report({**clean, "modifiers": ["Mirror"]}), "Face: has shape keys and the modifiers Mirror"),
-                 (report({**clean, "scale": (2, 2, 2)}), "Face: scale (2, 2, 2) is not applied"),
+                 (report({**clean, "modifiers": ["Mirror"]}), "Face: counted without its modifiers Mirror"),
+                 (report(clean, mesh("Outfit", modifiers=["Mirror"])), "Outfit: counted without its modifiers Mirror"),
+                 (report(scaled={"Rig": (-1, -1, -1)}), "Rig: scale (-1, -1, -1) is not applied"),
+                 (report(not_meshes=["Strand"]), "not counted, but the export may write them as meshes; convert or remove them: Strand"),
                  (report(seams=[seam]), "open borders that touch but have different weights"))
         for found, text in cases:
             with self.subTest(text=text):
@@ -79,6 +83,16 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual((errors, warnings), ([], ["the file holds no shape keys, so expressions were not checked"]))
         errors, _ = self.judge(report(mesh("Face", keys=[key(name) for name in check_rig.VISEMES[:-2]])))
         self.assertEqual(errors, ["visemes missing: vrc.v_oh, vrc.v_ou"])
+
+    def test_the_visemes_have_to_be_on_one_mesh(self) -> None:
+        names = check_rig.VISEMES
+        errors, _ = self.judge(report(mesh("Face", keys=[key(name) for name in names[:-1]]), mesh("Mouth", keys=[key(names[-1])])))
+        self.assertEqual(errors, ["visemes missing: vrc.v_ou; VRChat reads all of them from one mesh, here Face"])
+        whole = [key(name) for name in names]
+        self.assertEqual(self.judge(report(mesh("Teeth", keys=[key(names[-1])]), mesh("Face", keys=whole))), ([], []))
+
+    def test_a_key_has_to_match_in_upper_and_lower_case(self) -> None:
+        self.assertEqual(self.judge(report(), keys=("VRC.V_AA",))[0], ["--key VRC.V_AA: no shape key fits"])
 
     def test_asked_keys_can_be_patterns(self) -> None:
         self.assertEqual(self.judge(report(), keys=("vrc.v_a*",)), ([], []))

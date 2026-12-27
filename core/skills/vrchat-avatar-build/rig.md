@@ -34,5 +34,5 @@
 - Where shell and lining lie close together, move only the lining inwards, by 1 to 2 mm.
 
 ## Export
-- Export the armature and the meshes with bones in the rest pose, scale applied, no leaf bones, and no animation. On a mesh with shape keys, the FBX export keeps either the keys or the effect of its modifiers, so apply the modifiers before making the keys, and export with «Apply Modifiers» off.
+- Export the armature and the meshes with bones in the rest pose, scale applied, no leaf bones, and no animation. On a mesh with shape keys, the FBX export keeps either the keys or the effect of its modifiers, so apply the modifiers of every mesh before making the keys, and export with «Apply Modifiers» off.
 - Read the FBX back into an empty Blender file and compare vertices, triangles, bones with their positions, materials, and how far each shape key moves. Done when nothing differs.

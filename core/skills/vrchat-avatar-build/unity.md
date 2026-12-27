@@ -29,9 +29,10 @@ VRChat changes its versions and limits. Before relying on a number here, read it
 
 ## Upload
 1. The user signs in to the SDK themselves. Never type or ask for a password or code, and never open the files in which the tools keep the sign-in.
-2. Ask for approval with the avatar's name, who will see it, whether it is new or replaces one, and that the SDK may ask to confirm the rights to the content. Each upload needs an approval of its own, per «Confirm Before Irreversible Or Outward Actions» in [integrity.md](../../wiki/principles/integrity.md). Press OK in the rights window only when the approval covered it.
-3. Upload from a menu item that calls the builder API of the SDK, with the SDK's window open, and log its progress. Create the avatar as private.
-4. Keep the avatar ID that the first upload returns in the project and in a second place. Without it, the next upload makes a second avatar. It names the user's account content, so leave it out of anything public.
-5. For an update, read name and visibility from the server first, and stop when they differ from the brief.
-6. Afterwards read the values from the server again: name, visibility, platform, and version. When the log stops after a successful build and shows no progress of the upload, first read on the server whether something arrived, then reload the scripts and start again.
-7. Changing the visibility, renaming, or deleting an avatar are separate actions that need their own approval.
+2. Ask for approval with the avatar's name, who will see it, and whether it is new or replaces one. Each upload needs an approval of its own, per «Confirm Before Irreversible Or Outward Actions» in [integrity.md](../../wiki/principles/integrity.md); trying the same upload again after it stopped is covered, a changed avatar is not.
+3. The SDK can open a window in which the user certifies that they hold the rights to the content. It is their statement: show them its wording, and press OK only when they answered that it is true. Otherwise leave the window to them.
+4. For an update, read name and visibility from the server first, and stop when they differ from the brief.
+5. Upload from a menu item that calls the builder API of the SDK, with the SDK's window open, and log its progress. A new avatar is private unless the brief says otherwise.
+6. The SDK makes the avatar's record and ID before it builds. Save the ID as soon as it exists, also when the upload fails, in the project and in a second place. Without it, the next upload makes a second avatar. Keep the ID out of anything public, since it leads to the user's account.
+7. Afterwards read the values from the server again: name, visibility, platform, and version. When the log stops after a successful build and shows no progress of the upload, read them before anything else, then reload the scripts and start again.
+8. Changing the visibility, renaming, or deleting an avatar are separate actions that need their own approval.
