@@ -1,0 +1,230 @@
+"""Count the faults of a rigged character that show only when it moves, or only after the export. Runs on the CPU and saves nothing.
+
+    blender -b --factory-startup -P check_rig.py -- MODEL.blend [--max-triangles 70000] [--key NAME ...] [--json REPORT.json]
+
+It reads every mesh, hidden ones included, so run it on the file that is exported. --key names a shape key that the
+avatar needs, such as the blink, or a pattern such as "Mouth*"; it can be given more than once. The 15 visemes are asked
+for by their usual names, vrc.v_sil to vrc.v_ou, as soon as the file holds a shape key. An ERROR has to be fixed. A
+WARNING can be intended, so look at the place it names. The exit code is 0 without an ERROR, 1 with one, and 2 when the
+check itself failed.
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import sys
+import traceback
+
+VISEMES = [f"vrc.v_{name}" for name in ("sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "ih", "oh", "ou")]
+STILL = {"vrc.v_sil"}   # the closed mouth may be the shape at rest
+MOVES = 1e-4   # meters; a shape key that moves every vertex less than this does nothing
+SAME_PLACE = 1e-5   # meters between two vertices that count as one place
+WEIGHT_GAP = .02   # share of the weight that may differ at one place
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="check_rig.py")
+    parser.add_argument("model")
+    parser.add_argument("--max-triangles", type=int, default=70000)
+    parser.add_argument("--key", action="append", default=[], metavar="NAME", dest="keys")
+    parser.add_argument("--json", dest="report")
+    return parser.parse_args(argv)
+
+
+def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str], list[str]]:
+    """Turn the counts into errors and warnings."""
+    errors, warnings = [], []
+    objects = report["objects"]
+    total = sum(o["triangles"] for o in objects)
+    if not objects:
+        errors.append("the file holds no mesh")
+    if total > max_triangles:
+        largest = ", ".join(f"{o['name']} {o['triangles']}" for o in sorted(objects, key=lambda o: -o["triangles"])[:3])
+        errors.append(f"{total} triangles, {total - max_triangles} over the limit of {max_triangles}; largest: {largest}")
+    if len(report["armatures"]) != 1:
+        errors.append(f"the file holds {len(report['armatures'])} armatures, not one: {', '.join(report['armatures']) or 'none'}")
+    for name in report["posed"]:
+        errors.append(f"armature {name}: bones are not in their rest pose, so what you see is not what is exported")
+    untied = [o["name"] for o in objects if not o["tied"]]
+    if untied:
+        errors.append(f"no armature moves these meshes: {', '.join(untied)}")
+    for o in objects:
+        if o["unweighted"]:
+            errors.append(f"{o['name']}: {o['unweighted']} vertices have no weight on a bone and stay behind, near {o['unweighted_at']}")
+        if o["over_4_bones"]:
+            warnings.append(f"{o['name']}: {o['over_4_bones']} vertices follow more than 4 bones; the export or the game drops the weakest")
+        if o["modifiers"]:
+            warnings.append(f"{o['name']}: has shape keys and the modifiers {', '.join(o['modifiers'])}; the FBX export keeps only one of the two")
+        if o["scale"]:
+            warnings.append(f"{o['name']}: scale {o['scale']} is not applied")
+    if report["seams"]:
+        places = "; ".join(f"{s['a']} and {s['b']} {s['places']} near {s['at']}" for s in report["seams"])
+        warnings.append(f"open borders that touch but have different weights, so a gap opens when they move: {places}")
+    found = {k["name"]: k for o in objects for k in o["keys"]}
+    if found:
+        missing = [name for name in VISEMES if name not in found]
+        if missing:
+            errors.append(f"visemes missing: {', '.join(missing)}")
+    elif not keys:
+        warnings.append("the file holds no shape keys, so expressions were not checked")
+    errors += [f"--key {pattern}: no shape key fits" for pattern in keys if not fnmatch.filter(found, pattern)]
+    moves = {}
+    for o in objects:
+        for k in o["keys"]:
+            moves[k["name"]] = max(moves.get(k["name"], 0), k["moves"])
+    dead = [name for name, distance in moves.items() if distance < MOVES and name not in STILL]
+    if dead:
+        errors.append(f"shape keys that move nothing: {', '.join(dead)}")
+    left_on = [f"{o['name']} {k['name']} {k['value']}" for o in objects for k in o["keys"] if k["value"]]
+    if left_on:
+        warnings.append(f"shape keys that are left switched on: {', '.join(left_on)}")
+    return errors, warnings
+
+
+def collect(path: str) -> dict:
+    """Open the model in Blender and count."""
+    import os
+
+    import bpy
+    bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
+    armatures = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    meshes = sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: o.name_full)
+    borders = []
+    return {"model": os.path.basename(path), "armatures": [a.name_full for a in armatures], "bones": sum(len(a.data.bones) for a in armatures),
+            "posed": [a.name_full for a in armatures if posed(a)], "objects": [measure(o, borders) for o in meshes], "seams": seams(borders)}
+
+
+def posed(armature) -> bool:
+    from mathutils import Matrix
+    still = Matrix.Identity(4)
+    return armature.data.pose_position == "POSE" and any(
+        abs(bone.matrix_basis[i][j] - still[i][j]) > 1e-4 for bone in armature.pose.bones for i in range(4) for j in range(4))
+
+
+def measure(obj, borders: list) -> dict:
+    """The counts of one mesh. Adds the vertices of its open borders, with their weights, to `borders`."""
+    import bpy
+    tied_by = next((m for m in obj.modifiers if m.type == "ARMATURE" and m.object), None)
+    armature = tied_by.object if tied_by else obj.parent if obj.parent and obj.parent.type == "ARMATURE" else None
+    skinned = tied_by is not None or (armature is not None and obj.parent_type == "ARMATURE")
+    info = {"name": obj.name_full, "tied": skinned or (armature is not None and obj.parent_type == "BONE"), "unweighted": 0, "unweighted_at": None,
+            "over_4_bones": 0, "materials": len({p.material_index for p in obj.data.polygons}), "keys": measure_keys(obj)}
+    others = [m.name for m in obj.modifiers if m.type != "ARMATURE"]
+    info["modifiers"] = others if info["keys"] else []
+    scale = tuple(round(v, 3) for v in obj.matrix_world.to_scale())
+    info["scale"] = scale if any(abs(v - 1) > 1e-3 for v in scale) else None
+    if info["keys"] or not others:
+        info["triangles"] = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    else:
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        info["triangles"] = sum(len(p.vertices) - 2 for p in evaluated.to_mesh().polygons)
+        evaluated.to_mesh_clear()
+    if skinned:
+        measure_weights(obj, armature, info, borders)
+    return info
+
+
+def measure_weights(obj, armature, info: dict, borders: list) -> None:
+    deforming = {b.name for b in armature.data.bones if b.use_deform}
+    names = {g.index: g.name for g in obj.vertex_groups if g.name in deforming}
+    open_border = open_vertices(obj.data)
+    for vertex in obj.data.vertices:
+        weights = {names[g.group]: g.weight for g in vertex.groups if g.group in names and g.weight > 0}
+        if not weights:
+            info["unweighted"] += 1
+            info["unweighted_at"] = info["unweighted_at"] or place(obj.matrix_world @ vertex.co)
+            continue
+        info["over_4_bones"] += len(weights) > 4
+        if vertex.index in open_border:
+            total = sum(weights.values())
+            borders.append((obj.matrix_world @ vertex.co, info["name"], {name: weight / total for name, weight in weights.items()}))
+
+
+def open_vertices(mesh) -> set[int]:
+    """The vertices of edges that only one face uses."""
+    used = {}
+    for polygon in mesh.polygons:
+        for key in polygon.edge_keys:
+            used[key] = used.get(key, 0) + 1
+    return {vertex for key, count in used.items() if count == 1 for vertex in key}
+
+
+def measure_keys(obj) -> list[dict]:
+    """How far each shape key moves the vertex that it moves most, in meters."""
+    from array import array
+    keys = obj.data.shape_keys
+    if not keys:
+        return []
+
+    def points(block):
+        flat = array("f", bytes(12 * len(obj.data.vertices)))
+        block.points.foreach_get("co", flat)
+        return flat
+    first, found, size = keys.reference_key, [], obj.matrix_world.median_scale
+    rest = {first.name: points(first)}
+    for block in keys.key_blocks:
+        if block == first:
+            continue
+        base = block.relative_key
+        if base.name not in rest:
+            rest[base.name] = points(base)
+        most = max((abs(a - b) for a, b in zip(points(block), rest[base.name])), default=0) * size
+        found.append({"name": block.name, "moves": round(most, 6), "value": round(block.value, 3)})
+    return found
+
+
+def seams(borders: list) -> list[dict]:
+    """Places where the open borders of two parts touch, but the parts would move apart."""
+    from mathutils import kdtree
+    tree = kdtree.KDTree(len(borders))
+    for i, (co, _, _) in enumerate(borders):
+        tree.insert(co, i)
+    tree.balance()
+    found = {}
+    for i, (co, name, weights) in enumerate(borders):
+        for _, j, _ in tree.find_range(co, SAME_PLACE):
+            if j <= i:
+                continue
+            other = borders[j][2]
+            gap = sum(abs(weights.get(bone, 0) - other.get(bone, 0)) for bone in weights.keys() | other.keys()) / 2
+            if gap > WEIGHT_GAP:
+                pair = tuple(sorted((name, borders[j][1])))
+                found.setdefault(pair, {"a": pair[0], "b": pair[1], "places": 0, "at": place(co)})["places"] += 1
+    return list(found.values())
+
+
+def place(co) -> tuple[float, ...]:
+    return tuple(round(v, 3) for v in co)
+
+
+def main() -> int:
+    args = parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    report = collect(args.model)
+    errors, warnings = judge(report, args.max_triangles, args.keys)
+    objects = report["objects"]
+    print(f"CHECK {report['model']}: {len(objects)} meshes, {sum(o['triangles'] for o in objects)} triangles, limit {args.max_triangles}, "
+          f"{sum(o['materials'] for o in objects)} material slots in use, {report['bones']} bones, {len({k['name'] for o in objects for k in o['keys']})} shape keys")
+    for line in errors:
+        print("ERROR " + line)
+    for line in warnings:
+        print("WARNING " + line)
+    print(f"RESULT {len(errors)} errors, {len(warnings)} warnings")
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as file:
+            json.dump({**report, "errors": errors, "warnings": warnings}, file, ensure_ascii=False, indent=1)
+    return 1 if errors else 0
+
+
+def run() -> int:
+    """The exit code. Without this, Blender would print a failure itself and still end with 0."""
+    try:
+        return main()
+    except Exception:
+        traceback.print_exc()
+        return 2
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(run())

@@ -15,7 +15,8 @@ reviewed: 2026-12-27
 
 ## Do Not Use When
 - The work is code that draws or loads a model, such as a shader or an importer → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
-- The user wants only a rig, expressions, or an export to an avatar format → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md); no skill or card covers it.
+- The model is finished and the user wants it rigged, given expressions, or put into VRChat, with VRChat or no target named, or the fault shows only when the rigged model moves or only in VRChat → `vrchat-avatar-build`.
+- The user wants a rig, expressions, an export, or a repair of these that no skill in `.ai/generated/catalog.md` covers → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 
 ## Inputs
 - Blender (the two scripts here were run with 5.3), without a window: `blender -b --factory-startup -P <script> -- <arguments>`. Building, baking, and [check_model.py](check_model.py) use the CPU; [render_views.py](render_views.py) uses the GPU unless given `--cpu`.
@@ -33,7 +34,7 @@ reviewed: 2026-12-27
 ## Steps
 After steps 2 to 9, show the user the views of the stage and what changed, and wait. Write their verdict into `verdicts.md` in their own words. Go on when they approve; an approved shape changes later only when they ask for it.
 
-1. Write the brief down with the user. When they also want a rig, expressions, or an export, say that this skill ends at the unrigged model, and agree on what to do about the rest. Done when each input above has an answer.
+1. Write the brief down with the user. When they also want a rig, expressions, or an export, say that this skill ends at the unrigged model. The skill `vrchat-avatar-build` continues from there for VRChat on PC when the catalog lists it; agree on what to do about the rest. Done when each input above has an answer.
 2. Design: take one theme from which every detail follows, with one accent color, and show it as one rough 3D figure with clothes and hair. When the user brings a finished design, build the rough figure from it and change nothing on your own. Do not line up generated pictures to choose from. Why: they repeat familiar combinations, and the user cannot judge the model from them.
 3. Head in gray, bald, with plain eyes, per [head-and-face.md](head-and-face.md). Done when the outlines at 0, 25, 35, 45, 55, 65, and 90 degrees have been compared with the references.
 4. Body in gray, without clothes or hair, as one mesh with the head, per «Body» in [body-and-clothes.md](body-and-clothes.md). Done when each joint has been bent and looked at.

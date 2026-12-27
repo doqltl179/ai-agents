@@ -1,0 +1,132 @@
+"""Tests for the parts of the skill vrchat-avatar-build that run without Blender and Unity."""
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+SCRIPT = Path(__file__).resolve().parents[2] / "core" / "skills" / "vrchat-avatar-build" / "check_rig.py"
+spec = importlib.util.spec_from_file_location("check_rig", SCRIPT)
+check_rig = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check_rig)
+
+
+def key(name: str, moves: float = .01, value: float = 0) -> dict:
+    return {"name": name, "moves": moves, "value": value}
+
+
+def mesh(name: str, **changes) -> dict:
+    return {"name": name, "triangles": 100, "materials": 1, "tied": True, "unweighted": 0, "unweighted_at": None,
+            "over_4_bones": 0, "modifiers": [], "scale": None, "keys": [], **changes}
+
+
+def report(*objects: dict, **changes) -> dict:
+    face = mesh("Face", keys=[key(name) for name in check_rig.VISEMES])
+    return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [], **changes}
+
+
+class JudgeTest(unittest.TestCase):
+    def judge(self, found: dict, limit: int = 1000, keys: tuple = ()) -> tuple[list[str], list[str]]:
+        return check_rig.judge(found, limit, list(keys))
+
+    def test_a_clean_rig_has_no_findings(self) -> None:
+        self.assertEqual(self.judge(report()), ([], []))
+
+    def test_an_empty_file_is_an_error(self) -> None:
+        errors, _ = self.judge({**report(), "objects": []})
+        self.assertEqual(errors, ["the file holds no mesh"])
+
+    def test_the_limit_counts_all_objects_and_allows_the_exact_number(self) -> None:
+        found = report(mesh("Face", triangles=400), mesh("Outfit", triangles=600))
+        self.assertEqual(self.judge(found, 1000)[0], [])
+        self.assertEqual(self.judge(found, 999)[0], ["1000 triangles, 1 over the limit of 999; largest: Outfit 600, Face 400"])
+
+    def test_exactly_one_armature_is_expected(self) -> None:
+        self.assertEqual(self.judge(report(armatures=[]))[0], ["the file holds 0 armatures, not one: none"])
+        self.assertEqual(self.judge(report(armatures=["A", "B"]))[0], ["the file holds 2 armatures, not one: A, B"])
+
+    def test_faults_of_the_rig_are_errors(self) -> None:
+        cases = ((report(posed=["Rig"]), "armature Rig: bones are not in their rest pose"),
+                 (report(mesh("A", tied=False), mesh("B", tied=False)), "no armature moves these meshes: A, B"),
+                 (report(mesh("A", unweighted=3, unweighted_at=(1, 2, 3))), "A: 3 vertices have no weight on a bone and stay behind, near (1, 2, 3)"))
+        for found, text in cases:
+            with self.subTest(text=text):
+                errors, _ = self.judge(found)
+                self.assertEqual(len(errors), 1)
+                self.assertTrue(errors[0].startswith(text), errors[0])
+
+    def test_places_that_may_be_intended_are_warnings(self) -> None:
+        clean = report()["objects"][0]
+        seam = {"a": "Head", "b": "Torso", "places": 4, "at": (0, 0, 1)}
+        cases = ((report({**clean, "over_4_bones": 2}), "Face: 2 vertices follow more than 4 bones"),
+                 (report({**clean, "modifiers": ["Mirror"]}), "Face: has shape keys and the modifiers Mirror"),
+                 (report({**clean, "scale": (2, 2, 2)}), "Face: scale (2, 2, 2) is not applied"),
+                 (report(seams=[seam]), "open borders that touch but have different weights"))
+        for found, text in cases:
+            with self.subTest(text=text):
+                errors, warnings = self.judge(found)
+                self.assertEqual((errors, len(warnings)), ([], 1))
+                self.assertTrue(warnings[0].startswith(text), warnings[0])
+
+    def test_missing_visemes_are_an_error_once_the_file_has_a_shape_key(self) -> None:
+        errors, warnings = self.judge(report(mesh("Face")))
+        self.assertEqual((errors, warnings), ([], ["the file holds no shape keys, so expressions were not checked"]))
+        errors, _ = self.judge(report(mesh("Face", keys=[key(name) for name in check_rig.VISEMES[:-2]])))
+        self.assertEqual(errors, ["visemes missing: vrc.v_oh, vrc.v_ou"])
+
+    def test_asked_keys_can_be_patterns(self) -> None:
+        self.assertEqual(self.judge(report(), keys=("vrc.v_a*",)), ([], []))
+        self.assertEqual(self.judge(report(), keys=("Blink",))[0], ["--key Blink: no shape key fits"])
+        errors, warnings = self.judge(report(mesh("Face")), keys=("Blink",))
+        self.assertEqual((errors, warnings), (["--key Blink: no shape key fits"], []))
+
+    def test_a_key_that_moves_nothing_is_an_error_except_the_closed_mouth(self) -> None:
+        still = [key(name, moves=0 if name == "vrc.v_sil" else .01) for name in check_rig.VISEMES]
+        self.assertEqual(self.judge(report(mesh("Face", keys=still))), ([], []))
+        errors, _ = self.judge(report(mesh("Face", keys=still + [key("Blink", moves=0)])))
+        self.assertEqual(errors, ["shape keys that move nothing: Blink"])
+
+    def test_a_key_counts_as_moving_when_one_of_its_meshes_moves(self) -> None:
+        face = mesh("Face", keys=[key(name) for name in check_rig.VISEMES] + [key("Blink")])
+        self.assertEqual(self.judge(report(face, mesh("Lashes", keys=[key("Blink", moves=0)]))), ([], []))
+
+    def test_a_key_that_is_left_on_is_a_warning(self) -> None:
+        keys = [key(name, value=.5 if name == "vrc.v_aa" else 0) for name in check_rig.VISEMES]
+        self.assertEqual(self.judge(report(mesh("Face", keys=keys))), ([], ["shape keys that are left switched on: Face vrc.v_aa 0.5"]))
+
+
+class RunTest(unittest.TestCase):
+    def test_the_exit_code_and_the_report_file_follow_the_errors(self) -> None:
+        for limit, code in ((100, 0), (99, 1)):
+            with self.subTest(limit=limit), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / "report.json"
+                argv = ["blender", "--", "a.blend", "--max-triangles", str(limit), "--json", str(out)]
+                with mock.patch.object(check_rig, "collect", return_value=report()), mock.patch.object(check_rig.sys, "argv", argv), \
+                        contextlib.redirect_stdout(io.StringIO()) as printed:
+                    self.assertEqual(check_rig.main(), code)
+                self.assertIn(f"RESULT {code} errors, 0 warnings", printed.getvalue())
+                self.assertEqual(len(json.loads(out.read_text(encoding="utf-8"))["errors"]), code)
+
+    def test_a_failure_of_the_check_itself_has_a_code_of_its_own(self) -> None:
+        with mock.patch.object(check_rig, "main", side_effect=RuntimeError("broken")), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check_rig.run(), 2)
+
+    def test_arguments(self) -> None:
+        args = check_rig.parse_args(["a.blend", "--key", "Blink", "--key", "Mouth*"])
+        self.assertEqual((args.model, args.max_triangles, args.keys, args.report), ("a.blend", 70000, ["Blink", "Mouth*"], None))
+
+    def test_open_vertices_are_those_of_edges_with_one_face(self) -> None:
+        square, corner = SimpleNamespace(edge_keys=[(0, 1), (1, 2), (0, 2)]), SimpleNamespace(edge_keys=[(1, 2), (2, 3), (1, 3)])
+        self.assertEqual(check_rig.open_vertices(SimpleNamespace(polygons=[square, corner])), {0, 1, 2, 3})
+        closed = [SimpleNamespace(edge_keys=[(0, 1), (1, 2), (0, 2)])] * 2
+        self.assertEqual(check_rig.open_vertices(SimpleNamespace(polygons=closed)), set())
+
+
+if __name__ == "__main__":
+    unittest.main()
