@@ -20,5 +20,5 @@ Hair is judged by its large shape first. Strands, color, and gloss on a rejected
 ## Faults To Look For
 - The silhouette from 0, 45, 90, 135, and 180 degrees and from above: no corner, dent, or bump, with accessories hidden.
 - Skin or scalp showing between layers when seen from above and behind.
-- Hair that cuts through lashes, eyebrows, ears, or collar: count it with `--apart` of [check_model.py](check_model.py).
+- Hair that cuts through lashes, eyebrows, or collar: count it with `--apart` of [check_model.py](check_model.py). The ears belong to the head, which a scalp cap touches on purpose: name only the loose layers for that pair (`--apart "Head:Hair_Bangs"`), not `Hair_*`.
 - After the skull, ears, or face width changed: move only the hair that touches, and compare the silhouette with the approved one.

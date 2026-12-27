@@ -1,7 +1,7 @@
 # Paint
 
 ## One Style
-- Decide once how light works and use it for every object: either painted light with materials that ignore lamps, or lit materials for all. A toon face over realistic cloth is the most common reason why good parts look wrong together. `check_model.py` reports a mix.
+- Decide once how light works and use it for every object: either painted light with materials that ignore lamps, or lit materials for all. A toon face over realistic cloth is the most common reason why good parts look wrong together. `check_model.py` names the materials when the model mixes painted light, toon steps, and materials lit by the scene.
 - The style also decides how much is drawn. A stylized face with a realistically shaded nose, brow, and eye area looks half finished: keep the middle of the face nearly empty.
 - Compare brightness over the whole body: dark clothes must be dark. When black looks milky, look for what is added on top (gloss, rim light, a threshold for the lit side) before darkening the color.
 
@@ -22,7 +22,7 @@
 - Do not paint a cast shadow of the bangs as bars on the forehead.
 
 ## Eyes
-Build the iris from large shapes: a dark upper part, light coming back from below, a thin rim, one or two highlights. Fine rays make it look like an animal's eye. Glitter and many highlights were no substitute for this.
+Build the iris from large shapes: a dark upper part, light coming back from below, a thin rim, one or two highlights. Fine rays make it look like an animal's eye. Glitter and many highlights do not replace this.
 
 ## Gloss On Hair
 A band that follows the head, soft on its upper side and broken into points on its lower side. Place it low, about 15 degrees above the middle of the head; at 45 degrees it disappears behind the top from the front.

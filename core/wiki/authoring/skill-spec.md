@@ -45,7 +45,7 @@ A skill links to the policy it applies instead of restating it. Example: `git-co
 | `product` | Requirements and specification work, and judging content ideas before adoption |
 | `release` | Versioning and release execution |
 | `ops` | CI and operational diagnosis |
-| `asset` | Making art assets for games and other products, such as 3D models and their textures |
+| `art` | Making artwork for games and other products, such as 3D models and their textures |
 
 ## Frontmatter
 
@@ -58,7 +58,7 @@ Write values per «Frontmatter Form» in [README.md](README.md).
 | `category` | yes | A value from «Categories» |
 | `volatility` | core skills | See «Metadata» in [freshness-policy.md](../evolution/freshness-policy.md), which makes it optional on project skills |
 | `reviewed` | core skills | `YYYY-MM-DD` |
-| `scope` | no | `kit-repo`: the skill is active only in the kit's own repository, so installed projects neither render nor catalog it. Set it when «Do Not Use When» rules out every installed project. `opt-in`, for core skills only: the skill is active only in a project whose profile names it in `[skills].enabled`; `"*"` and `"@<category>"` leave it out. Set it when a project must choose the skill first, for example because it sends content to an outside service, or because few projects do that kind of work |
+| `scope` | no | `kit-repo`: the skill is active only in the kit's own repository, so installed projects neither render nor catalog it. Set it when «Do Not Use When» rules out every installed project. `opt-in`, for core skills only: the skill is active only in a project whose profile names it in `[skills].enabled`; `"*"` and `"@<category>"` leave it out. Set it when a project must choose the skill first, for example because it sends content to an outside service, or because it needs a program most projects do not use, such as Blender |
 | `targets` | no | The tool targets the skill is rendered for, of those that have a skill folder: `claude`, `codex`, `copilot`, `antigravity`. Without it, the skill is rendered for each of them that the project uses. Set it when the steps need something only these tools have. Another tool that reads the same folder still sees the skill, so «Do Not Use When» rules that case out too |
 
 Only `name` and `description` are rendered into tool folders; the other fields are kit metadata.

@@ -1,18 +1,22 @@
 """Render small views of a character model, one after the other, onto one picture. Saves nothing in the model.
 
     blender -b --factory-startup -P render_views.py -- MODEL.blend OUT.png [--frame X,Y,Z,HEIGHT]
-        [--views 0,35,65,90,180,-65,0:20,0:-20] [--clay] [--hide "Hair_*" ...] [--show "Body_*" ...]
-        [--size 420] [--samples 8] [--columns 4] [--cpu]
+        [--views 0,35,65,90,180,-65,0:20,0:-20] [--clay | --stripes] [--light -39:37]
+        [--hide "Hair_*" ...] [--show "Body_*" ...] [--size 420] [--samples 8] [--columns 4] [--cpu]
 
 A view is AZIMUTH or AZIMUTH:ELEVATION in degrees. 0 looks at the front, which faces -Y; 90 looks at the character's
 left side (+X). --frame gives the point to look at and the height the picture shows, in scene units; without it the
 picture holds everything that is visible. Use the same --frame for two versions that are to be compared.
---clay shows the shape alone in gray, without textures. --cpu renders on the CPU, for a computer whose GPU is in use;
-materials that work only in EEVEE, such as those with "Shader to RGB", then look wrong.
+--clay shows the shape alone in gray, without textures, under one light from the direction --light, written like a view.
+--stripes shows it in stripes that follow where the surface points: where they bend sharply, break off, or form an
+island, the surface is uneven. --cpu renders on the CPU, for a computer whose GPU is in use; materials that work only in
+EEVEE, such as those with "Shader to RGB", then look wrong. The exit code is 0, 1 when a name fits no object or nothing
+renders, and 2 when anything else failed.
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import math
 import sys
 import traceback
@@ -27,7 +31,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("out")
     parser.add_argument("--frame", type=frame)
     parser.add_argument("--views", type=views, default=views(VIEWS))
-    parser.add_argument("--clay", action="store_true")
+    shape = parser.add_mutually_exclusive_group()
+    shape.add_argument("--clay", action="store_true")
+    shape.add_argument("--stripes", action="store_true")
+    parser.add_argument("--light", type=view, default=(-39, 37))
     parser.add_argument("--hide", action="append", default=[], metavar="PATTERN")
     parser.add_argument("--show", action="append", default=[], metavar="PATTERN")
     parser.add_argument("--size", type=int, default=420)
@@ -41,7 +48,7 @@ def join_negative(argv: list[str]) -> list[str]:
     """Join '--views -35,0' to '--views=-35,0', since argparse takes a value that starts with '-' for an option."""
     out: list[str] = []
     for arg in argv:
-        if out and out[-1] in {"--views", "--frame"}:
+        if out and out[-1] in {"--views", "--frame", "--light"}:
             out[-1] += "=" + arg
         else:
             out.append(arg)
@@ -55,18 +62,19 @@ def frame(text: str) -> tuple[float, ...]:
     return values
 
 
+def view(text: str) -> tuple[float, float]:
+    azimuth, _, elevation = text.partition(":")
+    if abs(float(elevation or 0)) > 89:
+        raise argparse.ArgumentTypeError(f"the elevation in {text!r} is steeper than 89 degrees")
+    return float(azimuth), float(elevation or 0)
+
+
 def views(text: str) -> list[tuple[float, float]]:
-    found = []
-    for part in text.split(","):
-        azimuth, _, elevation = part.partition(":")
-        found.append((float(azimuth), float(elevation or 0)))
-        if abs(found[-1][1]) > 89:
-            raise argparse.ArgumentTypeError(f"the elevation in {part!r} is steeper than 89 degrees")
-    return found
+    return [view(part) for part in text.split(",")]
 
 
 def towards_camera(azimuth: float, elevation: float) -> tuple[float, float, float]:
-    """The direction from the character to the camera."""
+    """The direction from the character to the camera, or to the light."""
     a, e = math.radians(azimuth), math.radians(elevation)
     return math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)
 
@@ -77,8 +85,13 @@ def cell(index: int, count: int, columns: int) -> tuple[int, int]:
     return index % columns, rows - 1 - index // columns
 
 
-def clay_material():
-    """Gray that depends only on where a face points, so that the lights of the scene cannot hide a dent."""
+def unknown(patterns: list[str], names: list[str]) -> list[str]:
+    """The patterns that fit no object, so that a typing error does not pass for a finished picture."""
+    return [p for p in patterns if not fnmatch.filter(names, p)]
+
+
+def shape_material(light: tuple[float, float] | None):
+    """Gray, or stripes without a light, that depend only on where a face points, so that no lamp can hide a dent."""
     import bpy
     material = bpy.data.materials.new("views_clay")
     if material.node_tree is None:
@@ -87,23 +100,33 @@ def clay_material():
     tree.nodes.clear()
     normal, dot = tree.nodes.new("ShaderNodeNewGeometry"), tree.nodes.new("ShaderNodeVectorMath")
     ramp, glow = tree.nodes.new("ShaderNodeMapRange"), tree.nodes.new("ShaderNodeEmission")
-    dot.operation, dot.inputs[1].default_value = "DOT_PRODUCT", (-0.50, -0.62, 0.60)
-    ramp.inputs["From Min"].default_value, ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = -1, 0.03, 0.72
+    dot.operation, dot.inputs[1].default_value = "DOT_PRODUCT", towards_camera(*light) if light else (0, 7, 14)
+    low, high, dark, bright = (-1, 1, 0.03, 0.72) if light else (-0.25, 0.25, 0.02, 0.75)
+    for name, value in (("From Min", low), ("From Max", high), ("To Min", dark), ("To Max", bright)):
+        ramp.inputs[name].default_value = value
     out = tree.nodes.new("ShaderNodeOutputMaterial")
     tree.links.new(normal.outputs["Normal"], dot.inputs[0])
-    tree.links.new(dot.outputs["Value"], ramp.inputs["Value"])
+    if light:
+        tree.links.new(dot.outputs["Value"], ramp.inputs["Value"])
+    else:
+        wave = tree.nodes.new("ShaderNodeMath")
+        wave.operation = "SINE"
+        tree.links.new(dot.outputs["Value"], wave.inputs[0])
+        tree.links.new(wave.outputs["Value"], ramp.inputs["Value"])
     tree.links.new(ramp.outputs["Result"], glow.inputs["Color"])
     tree.links.new(glow.outputs["Emission"], out.inputs["Surface"])
     return material
 
 
 def prepare(args: argparse.Namespace) -> None:
-    import fnmatch
     import os
 
     import bpy
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(args.model))
     scene = bpy.context.scene
+    wrong = unknown(args.hide + args.show, [o.name for o in bpy.data.objects])
+    if wrong:
+        raise SystemExit(f"ERROR no object fits {', '.join(wrong)}")
     fits = lambda name, patterns: any(fnmatch.fnmatchcase(name, p) for p in patterns)
     shown = bpy.data.collections.new("render_views")   # so that an object shows although its collection is off
     scene.collection.children.link(shown)
@@ -114,14 +137,8 @@ def prepare(args: argparse.Namespace) -> None:
     for obj in bpy.data.objects:
         if fits(obj.name, args.hide):
             obj.hide_render = True
-    if args.clay:
-        clay = clay_material()
-        for obj in bpy.data.objects:
-            if obj.type == "MESH":
-                if not obj.data.materials:
-                    obj.data.materials.append(clay)
-                for slot in obj.material_slots:
-                    slot.link, slot.material = "OBJECT", clay
+    if args.clay or args.stripes:
+        bpy.context.view_layer.material_override = shape_material(args.light if args.clay else None)
         scene.view_settings.view_transform = "Standard"
     if args.cpu:
         scene.render.engine = "CYCLES"
@@ -133,31 +150,37 @@ def prepare(args: argparse.Namespace) -> None:
     render = scene.render
     render.resolution_x = render.resolution_y = args.size
     render.resolution_percentage, render.film_transparent, render.use_compositing = 100, True, False
+    render.use_border = False   # a file can come with a cut-out or a movie format that was set for something else
+    if hasattr(render.image_settings, "media_type"):
+        render.image_settings.media_type = "IMAGE"
     render.image_settings.file_format, render.image_settings.color_mode = "PNG", "RGBA"
 
 
 def rendered_objects(layer=None) -> set[str]:
-    """The names of the objects that show in a render: neither they nor all collections that hold them are off."""
+    """The names of the objects that show in a render: neither they nor all collections that hold them are off.
+
+    check_model.py holds a copy, since each script has to run on its own.
+    """
     import bpy
     layer = layer or bpy.context.view_layer.layer_collection
     if layer.exclude or layer.collection.hide_render:
         return set()
-    found = {o.name for o in layer.collection.objects if not o.hide_render}
+    found = {o.name_full for o in layer.collection.objects if not o.hide_render}
     return found.union(*(rendered_objects(child) for child in layer.children))
 
 
 def visible_box() -> tuple[float, ...]:
-    """The middle of everything that renders, and the height that shows all of it from any side."""
+    """The middle of everything that renders, and the height that shows a ball around all of it."""
     import bpy
     from mathutils import Vector
     bpy.context.view_layer.update()
-    meshes = [o for o in map(bpy.data.objects.get, sorted(rendered_objects())) if o.type == "MESH"]
-    corners = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    shown, solid = rendered_objects(), {"MESH", "CURVE", "CURVES", "SURFACE", "FONT", "META"}
+    solids = [o for o in bpy.data.objects if o.type in solid and o.name_full in shown]
+    corners = [o.matrix_world @ Vector(c) for o in solids for c in o.bound_box]
     if not corners:
         raise SystemExit("ERROR nothing in the model renders")
     low, high = ([pick(c[i] for c in corners) for i in range(3)] for pick in (min, max))
-    size = [h - l for l, h in zip(low, high)]
-    return *((l + h) / 2 for l, h in zip(low, high)), 1.08 * max(size[2], math.hypot(size[0], size[1]))
+    return *((l + h) / 2 for l, h in zip(low, high)), 1.04 * math.dist(low, high)
 
 
 def render_all(args: argparse.Namespace) -> None:

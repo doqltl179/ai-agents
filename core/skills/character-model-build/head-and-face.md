@@ -1,6 +1,6 @@
 # Head And Face
 
-The numbers are starting values, measured on popular stylized avatars. The user's references and verdicts replace them. The unit is the distance between the two pupils, so that heads of any size compare.
+The numbers were measured on popular stylized avatars. The unit is the distance between the two pupils, so that heads of any size compare.
 
 ## Order
 1. Draw lines first, in 3D: the profile from the forehead to the neck, the line where the front of the face turns to the side, the jaw line from the chin to behind the ear, and the outlines of eyes and mouth.
@@ -12,7 +12,7 @@ The numbers are starting values, measured on popular stylized avatars. The user'
 | Measure | Start |
 |---|---|
 | Eyes to chin | 0.9 to 1.1 |
-| Width of the iris | 0.28 to 0.39; at 0.49 the face looked childish |
+| Width of the iris | 0.28 to 0.39; near 0.5 the face looks childish |
 | Width of an open eye | 0.5 to 0.6 |
 | Mouth, from the eyes down to the chin | 60% of the way |
 | Face width 0.8 below the eyes | 1.3 to 1.4 |
@@ -28,6 +28,11 @@ After any change to the size of the head, compare the whole body again («Body»
 | 65, 90, and 120 degrees, hair hidden | The jaw line runs in one curve from the chin to behind the ear and on into the neck, without a hook or a second line |
 | Front | The space between the outer corner of the eye and the edge of the face is narrow; the ears are visible and about as tall as eyebrow to the tip of the nose |
 | Above and below | The skull is round without corners, the face is not a flat plate |
+
+## Uneven Surface
+- Ripples appear where two local changes meet, such as the eye corner, the ear, and the jaw line, each moved on its own: beside the cheekbone, in front of the ear, and where the jaw runs into the neck. Paint hides them; look at 65, 90, and 120 degrees and from below, bald, with `--clay` in several lights and with `--stripes`.
+- Remove only waves shorter than a chosen length (about 5 cm on the cheek and 3 cm at the jaw, at human size) and keep the large shape. Leave the rims of eyes, mouth, and ears out of the calculation, or their sharp turns spread into the skin. Averaging each point with its neighbors shrinks the face instead.
+- Move points only along their normals, so that the paint does not slide, and compare the outlines before and after: a millimeter or two is enough.
 
 ## Eyes
 - The upper lid is rather flat and covers the top of the iris, up to a third of it. An iris that is visible all around looks startled.

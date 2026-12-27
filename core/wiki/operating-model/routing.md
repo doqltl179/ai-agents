@@ -49,7 +49,7 @@ A request that only asks for a skill in the table of «Selecting Skills», such 
 
 ## No Owner Fits
 
-1. Check inactive core owners listed at the end of the Owners section in `.ai/generated/catalog.md`. If one fits, propose enabling it in `.ai/project/profile.toml`.
+1. Check inactive core owners listed at the end of the Owners section in `.ai/generated/catalog.md`, and the skills marked (opt-in) in [skills/CATALOG.md](../../skills/CATALOG.md). If one fits, propose enabling it in `.ai/project/profile.toml`.
 2. Otherwise adopt the closest owner for this unit only, state the stretch in the report, and record the gap for `role-governor`.
 3. Never widen a card's scope silently to absorb the unit.
 
