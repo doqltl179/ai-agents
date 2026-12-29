@@ -15,7 +15,8 @@ VRChat changes its versions and limits. Before relying on a number here, read it
 
 ## Avatar
 - Loose parts: the root of a [PhysBone](https://creators.vrchat.com/common-components/physbones) is the extra joint under the human bone, never the human bone itself, and never a bone that a constraint turns. Otherwise the component pulls the bone back to its place: the body trembles, and in a crouch it stays up. Set «Multi-Child Type» to Ignore for a root with several chains.
-- Hems and straps: colliders on thighs, belly, and hips keep them out of the body. Make the radius of a chain follow the cloth, and test with a kick and on a chair.
+- Walking: with «Immobile Type» [All Motion](https://creators.vrchat.com/common-components/physbones), the walk through the world drags loose parts backwards, and they stay there stiffly until the avatar stops. «World» takes out only the way through the world and leaves the movement of the body, so they swing with the steps; VRChat marks it as experimental. Start with an Immobile of 0.8 for straps, 0.9 for hems, and 1 for the chest, and compare with `Walk`.
+- Hems and straps: colliders on thighs, belly, and hips keep them out of the body. Make the radius of a chain follow the cloth, and test with a kick and on a chair. A collider that is too large pushes a strap into the cloth on its other side.
 - View position: at the height of the middle of the pupils. The game turns the camera around the head bone and cuts away what is nearer than about 5 cm, so at the depth of the eyes a deep nod shows the inside of the clothes. Then move the position back towards the head bone, and leave its height alone. Compare candidates with `View`.
 - Head Chop is seen only by the wearer, and hiding the neck with it leaves a hole there. Do not use it in place of a better view position.
 - Eyes: bones for looking around, shape keys for blinking and for the lids.
@@ -24,15 +25,17 @@ VRChat changes its versions and limits. Before relying on a number here, read it
 
 ## Checks
 - Run [AvatarProbe.cs](AvatarProbe.cs) in a copy, so that it is never part of the uploaded project.
-- In play mode, test the swing of the loose parts and each state of the controllers. Without a window, set the Animator to always animate, or it stands still. If the hips have the same height in every pose, something holds them; do not take that for a stable result.
+- Test loose parts on an avatar that really moves forward, as `Walk` does. In place, everything seems to swing. The walking clips of the SDK hold a single frame, so they do not show it either.
+- In play mode, test each state of the controllers. Without a window, set the Animator to always animate, or it stands still. If the hips have the same height in every pose, something holds them; do not take that for a stable result.
 - Several pictures in one frame all show the first pose of a skinned mesh. Bake the mesh for each picture.
 
 ## Upload
 1. The user signs in to the SDK themselves. Never type or ask for a password or code, and never open the files in which the tools keep the sign-in.
 2. Ask for approval with the avatar's name, who will see it, and whether it is new or replaces one. Each upload needs an approval of its own, per «Confirm Before Irreversible Or Outward Actions» in [integrity.md](../../wiki/principles/integrity.md); trying the same upload again after it stopped is covered, a changed avatar is not.
-3. The SDK can open a window in which the user certifies that they hold the rights to the content. It is their statement: show them its wording, and press OK only when they answered that it is true. Otherwise leave the window to them.
+3. The SDK can open a window in which the user certifies that they hold the rights to the content. It is their statement: show them its wording, and press OK only when they answered that it is true. Otherwise leave the window to them. While it is open, the log stands still at the start of the upload.
 4. For an update, read name and visibility from the server first, and stop when they differ from the brief.
 5. Upload from a menu item that calls the builder API of the SDK, with the SDK's window open, and log its progress. A new avatar is private unless the brief says otherwise.
 6. The SDK makes the avatar's record and ID before it builds. Save the ID as soon as it exists, in the project and in a second place. Without it, the next upload makes a second avatar. When a first upload fails before or during the build, or the rights window is cancelled, the SDK deletes the record again: drop that ID. Keep it when only the sending failed. Keep the ID out of anything public, since it leads to the user's account.
-7. Afterwards read the values from the server again: name, visibility, platform, and version. When the log stops after a successful build and shows no progress of the upload, read them before anything else, then reload the scripts and start again.
-8. Changing the visibility, renaming, or deleting an avatar are separate actions that need their own approval.
+7. Afterwards read the values from the server again: name, visibility, platform, and version. The version number does not count your uploads, so do not announce one; the time of the last change shows that the upload arrived. When the log stops after a successful build and shows no progress of the upload, read them before anything else, then reload the scripts and start again.
+8. An update keeps the old thumbnail. Send a new picture only when it changed, and compare the one on the server afterwards. The picture itself comes from the skill `character-thumbnail-make` if the catalog lists it.
+9. Changing the visibility, renaming, or deleting an avatar are separate actions that need their own approval.
