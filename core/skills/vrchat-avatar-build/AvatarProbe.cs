@@ -142,9 +142,7 @@ public static class AvatarProbe
         {
             var root = Root(bone);
             string name = $"PhysBone {bone.name} with the root {root.name}";
-            var ignored = new HashSet<Transform>(bone.ignoreTransforms ?? new List<Transform>());
-            if (bone.ignoreOtherPhysBones) ignored.UnionWith(all.Select(Root).Where(t => t != root));
-            var moved = Moved(root, ignored).ToList();
+            var moved = Moved(root, Ignored(bone, all)).ToList();
             var body = moved.Where(human.ContainsKey).Select(t => t.name).ToList();
             if (body.Count > 0) Error($"{name}: moves the human bones {string.Join(", ", body.Take(5))}. The body trembles or does not follow a crouch; put an extra joint under the human bone and hang the loose bones on it");
             foreach (var t in moved)
@@ -158,6 +156,13 @@ public static class AvatarProbe
     }
 
     static Transform Root(VRCPhysBone bone) => bone.rootTransform ? bone.rootTransform : bone.transform;
+
+    static HashSet<Transform> Ignored(VRCPhysBone bone, IEnumerable<VRCPhysBone> all)
+    {
+        var ignored = new HashSet<Transform>(bone.ignoreTransforms ?? new List<Transform>());
+        if (bone.ignoreOtherPhysBones) ignored.UnionWith(all.Select(Root).Where(t => t != Root(bone)));
+        return ignored;
+    }
 
     static IEnumerable<Transform> Moved(Transform root, HashSet<Transform> ignored)
     {
@@ -247,6 +252,17 @@ ENDCG } } }";
         return picture;
     }
 
+    /// Only the avatar, in a light that falls on its front when it faces `heading`.
+    static void Stage(Transform body, float heading)
+    {
+        foreach (var other in Object.FindObjectsOfType<Renderer>().Where(r => !r.transform.IsChildOf(body))) other.enabled = false;
+        var light = new GameObject("probe light").AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.transform.rotation = Quaternion.Euler(50, heading + 150, 0);
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = Color.white * .4f;
+    }
+
     static void Save(Texture2D picture, string path) { File.WriteAllBytes(path, picture.EncodeToPNG()); Object.DestroyImmediate(picture); }
 
     public static void View() => Run(() =>
@@ -254,18 +270,13 @@ ENDCG } } }";
         var avatar = Open();
         var body = avatar.transform;
         body.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-        foreach (var other in Object.FindObjectsOfType<Renderer>().Where(r => !r.transform.IsChildOf(body))) other.enabled = false;
+        Stage(body, 0);
         foreach (var c in avatar.GetComponentsInChildren<VRCConstraintBase>()) c.enabled = false;   // they do not run outside play mode
         var head = avatar.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
         Vector3 headAt = head.position;
         Quaternion headTurn = head.rotation;
         var views = Arg("view").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(Numbers).Select(v => new Vector3(v[0], v[1], v[2])).ToList();
         if (views.Count == 0) views.Add(avatar.ViewPosition);
-        var light = new GameObject("probe light").AddComponent<Light>();
-        light.type = LightType.Directional;
-        light.transform.rotation = Quaternion.Euler(50, 150, 0);
-        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-        RenderSettings.ambientLight = Color.white * .4f;
         string folder = Arg("out");
         if (folder != "") { Directory.CreateDirectory(folder); Eyes(views[0], Path.Combine(folder, "eyes.png")); }
         var meshes = avatar.GetComponentsInChildren<Renderer>().Where(r => r.enabled && (r is SkinnedMeshRenderer || r is MeshRenderer)).ToList();
@@ -530,7 +541,7 @@ ENDCG } } }";
         filming.orthographic = true;
         filming.orthographicSize = Numbers(Arg("size", "1.2"))[0] / 2;
         filming.nearClipPlane = .01f;
-        if (!Object.FindObjectsOfType<Light>().Any(l => l.type == LightType.Directional)) new GameObject("probe light").AddComponent<Light>().type = LightType.Directional;
+        Stage(walker.transform, walker.transform.eulerAngles.y);
     }
 
     /// Keep the standing pose, and move the bones by hand from here on.
@@ -544,20 +555,24 @@ ENDCG } } }";
         hips = root.InverseTransformPoint(walker.GetBoneTransform(HumanBodyBones.Hips).position);
         walked = root.position;
         heading = root.eulerAngles.y;
-        foreach (var bone in walker.GetComponentsInChildren<VRCPhysBone>().Where(b => b.enabled))
+        var all = walker.GetComponentsInChildren<VRCPhysBone>(true);
+        foreach (var bone in all)
         {
+            if (!bone.isActiveAndEnabled) { Say($"{bone.name}: this PhysBone is switched off, so it was not measured; -on and -off switch the object that holds it"); continue; }
+            int before = loose.Count;
             var from = Root(bone);
-            var moved = Moved(from, new HashSet<Transform>(bone.ignoreTransforms ?? new List<Transform>())).ToList();
-            bool fixedRoot = from.childCount > 1 && bone.multiChildType == VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore;
+            var moved = Moved(from, Ignored(bone, all)).ToList();
+            bool fixedRoot = moved.Count(t => t.parent == from) > 1 && bone.multiChildType == VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore;
             foreach (var tip in moved.Where(t => !moved.Any(o => o.parent == t)))
             {
                 var top = tip;
                 while (top != from && !(fixedRoot && top.parent == from)) top = top.parent;
                 if (top == tip && bone.endpointPosition == Vector3.zero) continue;   // nothing hangs on this bone
-                loose.Add(new Loose { name = $"{bone.name}, {top.name}", frame = from.parent, top = top, tip = tip, end = bone.endpointPosition });
+                loose.Add(new Loose { name = $"{bone.name}, {top.name}" + (tip == top ? "" : $" to {tip.name}"), frame = from.parent, top = top, tip = tip, end = bone.endpointPosition });
             }
+            if (loose.Count == before) Warn($"{bone.name}: this PhysBone moves nothing that could be measured, since no bone and no endpoint hangs on {from.name}");
         }
-        if (loose.Count == 0) throw new Exception("no PhysBone is switched on, so there is nothing to test");
+        if (loose.Count == 0) Say("no PhysBone was measured");
     }
 
     static void Move()
