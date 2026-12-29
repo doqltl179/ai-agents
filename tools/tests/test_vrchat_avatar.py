@@ -17,8 +17,12 @@ check_rig = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_rig)
 
 
-def key(name: str, moves: float = .01, value: float = 0, sunk: int = 0) -> dict:
-    return {"name": name, "moves": moves, "value": value, "sunk": sunk, "sunk_at": (0, 0, 1) if sunk else None}
+def key(name: str, moves: float = .01, value: float = 0) -> dict:
+    return {"name": name, "moves": moves, "value": value}
+
+
+def halfway(tested: int = 100, **sunk: int) -> dict:
+    return {"tested": tested, "keys": [{"name": name, "points": points, "at": (0, 0, 1)} for name, points in sunk.items()]}
 
 
 def mesh(name: str, **changes) -> dict:
@@ -28,7 +32,7 @@ def mesh(name: str, **changes) -> dict:
 
 def report(*objects: dict, **changes) -> dict:
     face = mesh("Face", keys=[key(name) for name in check_rig.VISEMES])
-    return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [],
+    return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [], "halfway": halfway(),
             "scaled": {}, "not_meshes": [], "missing_libraries": [], **changes}
 
 
@@ -116,15 +120,39 @@ class JudgeTest(unittest.TestCase):
 
     def test_points_that_sink_halfway_are_a_warning_with_the_worst_keys_first(self) -> None:
         few = check_rig.SUNK
-        whole = [key(name) for name in check_rig.VISEMES]
-        self.assertEqual(self.judge(report(mesh("Face", keys=whole + [key("Blink", sunk=few)]))), ([], []))
-        keys = [key(f"Key{i}", sunk=few + 1 + i) for i in range(8)]
-        errors, warnings = self.judge(report(mesh("Face", keys=whole + keys)))
+        self.assertEqual(self.judge(report(halfway=halfway(Blink=few))), ([], []))
+        errors, warnings = self.judge(report(halfway=halfway(**{f"Key{i}": few + 1 + i for i in range(8)})))
         self.assertEqual((errors, len(warnings)), ([], 1))
         self.assertIn(f"Key7 {few + 8}", warnings[0])
         self.assertLess(warnings[0].index("Key7"), warnings[0].index("Key2"))
         self.assertNotIn("Key1 ", warnings[0])
         self.assertIn("and 2 more", warnings[0])
+
+    def test_a_file_in_which_nothing_could_be_looked_at_halfway_is_a_warning(self) -> None:
+        errors, warnings = self.judge(report(halfway=halfway(tested=0)))
+        self.assertEqual((errors, len(warnings)), ([], 1))
+        self.assertIn("was not checked", warnings[0])
+        self.assertEqual(self.judge(report(mesh("Body"), halfway=halfway(tested=0)))[1], ["the file holds no shape keys, so expressions were not checked"])
+
+
+class PiecesTest(unittest.TestCase):
+    def test_connected_vertices_share_one_piece(self) -> None:
+        found = check_rig.pieces(6, [(0, 1), (3, 4), (1, 2)])
+        self.assertEqual(len({found[0], found[1], found[2]}), 1)
+        self.assertEqual(found[3], found[4])
+        self.assertEqual(len(set(found)), 3)
+
+    def test_lashes_stay_parts_and_the_face_stays_skin_in_each_layout(self) -> None:
+        face, lash, body = .05, .0001, 3
+        speech = [{"face", "tooth"}] * 15
+        for name, moved in (("a face with lashes", [{"face", "lash"}] + speech), ("a key that moves only lashes", [{"lash"}] + speech),
+                            ("a key that moves the whole body", [{"face", "body"}, {"body"}] + speech)):
+            with self.subTest(name=name):
+                limit = check_rig.smallest_skin({"face": face, "lash": lash, "tooth": lash, "body": body}, moved)
+                self.assertTrue(lash < limit <= face, limit)
+
+    def test_without_a_moving_piece_nothing_is_a_part(self) -> None:
+        self.assertEqual(check_rig.smallest_skin({0: 1.0}, [set()]), 0)
 
 
 class RunTest(unittest.TestCase):
