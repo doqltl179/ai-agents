@@ -4,7 +4,7 @@ description: "Turn a finished 3D character model into a VRChat avatar for PC: sk
 category: art
 scope: opt-in
 volatility: evolving
-reviewed: 2026-12-29
+reviewed: 2026-12-30
 ---
 
 # Build A VRChat Avatar
@@ -56,7 +56,8 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
    | On crouching the camera drops, but the body stays up | The same, or a constraint that holds the hips | `Crouch` |
    | Clothes are see-through when looking down | The view position is too far forward, so the camera enters the clothes | `View` with several candidates |
    | The camera is higher or lower than the eyes | The view position was raised or lowered to avoid the row above | `eyes.png` of `View` |
-   | A hem, strap, or hair stays pushed back while walking | A PhysBone that takes the walk through the world as movement | `Walk` |
+   | A hem, strap, or hair stays pushed back while walking | A PhysBone that takes the walk through the world as movement | `Walk`, the angles |
+   | A strap or hair vanishes into the chest or the clothes while walking or running | The row above, or no collider at a height that it passes | `Walk`, the percent buried |
    | Trousers come through the coat, or an inner layer through the outer one | The layers do not follow the same bone, or a collider is missing | `Walk` with `-out` |
    | Lashes break up or vanish while the eyes close | Points that go under the skin on the way | `check_rig.py`, then «Checks» in expressions.md |
    | A dark patch, a scrap, or a hole when the coat is off | Baked or reduced for the state with the coat | «Divide By What Is Visible Together» in wardrobe.md |
