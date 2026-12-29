@@ -16,7 +16,13 @@
 //         candidate, and a tick for each centimeter
 // Crouch  Play mode: from standing to crouching, with the PhysBones and constraints and without them. The head has to
 //         arrive at the same place.
+// Walk    Play mode: the avatar stands, walks, stops, runs, stops, and turns around, and really moves forward. For each
+//         PhysBone: how far it hangs away from where it hangs while standing, and how far it swings around that place.
+//         A part that hangs far away and hardly swings is dragged along by the walk.
+//         -out FOLDER  writes pictures of the walk and the run, to look for a layer that comes through another one
+//         -height 0.9  the middle of the pictures in meters     -size 1.2  their height in meters
 //
+// -on and -off name objects of the avatar, separated by commas, to switch before the test: use them for another outfit.
 // -clips names other poses for View, from the SDK's ProxyAnim folder. Only the game itself shows the final result.
 using System;
 using System.Collections.Generic;
@@ -39,9 +45,12 @@ using Object = UnityEngine.Object;
 public static class AvatarProbe
 {
     const string Clips = "Packages/com.vrchat.avatars/Samples/AV3 Demo Assets/Animation/ProxyAnim/";
-    const string Playing = "AvatarProbe.Crouch";   // survives the reload of the scripts when play mode starts
+    const string Playing = "AvatarProbe.Playing";   // survives the reload of the scripts when play mode starts
+    const string Walking = "AvatarProbe.Walking";
     const float InsideLimit = .5f;   // percent of the screen
     const float HeadLimit = .02f;   // meters
+    const float DragLimit = 15;   // degrees that a loose part may hang away from its place while it hardly swings
+    const float JumpLimit = 20;   // degrees that a loose part may turn from one frame to the next
     static int errors;
 
     static void Say(string text) => Debug.Log("PROBE " + text);
@@ -89,6 +98,13 @@ public static class AvatarProbe
         if (found.Length != 1) throw new Exception($"{path} holds {found.Length} active avatars, not one");
         var animator = found[0].GetComponent<Animator>();
         if (!animator || !animator.isHuman) throw new Exception("the avatar has no Animator with a humanoid rig");
+        foreach (bool on in new[] { true, false })
+            foreach (string name in Arg(on ? "on" : "off").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var named = found[0].GetComponentsInChildren<Transform>(true).Where(t => t.name == name.Trim()).ToList();
+                if (named.Count == 0) throw new Exception($"-{(on ? "on" : "off")} {name}: the avatar has no object with this name");
+                foreach (var t in named) t.gameObject.SetActive(on);
+            }
         return found[0];
     }
 
@@ -368,21 +384,34 @@ ENDCG } } }";
     static float stood;
     static double deadline;
 
-    public static void Crouch() => Run(() =>
+    public static void Crouch() => Run(() => StartPlaying(false));
+
+    static void StartPlaying(bool walk)
     {
         Open();
         SessionState.SetBool(Playing, true);
+        SessionState.SetBool(Walking, walk);
         EditorSettings.enterPlayModeOptionsEnabled = false;
         Continue();
         EditorApplication.EnterPlaymode();
-    });
+    }
 
     [InitializeOnLoadMethod]
     static void Continue()
     {
         if (!Application.isBatchMode || !SessionState.GetBool(Playing, false)) return;
-        deadline = EditorApplication.timeSinceStartup + 120;
-        EditorApplication.update += Step;
+        bool walk = SessionState.GetBool(Walking, false);
+        deadline = EditorApplication.timeSinceStartup + (walk ? 300 : 120);
+        EditorApplication.update += walk ? (EditorApplication.CallbackFunction)WalkStep : Step;
+    }
+
+    static void Stop(EditorApplication.CallbackFunction step, Exception e = null)
+    {
+        EditorApplication.update -= step;
+        SessionState.SetBool(Playing, false);
+        if (e == null) { Finish(); return; }
+        Say("FAILED " + e);
+        EditorApplication.Exit(2);
     }
 
     static void Step()
@@ -403,17 +432,9 @@ ENDCG } } }";
             }
             float height = Compare("crouching");
             if (height > stood * .85f) Error($"even without PhysBones and constraints the head only came down from {F(stood)} m to {F(height)} m, so the crouch did not play and nothing was tested");
-            EditorApplication.update -= Step;
-            SessionState.SetBool(Playing, false);
-            Finish();
+            Stop(Step);
         }
-        catch (Exception e)
-        {
-            EditorApplication.update -= Step;
-            SessionState.SetBool(Playing, false);
-            Say("FAILED " + e);
-            EditorApplication.Exit(2);
-        }
+        catch (Exception e) { Stop(Step, e); }
     }
 
     static void SetUp()
@@ -439,7 +460,8 @@ ENDCG } } }";
         }
     }
 
-    static void Play(Animator animator, string clip) => AnimationPlayableUtilities.PlayClip(animator, Clip(clip), out _);
+    // Most clips of the SDK say nothing about the feet, and foot IK would then pull them up to the hips.
+    static void Play(Animator animator, string clip) => AnimationPlayableUtilities.PlayClip(animator, Clip(clip), out _).SetApplyFootIK(false);
 
     /// The height of the head without PhysBones and constraints.
     static float Compare(string pose)
@@ -451,5 +473,167 @@ ENDCG } } }";
         if (apart > HeadLimit) Error(text + ". A PhysBone or a constraint holds the body back; see Check");
         else Say(text);
         return without.y;
+    }
+
+    // ---------- Walk
+
+    // The clips of the SDK for walking and running hold a single frame, so the steps are made here.
+    // Seconds, meters per second, double steps per second, degrees of thigh, knee, and arm, meters up and down, degrees turned.
+    static readonly (string name, float time, float speed, float pace, float thigh, float knee, float arm, float bob, float turn)[] Gaits =
+    {
+        ("standing", 2, 0, 0, 0, 0, 0, 0, 0), ("walking", 4, 1.8f, .95f, 24, 45, 22, .02f, 0), ("stopping", 2, 0, 0, 0, 0, 0, 0, 0),
+        ("running", 4, 4, 1.4f, 42, 85, 38, .042f, 0), ("stopping after the run", 2, 0, 0, 0, 0, 0, 0, 0), ("turning around", 2, 0, 0, 0, 0, 0, 0, 180),
+    };
+    const int Rate = 120;   // pictures per second. At 60, some frames hold two steps of the PhysBones, and the values jump
+    const float Settle = 1;   // seconds of each gait that are not measured, since the avatar is still changing its speed
+
+    class Loose { public string name; public Transform frame, top, tip; public Vector3 end, last; public readonly Dictionary<int, List<Vector3>> seen = new Dictionary<int, List<Vector3>>(); public float jump; public string jumpAt; }
+
+    static readonly List<Loose> loose = new List<Loose>();
+    static readonly Dictionary<HumanBodyBones, Quaternion> standing = new Dictionary<HumanBodyBones, Quaternion>();
+    static Animator walker;
+    static Vector3 hips, walked;
+    static float phase, heading;
+    static int gait, tick, lastFrame;
+    static Camera filming;
+
+    public static void Walk() => Run(() => StartPlaying(true));
+
+    static void WalkStep()
+    {
+        try
+        {
+            if (EditorApplication.timeSinceStartup > deadline) throw new Exception("play mode did not start or did not get through the walk in five minutes");
+            if (!EditorApplication.isPlaying || Time.frameCount == lastFrame) return;   // the Editor can update twice in one frame
+            lastFrame = Time.frameCount;
+            if (!walker) { SetUpWalk(); start = Time.frameCount; return; }
+            if (Time.frameCount - start < 60) return;
+            if (standing.Count == 0) TakeOver();
+            else Measure();
+            if (++tick >= Gaits[gait].time * Rate) { gait++; tick = 0; }
+            if (gait == Gaits.Length) { ReportWalk(); Stop(WalkStep); return; }
+            Move();
+        }
+        catch (Exception e) { Stop(WalkStep, e); }
+    }
+
+    static void SetUpWalk()
+    {
+        Time.captureDeltaTime = 1f / Rate;
+        walker = Object.FindObjectOfType<VRCAvatarDescriptor>().GetComponent<Animator>();
+        walker.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        walker.applyRootMotion = false;
+        Play(walker, "proxy_stand_still");
+        if (Arg("out") == "") return;
+        Directory.CreateDirectory(Arg("out"));
+        filming = NewCamera(360, 480);
+        filming.orthographic = true;
+        filming.orthographicSize = Numbers(Arg("size", "1.2"))[0] / 2;
+        filming.nearClipPlane = .01f;
+        if (!Object.FindObjectsOfType<Light>().Any(l => l.type == LightType.Directional)) new GameObject("probe light").AddComponent<Light>().type = LightType.Directional;
+    }
+
+    /// Keep the standing pose, and move the bones by hand from here on.
+    static void TakeOver()
+    {
+        walker.enabled = false;
+        var root = walker.transform;
+        foreach (var bone in new[] { HumanBodyBones.Spine, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm,
+                                     HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm })
+            standing[bone] = Quaternion.Inverse(root.rotation) * walker.GetBoneTransform(bone).rotation;
+        hips = root.InverseTransformPoint(walker.GetBoneTransform(HumanBodyBones.Hips).position);
+        walked = root.position;
+        heading = root.eulerAngles.y;
+        foreach (var bone in walker.GetComponentsInChildren<VRCPhysBone>().Where(b => b.enabled))
+        {
+            var from = Root(bone);
+            var moved = Moved(from, new HashSet<Transform>(bone.ignoreTransforms ?? new List<Transform>())).ToList();
+            bool fixedRoot = from.childCount > 1 && bone.multiChildType == VRC.Dynamics.VRCPhysBoneBase.MultiChildType.Ignore;
+            foreach (var tip in moved.Where(t => !moved.Any(o => o.parent == t)))
+            {
+                var top = tip;
+                while (top != from && !(fixedRoot && top.parent == from)) top = top.parent;
+                if (top == tip && bone.endpointPosition == Vector3.zero) continue;   // nothing hangs on this bone
+                loose.Add(new Loose { name = $"{bone.name}, {top.name}", frame = from.parent, top = top, tip = tip, end = bone.endpointPosition });
+            }
+        }
+        if (loose.Count == 0) throw new Exception("no PhysBone is switched on, so there is nothing to test");
+    }
+
+    static void Move()
+    {
+        var now = Gaits[gait];
+        var before = Gaits[Mathf.Max(0, gait - 1)];
+        float time = tick / (float)Rate, mix = Mathf.SmoothStep(0, 1, time / .25f);
+        float Mix(float a, float b) => Mathf.Lerp(a, b, mix);
+        phase += 2 * Mathf.PI * (now.pace > 0 ? now.pace : before.pace) / Rate;
+        if (time < .35f) heading += now.turn / .35f / Rate;
+        var root = walker.transform;
+        var facing = Quaternion.Euler(0, heading, 0);
+        walked += facing * Vector3.forward * Mix(before.speed, now.speed) / Rate;
+        root.SetPositionAndRotation(walked, facing);
+        float thigh = Mix(before.thigh, now.thigh), knee = Mix(before.knee, now.knee), arm = Mix(before.arm, now.arm), bob = Mix(before.bob, now.bob);
+        walker.GetBoneTransform(HumanBodyBones.Hips).position = root.TransformPoint(hips) + Vector3.up * (bob * (Mathf.Cos(2 * phase) - 1));
+        void Turn(HumanBodyBones bone, float down, float side = 0) => walker.GetBoneTransform(bone).rotation = facing * Quaternion.Euler(down, side, 0) * standing[bone];
+        Turn(HumanBodyBones.Spine, bob * 60 * Mathf.Cos(2 * phase), -arm * .15f * Mathf.Sin(phase));
+        for (int left = 1; left >= -1; left -= 2)
+        {
+            HumanBodyBones Side(HumanBodyBones a, HumanBodyBones b) => left > 0 ? a : b;
+            float leg = -thigh * (Mathf.Sin(phase) * left * .8f + .2f), bend = knee * (Mathf.Max(0, Mathf.Cos(phase) * left) + .15f), swing = arm * Mathf.Sin(phase) * left;
+            Turn(Side(HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightUpperLeg), leg);
+            Turn(Side(HumanBodyBones.LeftLowerLeg, HumanBodyBones.RightLowerLeg), leg + bend);
+            Turn(Side(HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot), (leg + bend) / 2);
+            Turn(Side(HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm), swing);
+            Turn(Side(HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm), swing - arm / 2);
+        }
+    }
+
+    /// Read what the PhysBones made of the last step.
+    static void Measure()
+    {
+        bool settled = tick >= Settle * Rate;
+        foreach (var l in loose)
+        {
+            var tip = l.tip == l.top || l.end != Vector3.zero ? l.tip.TransformPoint(l.end) : l.tip.position;
+            var way = Quaternion.Inverse(l.frame.rotation) * (tip - l.top.position).normalized;
+            float jump = l.last == Vector3.zero ? 0 : Vector3.Angle(way, l.last);
+            if (jump > l.jump) { l.jump = jump; l.jumpAt = Gaits[gait].name; }
+            l.last = way;
+            if (!settled) continue;
+            if (!l.seen.TryGetValue(gait, out var list)) l.seen[gait] = list = new List<Vector3>();
+            list.Add(way);
+        }
+        if (!filming || !settled || Gaits[gait].speed <= 0) return;
+        int step = Mathf.RoundToInt(Rate / Gaits[gait].pace), frame = tick - Mathf.RoundToInt(Settle * Rate);   // one double step in eight pictures
+        if (frame >= step || frame * 8 / step == (frame - 1) * 8 / step && frame > 0) return;
+        foreach (int side in new[] { 35, 90, 180 })
+        {
+            var look = Quaternion.Euler(0, heading + 180 - side, 0);
+            filming.transform.SetPositionAndRotation(walked + Vector3.up * Numbers(Arg("height", "0.9"))[0] - look * Vector3.forward * 3, look);
+            Save(Picture(filming), Path.Combine(Arg("out"), $"{Gaits[gait].name}_{side:D3}_{frame * 8 / step}.png"));
+        }
+    }
+
+    static void ReportWalk()
+    {
+        foreach (var l in loose)
+        {
+            Vector3 Middle(int g) => l.seen[g].Aggregate(Vector3.zero, (a, b) => a + b).normalized;
+            var rest = Middle(0);
+            var parts = new List<string>();
+            var dragged = new List<string>();
+            var left = new List<string>();
+            for (int g = 1; g < Gaits.Length; g++)
+            {
+                var middle = Middle(g);
+                float away = Vector3.Angle(middle, rest), swing = l.seen[g].Max(v => Vector3.Angle(v, middle));
+                parts.Add($"{Gaits[g].name} {F(away, "F0")} away, swings {F(swing, "F0")}");
+                if (away > DragLimit && swing < away / 2) (Gaits[g].speed > 0 ? dragged : left).Add(Gaits[g].name);
+            }
+            Say($"{l.name}: degrees {string.Join("; ", parts)}");
+            if (dragged.Count > 0) Warn($"{l.name}: hangs away from its place and hardly swings while {string.Join(" and ", dragged)}. The walk drags it: set Immobile Type to World and raise Immobile, or look at its colliders");
+            if (left.Count > 0) Warn($"{l.name}: does not come back to its place after {string.Join(" and ", left)}. Look for a collider that holds it, or raise Pull");
+            if (l.jump > JumpLimit) Warn($"{l.name}: turns by {F(l.jump, "F0")} degrees in one frame while {l.jumpAt}");
+        }
     }
 }
