@@ -4,7 +4,7 @@ description: "Build a stylized 3D character in Blender, from a design to a paint
 category: art
 scope: opt-in
 volatility: evolving
-reviewed: 2026-12-27
+reviewed: 2026-12-29
 ---
 
 # Build A Character Model
@@ -16,6 +16,7 @@ reviewed: 2026-12-27
 ## Do Not Use When
 - The work is code that draws or loads a model, such as a shader or an importer → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
 - The model is finished and the user wants it rigged, given expressions, or put into VRChat, with VRChat or no target named, or the fault shows only when the rigged model moves or only in VRChat → `vrchat-avatar-build`.
+- The user wants a thumbnail, a profile picture, or poses for one, from a rigged character → `character-thumbnail-make`.
 - The user wants a rig, expressions, an export, or a repair of these that no skill in `.ai/generated/catalog.md` covers → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 
 ## Inputs
