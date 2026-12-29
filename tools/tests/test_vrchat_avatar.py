@@ -17,8 +17,8 @@ check_rig = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_rig)
 
 
-def key(name: str, moves: float = .01, value: float = 0) -> dict:
-    return {"name": name, "moves": moves, "value": value}
+def key(name: str, moves: float = .01, value: float = 0, sunk: int = 0) -> dict:
+    return {"name": name, "moves": moves, "value": value, "sunk": sunk, "sunk_at": (0, 0, 1) if sunk else None}
 
 
 def mesh(name: str, **changes) -> dict:
@@ -113,6 +113,18 @@ class JudgeTest(unittest.TestCase):
     def test_a_key_that_is_left_on_is_a_warning(self) -> None:
         keys = [key(name, value=.5 if name == "vrc.v_aa" else 0) for name in check_rig.VISEMES]
         self.assertEqual(self.judge(report(mesh("Face", keys=keys))), ([], ["shape keys that are left switched on: Face vrc.v_aa 0.5"]))
+
+    def test_points_that_sink_halfway_are_a_warning_with_the_worst_keys_first(self) -> None:
+        few = check_rig.SUNK
+        whole = [key(name) for name in check_rig.VISEMES]
+        self.assertEqual(self.judge(report(mesh("Face", keys=whole + [key("Blink", sunk=few)]))), ([], []))
+        keys = [key(f"Key{i}", sunk=few + 1 + i) for i in range(8)]
+        errors, warnings = self.judge(report(mesh("Face", keys=whole + keys)))
+        self.assertEqual((errors, len(warnings)), ([], 1))
+        self.assertIn(f"Key7 {few + 8}", warnings[0])
+        self.assertLess(warnings[0].index("Key7"), warnings[0].index("Key2"))
+        self.assertNotIn("Key1 ", warnings[0])
+        self.assertIn("and 2 more", warnings[0])
 
 
 class RunTest(unittest.TestCase):

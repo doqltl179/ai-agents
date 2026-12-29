@@ -5,8 +5,9 @@
 It reads every mesh of the open scene, hidden ones included, as it is stored, without its modifiers. So run it on the file
 that is exported, with all modifiers but the armature applied. --key names a shape key that the
 avatar needs, such as the blink, or a pattern such as "Mouth*"; it can be given more than once. The 15 visemes are asked
-for by their usual names, vrc.v_sil to vrc.v_ou, as soon as the file holds a shape key. An ERROR has to be fixed. A
-WARNING can be intended, so look at the place it names. The exit code is 0 without an ERROR, 1 with one, and 2 when the
+for by their usual names, vrc.v_sil to vrc.v_ou, as soon as the file holds a shape key. Each shape key is also looked at
+halfway, from the front (-Y) and from 35 degrees to the sides, above, and below: a lash or a tooth that shows at 0 % and at
+100 % must not go under the skin on the way. An ERROR has to be fixed. A WARNING can be intended, so look at the place it names. The exit code is 0 without an ERROR, 1 with one, and 2 when the
 check itself failed.
 """
 from __future__ import annotations
@@ -23,6 +24,11 @@ STILL = {"vrc.v_sil"}   # the closed mouth may be the shape at rest
 MOVES = 1e-4   # meters; a shape key that moves every vertex less than this does nothing
 SAME_PLACE = 1e-5   # meters between two vertices that count as one place
 WEIGHT_GAP = .02   # share of the weight that may differ at one place
+HALFWAY = (.125, .25, .375, .5, .625, .75, .875)   # the values of a shape key between its two ends
+VIEWS = ((0, 0), (35, 0), (-35, 0), (0, 25), (0, -25))   # degrees to the side and up, from which the face is looked at
+SKIN = .05   # share of the surface of a mesh from which on a connected piece counts as skin, not as a part that lies on it
+COVER = .02   # meters in front of a point in which skin hides it
+SUNK = 5   # points of one shape key that may go under the skin halfway
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -83,6 +89,10 @@ def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str],
     dead = [name for name, distance in moves.items() if distance < MOVES and name not in STILL]
     if dead:
         errors.append(f"shape keys that move nothing: {', '.join(dead)}")
+    sunk = sorted((k for o in objects for k in o["keys"] if k["sunk"] > SUNK), key=lambda k: -k["sunk"])
+    if sunk:
+        places = "; ".join(f"{k['name']} {k['sunk']} near {k['sunk_at']}" for k in sunk[:6]) + (f"; and {len(sunk) - 6} more" if len(sunk) > 6 else "")
+        warnings.append(f"points that show at both ends of a shape key but go under the skin halfway, so a line breaks while the face moves; look at 25, 50, and 75 %: {places}")
     left_on = [f"{o['name']} {k['name']} {k['value']}" for o in objects for k in o["keys"] if k["value"]]
     if left_on:
         warnings.append(f"shape keys that are left switched on: {', '.join(left_on)}")
@@ -160,7 +170,7 @@ def open_vertices(mesh) -> set[int]:
 
 
 def measure_keys(obj) -> list[dict]:
-    """How far each shape key moves the vertex that it moves most, in meters."""
+    """How far each shape key moves the vertex that it moves most, in meters, and what sinks into the skin on the way."""
     from array import array
     keys = obj.data.shape_keys
     if not keys:
@@ -172,15 +182,59 @@ def measure_keys(obj) -> list[dict]:
         return flat
     first, found, size = keys.reference_key, [], obj.matrix_world.median_scale
     rest = {first.name: points(first)}
+    skin, parts = pieces(obj.data)
     for block in keys.key_blocks:
         if block == first:
             continue
         base = block.relative_key
         if base.name not in rest:
             rest[base.name] = points(base)
-        most = max((abs(a - b) for a, b in zip(points(block), rest[base.name])), default=0) * size
-        found.append({"name": block.name, "moves": round(most, 6), "value": round(block.value, 3)})
+        moved = points(block)
+        most = max((abs(a - b) for a, b in zip(moved, rest[base.name])), default=0) * size
+        sunk = sinking(obj.matrix_world, rest[base.name], moved, skin, parts) if most >= MOVES else []
+        found.append({"name": block.name, "moves": round(most, 6), "value": round(block.value, 3), "sunk": len(sunk), "sunk_at": sunk[0] if sunk else None})
     return found
+
+
+def pieces(mesh) -> tuple[list[tuple[int, ...]], set[int]]:
+    """The faces of the large connected pieces of a mesh, which are its skin, and the vertices of the small ones, such as lashes."""
+    leader = list(range(len(mesh.vertices)))
+
+    def find(vertex: int) -> int:
+        while leader[vertex] != vertex:
+            leader[vertex] = leader[leader[vertex]]
+            vertex = leader[vertex]
+        return vertex
+    for edge in mesh.edges:
+        first, second = (find(v) for v in edge.vertices)
+        leader[first] = second
+    area = {}
+    for polygon in mesh.polygons:
+        piece = find(polygon.vertices[0])
+        area[piece] = area.get(piece, 0) + polygon.area
+    large = {piece for piece, size in area.items() if size >= SKIN * sum(area.values())}
+    return ([tuple(p.vertices) for p in mesh.polygons if find(p.vertices[0]) in large],
+            {v for p in mesh.polygons if find(p.vertices[0]) not in large for v in p.vertices})
+
+
+def sinking(world, rest, moved, skin: list, parts: set[int]) -> list[tuple[float, ...]]:
+    """The places of the points that show from one of VIEWS at both ends of a shape key, but not all the way between them."""
+    from math import cos, radians, sin
+
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    points = [v for v in parts if any(abs(moved[3 * v + i] - rest[3 * v + i]) > SAME_PLACE for i in range(3))]
+    if not points or not skin:
+        return []
+    views = [Vector((sin(radians(side)) * cos(radians(up)), -cos(radians(side)) * cos(radians(up)), sin(radians(up)))) for side, up in VIEWS]
+
+    def hidden(value: float) -> list[list[bool]]:
+        at = [world @ Vector(tuple(a + (b - a) * value for a, b in zip(rest[i:i + 3], moved[i:i + 3]))) for i in range(0, len(rest), 3)]
+        tree = BVHTree.FromPolygons(at, skin)
+        return [[tree.ray_cast(at[v] + view * 2e-4, view, COVER)[0] is not None for view in views] for v in points]
+    ends, between = [hidden(0), hidden(1)], [hidden(value) for value in HALFWAY]
+    return [place(world @ Vector(rest[3 * v:3 * v + 3])) for i, v in enumerate(points)
+            if any(not ends[0][i][view] and not ends[1][i][view] and any(step[i][view] for step in between) for view in range(len(views)))]
 
 
 def seams(borders: list) -> list[dict]:
