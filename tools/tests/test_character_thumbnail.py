@@ -42,7 +42,7 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(contact_sheet.places(1, 3, 100, 50)[0], (gap + 100 + gap, 50 + label + gap))
 
     def test_pictures_of_another_shape_are_named(self) -> None:
-        self.assertEqual(contact_sheet.same_shape([(1200, 900), (800, 600), (800, 800)], (300, 225)), [2])
+        self.assertEqual(contact_sheet.misshapen([(1200, 900), (800, 600), (800, 800)], (300, 225)), [2])
 
 
 class SheetTest(unittest.TestCase):
@@ -75,6 +75,21 @@ class SheetTest(unittest.TestCase):
             with Image.open(out / "sheet_large.png") as large:
                 self.assertEqual(large.getpixel((gap + 10, label + 5)), (0, 66, 0))   # above the visible part
                 self.assertEqual(large.getpixel((gap + 10, label + 100)), (0, 200, 0))
+
+    @unittest.skipUnless(PILLOW, "needs Pillow")
+    def test_transparent_pictures_an_old_pillow_and_a_folder_that_cannot_be_made(self) -> None:
+        from PIL import Image, ImageFont
+        font = ImageFont.load_default()
+        with tempfile.TemporaryDirectory() as folder:
+            path, out = Path(folder) / "clear.png", Path(folder) / "sheets"
+            Image.new("RGBA", (400, 300), (255, 0, 255, 0)).save(path)
+            with mock.patch.object(ImageFont, "load_default", lambda: font):   # the signature before Pillow 10.1
+                self.assertEqual(self.run_main(str(path), "--out", str(out))[0], 0)
+            with Image.open(out / "sheet_card.png") as card:
+                self.assertEqual(card.getpixel((contact_sheet.GAP + 10, contact_sheet.LABEL + 10)), contact_sheet.PAPER)
+            code, _, err = self.run_main(str(path), "--out", str(path))
+            self.assertEqual(code, 2)
+            self.assertIn("cannot write", err)
 
     @unittest.skipUnless(PILLOW, "needs Pillow")
     def test_a_picture_that_would_be_squeezed_or_cannot_be_read_stops_the_run(self) -> None:

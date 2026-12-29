@@ -8,7 +8,7 @@
 bottom as shares of the picture. The defaults are those of an avatar card in VRChat, measured on 2026-12-29.
 
 sheet_large.png shows the whole pictures, darkened outside the visible part, with a frame around each cover. sheet_card.png
-shows only the visible part at its real size, with the covers filled. The numbers start at --first, so that a later batch
+shows only the visible part at its real size, with the covers filled. Transparent pictures are put on light gray. The numbers start at --first, so that a later batch
 goes on counting; the list of numbers and files is printed. The exit code is 2 when the sheets could not be made.
 """
 from __future__ import annotations
@@ -67,7 +67,7 @@ def places(count: int, columns: int, width: int, height: int) -> tuple[tuple[int
     return (GAP + columns * (width + GAP), rows * (height + LABEL + GAP)), corners
 
 
-def same_shape(sizes: list[tuple[int, int]], card: tuple[int, int]) -> list[int]:
+def misshapen(sizes: list[tuple[int, int]], card: tuple[int, int]) -> list[int]:
     """The positions of the pictures that the card would squeeze."""
     return [i for i, (width, height) in enumerate(sizes) if abs(width / height - card[0] / card[1]) > .01 * card[0] / card[1]]
 
@@ -80,15 +80,19 @@ def main(argv: list[str]) -> int:
         print("contact_sheet.py needs Pillow (python -m pip install pillow)", file=sys.stderr)
         return 2
     try:
-        pictures = [Image.open(path).convert("RGB") for path in args.pictures]
+        pictures = [Image.open(path).convert("RGBA") for path in args.pictures]
     except OSError as error:
         print(f"cannot read a picture: {error}", file=sys.stderr)
         return 2
-    wrong = same_shape([p.size for p in pictures], args.card)
+    pictures = [Image.alpha_composite(Image.new("RGBA", p.size, (*PAPER, 255)), p).convert("RGB") for p in pictures]
+    wrong = misshapen([p.size for p in pictures], args.card)
     if wrong:
         print(f"not in the shape of the card {args.card[0]}x{args.card[1]}: {', '.join(str(args.pictures[i]) for i in wrong)}", file=sys.stderr)
         return 2
-    font = ImageFont.load_default(size=24)
+    try:
+        font = ImageFont.load_default(size=24)
+    except TypeError:   # Pillow before 10.1 has only a small font
+        font = ImageFont.load_default()
 
     def sheet(images: list, name: str) -> None:
         extent, corners = places(len(images), args.columns, *images[0].size)
@@ -111,9 +115,13 @@ def main(argv: list[str]) -> int:
         for cover in args.cover:
             ImageDraw.Draw(card).rectangle(pixels(cover, *card.size), fill=COVERED)
         cards.append(card.crop(pixels(args.visible, *card.size)))
-    args.out.mkdir(parents=True, exist_ok=True)
-    sheet(large, "sheet_large.png")
-    sheet(cards, "sheet_card.png")
+    try:
+        args.out.mkdir(parents=True, exist_ok=True)
+        sheet(large, "sheet_large.png")
+        sheet(cards, "sheet_card.png")
+    except OSError as error:
+        print(f"cannot write the sheets: {error}", file=sys.stderr)
+        return 2
     for i, path in enumerate(args.pictures):
         print(f"{args.first + i} {path}")
     return 0
