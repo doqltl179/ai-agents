@@ -26,8 +26,8 @@ VRChat changes its versions and limits. Before relying on a number here, read it
 ## Checks
 - Run [AvatarProbe.cs](AvatarProbe.cs) in a copy, so that it is never part of the uploaded project.
 - Test loose parts on an avatar that really moves forward, as `Walk` does. In place, everything seems to swing. The walking clips of the SDK hold a single frame, so they do not show it either.
-- To compare several settings side by side, make each copy from the prefab before play mode starts, or put its bones back into the pose of the prefab first. A copy of an avatar that already moves takes its swung bones as the rest pose, and the same settings then give other results. Afterwards measure the built avatar in the same way, and go on only when its numbers match the chosen copy.
-- `Walk` does not sway, bend, or crouch. Look at straps and hair in these movements too.
+- `Walk` takes one avatar, so compare a few settings with one prefab and one run each. To compare many side by side with a script of your own, make each copy from the prefab before play mode starts, or put its bones back into the pose of the prefab first. A copy of an avatar that already moves takes its swung bones as the rest pose, and the same settings then give other results. Afterwards measure the built avatar with the same script, and go on only when its numbers match the chosen copy.
+- `Walk` does not sway, bend, or crouch, and it does not see a strap or hair that sinks into an arm or into another loose part. Look at these yourself.
 - In play mode, test each state of the controllers. Without a window, set the Animator to always animate, or it stands still. If the hips have the same height in every pose, something holds them; do not take that for a stable result.
 - Several pictures in one frame all show the first pose of a skinned mesh. Bake the mesh for each picture.
 

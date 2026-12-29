@@ -20,7 +20,8 @@
 //         PhysBone: how far it hangs away from where it hangs while standing, and how far it swings around that place.
 //         A part that hangs far away and hardly swings is dragged along by the walk. For each PhysBone with a chain of
 //         bones also: how much of what shows of it while standing is buried in the body or in the clothes on the way.
-//         The angles do not tell that: a strap can hang at the right angle inside the chest.
+//         The angles do not tell that: a strap can hang at the right angle inside the chest. The arms and other loose
+//         parts do not count as something to sink into.
 //         -out FOLDER  writes pictures of the walk and the run, to look for a layer that comes through another one
 //         -height 0.9  the middle of the pictures in meters     -size 1.2  their height in meters
 //
@@ -415,7 +416,7 @@ ENDCG } } }";
     {
         if (!Application.isBatchMode || !SessionState.GetBool(Playing, false)) return;
         bool walk = SessionState.GetBool(Walking, false);
-        deadline = EditorApplication.timeSinceStartup + (walk ? 300 : 120);
+        deadline = EditorApplication.timeSinceStartup + (walk ? 600 : 120);
         EditorApplication.update += walk ? (EditorApplication.CallbackFunction)WalkStep : Step;
     }
 
@@ -527,7 +528,7 @@ ENDCG } } }";
     {
         try
         {
-            if (EditorApplication.timeSinceStartup > deadline) throw new Exception("play mode did not start or did not get through the walk in five minutes");
+            if (EditorApplication.timeSinceStartup > deadline) throw new Exception("play mode did not start or did not get through the walk in ten minutes");
             if (!EditorApplication.isPlaying || Time.frameCount == lastFrame) return;   // the Editor can update twice in one frame
             lastFrame = Time.frameCount;
             if (!walker) { SetUpWalk(); start = Time.frameCount; return; }
@@ -597,7 +598,9 @@ ENDCG } } }";
         var used = new HashSet<Transform>(found.SelectMany(r => r.sharedMesh.boneWeights.SelectMany(w => new[] { (w.boneIndex0, w.weight0), (w.boneIndex1, w.weight1), (w.boneIndex2, w.weight2), (w.boneIndex3, w.weight3) })
             .Where(w => w.Item2 > .1f).Select(w => w.Item1).Distinct().Select(i => r.bones[i]).Where(t => t)));
         var chains = bones.Where(b => b.moved.Any(t => used.Contains(t) && Above(t, b.moved).Any(used.Contains))).ToList();
-        foreach (var b in bones.Except(chains)) Say($"{b.name}: a single bone, so it counts as a part of the body and was not tested for sinking into it");
+        foreach (var b in bones.Except(chains))
+            Say($"{b.name}: " + (b.moved.Any(used.Contains) ? "no chain of two bones with weights, so it counts as a part of the body and was not tested for sinking into it"
+                                                            : "no skinned mesh that is switched on hangs on it, so it was not tested for sinking into the body"));
         if (chains.Count == 0) return;
         var hangs = new HashSet<Transform>(chains.SelectMany(b => b.moved));
         var arms = new HashSet<Transform>(new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm }.SelectMany(b => walker.GetBoneTransform(b).GetComponentsInChildren<Transform>(true)));
@@ -619,9 +622,10 @@ ENDCG } } }";
             for (int b = 0; b < chains.Count; b++)
                 all[b].points.AddRange(corners.Distinct().Where(i => On(weights[i], chains[b].moved) > .5f).Select(i => (m, i)));
         }
+        if (skins.All(s => s.solid.Length == 0)) { Warn("every surface hangs on a PhysBone, so nothing could be tested for sinking into the body"); return; }
         foreach (var h in all)
         {
-            if (h.points.Count == 0) { Say($"{h.name}: no skinned mesh hangs on it, so it was not tested for sinking into the body"); continue; }
+            if (h.points.Count == 0) { Say($"{h.name}: no point of a skinned mesh hangs mostly on it, so it was not tested for sinking into the body"); continue; }
             int step = Mathf.Max(1, h.points.Count / 400);
             var some = h.points.Where((_, i) => i % step == 0).ToList();
             h.points.Clear();
@@ -768,11 +772,12 @@ ENDCG } } }";
         foreach (var h in hanging)
         {
             int showing = h.open.Count(o => o.Length >= 3);
-            if (showing == 0) { Warn($"{h.name}: nothing of it shows while the avatar stands, so nothing could be tested for sinking into the body"); continue; }
+            if (showing * 2 < h.points.Count) Warn($"{h.name}: only {showing} of its {h.points.Count} tested points show while the avatar stands. Look whether it is inside the body or the clothes already then; the walk is tested only with the points that show");
+            if (showing == 0) continue;
             var gaits = h.buried.Keys.OrderBy(g => g).ToList();
             var sunk = gaits.Where(g => h.buried[g].Max() > BuriedLimit).Select(g => Gaits[g].name).ToList();
-            Say($"{h.name}: percent buried of the {showing} points that show while standing, usually and at most: "
-                + string.Join("; ", gaits.Select(g => $"{Gaits[g].name} {F(h.buried[g].OrderBy(v => v).ElementAt(h.buried[g].Count / 2), "F0")} and {F(h.buried[g].Max(), "F0")}")) + $"; at most {F(h.deepest * 1000, "F0")} mm deep");
+            Say($"{h.name}: percent buried of the {showing} of {h.points.Count} tested points that show while standing, usually and at most: "
+                + string.Join("; ", gaits.Select(g => $"{Gaits[g].name} {F(h.buried[g].OrderBy(v => v).ElementAt(h.buried[g].Count / 2), "F0")} and {F(h.buried[g].Max(), "F0")}")) + $"; at most {F(h.deepest * 1000, "F0")} mm to the nearest surface");
             if (sunk.Count > 0) Warn($"{h.name}: a part of it sinks into the body or the clothes while {string.Join(" and ", sunk)}. Give it a collider at each height that it passes, the chest included, or a larger radius");
         }
     }
