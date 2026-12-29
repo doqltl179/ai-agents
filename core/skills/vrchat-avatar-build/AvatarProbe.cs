@@ -570,7 +570,7 @@ ENDCG } } }";
                 if (top == tip && bone.endpointPosition == Vector3.zero) continue;   // nothing hangs on this bone
                 loose.Add(new Loose { name = $"{bone.name}, {top.name}" + (tip == top ? "" : $" to {tip.name}"), frame = from.parent, top = top, tip = tip, end = bone.endpointPosition });
             }
-            if (loose.Count == before) Warn($"{bone.name}: this PhysBone moves nothing that could be measured, since no bone and no endpoint hangs on {from.name}");
+            if (loose.Count == before) Warn($"{bone.name}: this PhysBone moves nothing that could be measured. A single bone needs an Endpoint Position to swing");
         }
         if (loose.Count == 0) Say("no PhysBone was measured");
     }

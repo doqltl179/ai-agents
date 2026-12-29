@@ -8,8 +8,9 @@
 bottom as shares of the picture. The defaults are those of an avatar card in VRChat, measured on 2026-12-29.
 
 sheet_large.png shows the whole pictures, darkened outside the visible part, with a frame around each cover. sheet_card.png
-shows only the visible part at its real size, with the covers filled. Transparent pictures are put on light gray. The numbers start at --first, so that a later batch
-goes on counting; the list of numbers and files is printed. The exit code is 2 when the sheets could not be made.
+shows only the visible part at its real size, with the covers filled. Transparent pictures are put on light gray. The
+numbers start at --first, so that a later batch goes on counting; the list of numbers and files is printed. The exit code
+is 2 when the sheets could not be made.
 """
 from __future__ import annotations
 

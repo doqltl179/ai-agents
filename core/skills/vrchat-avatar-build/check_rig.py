@@ -33,7 +33,7 @@ SAME_PLACE = 1e-5   # meters between two vertices that count as one place
 WEIGHT_GAP = .02   # share of the weight that may differ at one place
 HALFWAY = (.125, .25, .375, .5, .625, .75, .875)   # the values of a shape key between its two ends
 VIEWS = ((0, 0), (35, 0), (-35, 0), (0, 25), (0, -25))   # degrees to the side and up, from which the face is looked at
-SKIN = .25   # share of the surface that a usual shape key moves, from which on a connected piece counts as skin and not as a part on it
+SKIN = .25   # share of the surface that the visemes, or else a usual shape key, move, from which on a connected piece counts as skin and not as a part on it
 COVER = .02   # meters in front of a point in which skin hides it
 SUNK = 5   # points of one shape key that may go under the skin halfway
 
@@ -217,12 +217,13 @@ def pieces(count: int, edges: Iterable[tuple[int, int]]) -> list[int]:
     return [find(vertex) for vertex in range(count)]
 
 
-def smallest_skin(area: dict[int, float], moved: Iterable[set[int]]) -> float:
+def smallest_skin(area: dict[int, float], moved: dict[str, set[int]]) -> float:
     """The area from which on a piece counts as skin. `moved` holds, for each shape key, the pieces that it moves.
 
-    The median keeps out the few keys that move only lashes, or a whole body.
+    The visemes always move the face. Without them, the median keeps out the few keys that move only lashes, or a whole body.
     """
-    sizes = [sum(area.get(piece, 0) for piece in key) for key in moved if key]
+    usual = {name: pieces for name, pieces in moved.items() if name in VISEMES} or moved
+    sizes = [sum(area.get(piece, 0) for piece in pieces) for pieces in usual.values() if pieces]
     return SKIN * median(sizes) if sizes else 0
 
 
@@ -259,8 +260,8 @@ def measure_halfway(objects: list) -> dict:
         for first, change in blocks:
             ends[name][first:first + len(change)] += change
     moving = {name: np.abs(end - rest).max(axis=1) > SAME_PLACE for name, end in ends.items()}
-    moved = [set(piece[mask].tolist()) for mask in moving.values()]
-    limit, ever = smallest_skin(area, moved), set().union(*moved)
+    moved = {name: set(piece[mask].tolist()) for name, mask in moving.items()}
+    limit, ever = smallest_skin(area, moved), set().union(*moved.values())
     part = np.array([0 < area.get(p, 0) < limit for p in leader])
     # What no shape key moves, such as hair, can lie over a lash on purpose, so it does not count as skin.
     skin = [face for face in faces if leader[face[0]] in ever and not part[face[0]]]

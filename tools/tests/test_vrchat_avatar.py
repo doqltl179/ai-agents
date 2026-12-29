@@ -144,15 +144,17 @@ class PiecesTest(unittest.TestCase):
 
     def test_lashes_stay_parts_and_the_face_stays_skin_in_each_layout(self) -> None:
         face, lash, body = .05, .0001, 3
-        speech = [{"face", "tooth"}] * 15
-        for name, moved in (("a face with lashes", [{"face", "lash"}] + speech), ("a key that moves only lashes", [{"lash"}] + speech),
-                            ("a key that moves the whole body", [{"face", "body"}, {"body"}] + speech)):
+        speech = {name: {"face", "tooth"} for name in check_rig.VISEMES} | {"vrc.v_sil": set()}
+        smiles = {f"Smile{i}": {"face", "lash"} for i in range(5)}
+        shrink = {f"Shrink{i}": {"body"} for i in range(40)}
+        for name, moved in (("a face with lashes", smiles), ("a key that moves only lashes", smiles | {"Lashes": {"lash"}}),
+                            ("a key that moves the whole body", smiles | {"Slim": {"face", "body"}}), ("more keys for the body than for the face", speech | shrink)):
             with self.subTest(name=name):
                 limit = check_rig.smallest_skin({"face": face, "lash": lash, "tooth": lash, "body": body}, moved)
                 self.assertTrue(lash < limit <= face, limit)
 
     def test_without_a_moving_piece_nothing_is_a_part(self) -> None:
-        self.assertEqual(check_rig.smallest_skin({0: 1.0}, [set()]), 0)
+        self.assertEqual(check_rig.smallest_skin({0: 1.0}, {"Blink": set()}), 0)
 
 
 class RunTest(unittest.TestCase):
