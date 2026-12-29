@@ -15,8 +15,8 @@ reviewed: 2026-12-29
 - The user reports a fault that shows when a rigged character moves, makes a face or gesture, or is in VRChat: then start at «Repair».
 
 ## Do Not Use When
-- The shape, hair, clothes, or paint is not finished, or the fault also shows in the unrigged model at rest → `character-model-build`.
-- The user wants a thumbnail or profile picture of the character, or poses for one → `character-thumbnail-make`.
+- There is no finished model yet, or the fault also shows in the unrigged model at rest → `character-model-build`. Another outfit for an avatar that is already rigged stays here.
+- The user wants a thumbnail or profile picture, or poses for one, and the character already has its rig and expressions → `character-thumbnail-make`.
 - The target is another format or platform, such as VRM, a game, or VRChat on a phone → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 - The user wants code for a Unity game or tool, not an avatar → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
 
@@ -44,7 +44,7 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
 5. Unity project per «Project» and «Avatar» in [unity.md](unity.md). Done when the scripts build the avatar from the exported file without a manual step.
 6. Copy the project, put [AvatarProbe.cs](AvatarProbe.cs) into the copy, and run `Check`, `View`, `Crouch`, and `Walk` as its header says. Then go through «Checks» in unity.md. Done when none of the four reports an ERROR, no WARNING is left unexplained, the red line in `eyes.png` crosses the middle of the pupils, and every state of the controllers has been played, for each outfit with and without its coat.
 7. Ask for approval of the upload, then follow «Upload» in unity.md. Done when the values on the server match the brief.
-8. Ask the user to try the avatar in the game: stand still, look down, crouch, sit, lie down, talk, and make each gesture. Record the verdict; a fault goes to «Repair».
+8. Ask the user to try the avatar in the game: stand still, look down, crouch, sit, lie down, walk, run, talk, make each gesture, and change each outfit. Record the verdict; a fault goes to «Repair».
 
 ## Repair
 1. Repeat the user's words as one checkable statement, with the pose and the view in which the fault shows. Look for one cause behind several faults that appeared together.
@@ -60,7 +60,7 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
    | Trousers come through the coat, or an inner layer through the outer one | The layers do not follow the same bone, or a collider is missing | `Walk` with `-out` |
    | Lashes break up or vanish while the eyes close | Points that go under the skin on the way | `check_rig.py`, then «Checks» in expressions.md |
    | A dark patch, a scrap, or a hole when the coat is off | Baked or reduced for the state with the coat | «Divide By What Is Visible Together» in wardrobe.md |
-   | The hands look small | Webs too far forward, or a picture taken from far away | «Hands» in rig.md |
+   | The hands look small or the fingers short | At rest too: the palm is too wide in the mesh. Only in a picture: the camera | Step 3 for the mesh; for a picture the skill `character-thumbnail-make`, if the catalog lists it |
    | The avatar loads slowly | Texture formats that the bundle cannot compress | «Download Size» in wardrobe.md |
    | A gap in the fist, or the thumb looks wrong | Bends set by eye, or a thumb that was not turned at rest | «Hands» in rig.md |
    | A dark or odd patch that appears only in some poses | An inner layer that shows through, or a shadow painted for a part that moved | Hide layers one by one |

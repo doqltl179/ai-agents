@@ -15,6 +15,7 @@ reviewed: 2026-10-09
 ## Do Not Use When
 - The output is wrong → `bug-diagnose`.
 - Restructuring whose goal is not speed or resource use → `refactor-safely`. A performance goal without a target stays here: step 1 settles the target.
+- The download size, loading time, or performance rank of a VRChat avatar → `vrchat-avatar-build`.
 - The fix is a newer runtime or library version → `dependency-upgrade`, then measure here.
 
 ## Inputs

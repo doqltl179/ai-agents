@@ -10,11 +10,12 @@ reviewed: 2026-12-29
 # Make A Character Thumbnail
 
 ## Use When
-- The user wants a thumbnail, profile picture, or cover picture of a 3D character that has a rig.
+- The user wants a thumbnail, profile picture, or cover picture of a 3D character that has a rig, or poses for one.
 - The user judges such a picture or its pose: then start at step 7.
 
 ## Do Not Use When
 - The character has no rig or no expressions yet, or the pictures are for checking them → `vrchat-avatar-build`.
+- The character itself shall take the pose in a game or an animation, not in a picture → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 - The picture shows no 3D character, such as an icon or a drawn illustration → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 
 ## Inputs
@@ -41,9 +42,9 @@ reviewed: 2026-12-29
    - When the user finds all of them a little off without a reason, look for what they have in common, such as the same distance, eye height, and upright body, and change that.
    - Go back to step 2 for a new batch and go on with the numbers (`--first`), so that a number means one picture.
 8. Finish the chosen one at full size, and look at it once more at the size of its place. Done when the user has the picture, and the scene, the pose, and the settings are stored for the next time, for example after a change of clothes.
-9. When the picture belongs to an avatar in VRChat, send it with «Upload» of the skill `vrchat-avatar-build` if the catalog lists it. Publishing it anywhere needs the user's approval.
+9. When the picture belongs to an avatar in VRChat, send it with «Upload» of the skill `vrchat-avatar-build` if the catalog lists it. Publishing it anywhere needs the user's approval, per «Confirm Before Irreversible Or Outward Actions» in [integrity.md](../../wiki/principles/integrity.md).
 
 ## Output
 - The finished picture, the sheets, and the scripts with the order to run them in.
 - The verdict on each batch, and which things in the picture the avatar does not have.
-- Faults of the model that the poses brought to light. Repair them in the model, not in the picture, with the skill that built it.
+- Faults of the model that the poses brought to light. Repair them in the model, not in the picture: with «Repair» of `character-model-build` when they also show at rest, of `vrchat-avatar-build` when they show only in a pose, each if the catalog lists it.

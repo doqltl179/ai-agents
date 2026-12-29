@@ -1,6 +1,6 @@
 ---
 name: character-model-build
-description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also repairs one part of such a model. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
+description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment to such a model, or repairs one part of it. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
 category: art
 scope: opt-in
 volatility: evolving
@@ -12,10 +12,11 @@ reviewed: 2026-12-29
 ## Use When
 - The user asks for a new 3D character model in Blender.
 - The user judges a part or the whole of such a model: then start at «Repair».
+- A finished model gets another garment: then start at step 6, and go on with steps 8 to 10 for the new part only. For a model that is an avatar in VRChat, `vrchat-avatar-build` leads this work, if the catalog lists it, and calls these steps.
 
 ## Do Not Use When
 - The work is code that draws or loads a model, such as a shader or an importer → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
-- The model is finished and the user wants it rigged, given expressions, or put into VRChat, with VRChat or no target named, or the fault shows only when the rigged model moves or only in VRChat → `vrchat-avatar-build`.
+- The model is finished and the user wants it rigged, given expressions, or put into VRChat, with VRChat or no target named; an avatar that is already in VRChat shall get another outfit; or the fault shows only when the rigged model moves or only in VRChat → `vrchat-avatar-build`.
 - The user wants a thumbnail, a profile picture, or poses for one, from a rigged character → `character-thumbnail-make`.
 - The user wants a rig, expressions, an export, or a repair of these that no skill in `.ai/generated/catalog.md` covers → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 
