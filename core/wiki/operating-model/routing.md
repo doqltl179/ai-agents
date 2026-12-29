@@ -67,5 +67,6 @@ These core skills are on no agent card on purpose, per «Body Shape» in [agent-
 | `github-issue-board` | The main session, as for `github-issue-triage`, and only when `.ai/generated/catalog.md` lists it for your tool |
 | `character-model-build` | The main session, when `.ai/generated/catalog.md` lists it: each stage ends with a verdict of the user |
 | `vrchat-avatar-build` | The main session, as for `character-model-build`; each upload also needs the user's approval |
+| `character-thumbnail-make` | The main session, as for `character-model-build`: the user chooses among the proposals |
 
 When a step of another skill runs one of them, or some of its steps, whoever runs that skill runs that part too. A step that hands work over to one of them returns that work to the main session.
