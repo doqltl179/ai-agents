@@ -60,12 +60,12 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
    | Trousers come through the coat, or an inner layer through the outer one | The layers do not follow the same bone, or a collider is missing | `Walk` with `-out` |
    | Lashes break up or vanish while the eyes close | Points that go under the skin on the way | `check_rig.py`, then «Checks» in expressions.md |
    | A dark patch, a scrap, or a hole when the coat is off | Baked or reduced for the state with the coat | «Divide By What Is Visible Together» in wardrobe.md |
-   | The hands look small or the fingers short | At rest too: the palm is too wide in the mesh. Only in a picture: the camera | Step 3 for the mesh; for a picture the skill `character-thumbnail-make`, if the catalog lists it |
+   | The hands look small or the fingers short | At rest too: the palm is too wide in the mesh. Only in a picture: the camera | Step 3 below for the mesh; for a picture the skill `character-thumbnail-make`, if the catalog lists it |
    | The avatar loads slowly | Texture formats that the bundle cannot compress | «Download Size» in wardrobe.md |
    | A gap in the fist, or the thumb looks wrong | Bends set by eye, or a thumb that was not turned at rest | «Hands» in rig.md |
    | A dark or odd patch that appears only in some poses | An inner layer that shows through, or a shadow painted for a part that moved | Hide layers one by one |
    | Stripes or folds became wavy | The reduction removed edges along them | «Light Version» in rig.md |
-3. When the cause is in the mesh or the paint of the unrigged model, repair that part with «Repair» of the skill `character-model-build` if the catalog lists it, then run the stages here again from the first one that the change touches.
+3. When the cause is in the mesh or the paint of the unrigged model, repair that part with «Repair» of the skill `character-model-build` if the catalog lists it; otherwise follow «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md) for this part. Then run the stages here again from the first one that the change touches.
 4. Reproduce the fault in the probe or in a picture, fix it, and show the same measurement before and after.
 5. Run step 6 again and ask for approval of the new upload.
 

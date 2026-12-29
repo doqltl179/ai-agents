@@ -14,7 +14,7 @@ For a second outfit, a coat that comes off, or a file that has become too large.
 - Taking the coat off shows what nobody has seen before. Look at the outfit without it from all sides, at rest and in the test poses: shadow of the coat baked into the shirt, cloth that was reduced because it was hidden, scraps, an open back of a collar. Bake it again without the coat.
 
 ## Order
-- Model and paint the outfit on the approved, unrigged body with steps 6, 8, and 9 of the skill `character-model-build` if the catalog lists it; otherwise follow «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md) for this part. Its verdicts of the user, first in gray and then painted, count here too.
+- Model and paint the outfit on the approved, unrigged body with steps 6 and 8 to 10 of the skill `character-model-build` if the catalog lists it; otherwise follow «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md) for this part. Its verdicts of the user, first in gray and then painted, count here too.
 - Then run steps 2 and 4 to 8 of [SKILL.md](SKILL.md) for the new parts, and for the old ones as far as they change.
 - Test the coat of one outfit with the trousers of that outfit in walk, run, crouch, and on a chair. Trousers push through at the side and the hem of the coat first; move the part of them that the coat hides inwards.
 
