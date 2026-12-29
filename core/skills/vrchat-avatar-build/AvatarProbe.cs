@@ -18,7 +18,9 @@
 //         arrive at the same place.
 // Walk    Play mode: the avatar stands, walks, stops, runs, stops, and turns around, and really moves forward. For each
 //         PhysBone: how far it hangs away from where it hangs while standing, and how far it swings around that place.
-//         A part that hangs far away and hardly swings is dragged along by the walk.
+//         A part that hangs far away and hardly swings is dragged along by the walk. For each PhysBone with a chain of
+//         bones also: how much of what shows of it while standing is buried in the body or in the clothes on the way.
+//         The angles do not tell that: a strap can hang at the right angle inside the chest.
 //         -out FOLDER  writes pictures of the walk and the run, to look for a layer that comes through another one
 //         -height 0.9  the middle of the pictures in meters     -size 1.2  their height in meters
 //
@@ -51,6 +53,7 @@ public static class AvatarProbe
     const float HeadLimit = .02f;   // meters
     const float DragLimit = 15;   // degrees that a loose part may hang away from its place while it hardly swings
     const float JumpLimit = 20;   // degrees that a loose part may turn from one frame to the next
+    const float BuriedLimit = 10;   // percent of a loose part that may be inside the body or the clothes at any moment
     static int errors;
 
     static void Say(string text) => Debug.Log("PROBE " + text);
@@ -508,6 +511,16 @@ ENDCG } } }";
     static int gait, tick, lastFrame;
     static Camera filming;
 
+    // A loose part that shows its surface, and the skinned meshes that it can sink into
+    class Hanging { public string name; public readonly List<(int mesh, int vertex)> points = new List<(int, int)>(); public int[][] open; public readonly Dictionary<int, List<float>> buried = new Dictionary<int, List<float>>(); public float deepest; }
+
+    static readonly List<Hanging> hanging = new List<Hanging>();
+    static readonly List<(SkinnedMeshRenderer renderer, int[] solid)> skins = new List<(SkinnedMeshRenderer, int[])>();
+    static MeshCollider solid;
+    static Mesh baked;
+    static Vector3[] outwards;
+    const int Ways = 24;
+
     public static void Walk() => Run(() => StartPlaying(true));
 
     static void WalkStep()
@@ -573,6 +586,107 @@ ENDCG } } }";
             if (loose.Count == before) Warn($"{bone.name}: this PhysBone moves nothing that could be measured. A single bone needs an Endpoint Position to swing");
         }
         if (loose.Count == 0) Say("no PhysBone was measured");
+        SetUpBuried(all.Where(b => b.isActiveAndEnabled).Select(b => (b.name, moved: new HashSet<Transform>(Moved(Root(b), Ignored(b, all))))).ToList());
+    }
+
+    /// Hair, hems, and straps are chains of bones. A PhysBone with one bone per chain moves a part of the body, such as the
+    /// chest: other parts can sink into it. The arms swing past hems and straps and cover them for a moment, so they do not count.
+    static void SetUpBuried(List<(string name, HashSet<Transform> moved)> bones)
+    {
+        var found = walker.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r => r.enabled && r.sharedMesh && r.sharedMesh.boneWeights.Length > 0).ToList();
+        var used = new HashSet<Transform>(found.SelectMany(r => r.sharedMesh.boneWeights.SelectMany(w => new[] { (w.boneIndex0, w.weight0), (w.boneIndex1, w.weight1), (w.boneIndex2, w.weight2), (w.boneIndex3, w.weight3) })
+            .Where(w => w.Item2 > .1f).Select(w => w.Item1).Distinct().Select(i => r.bones[i]).Where(t => t)));
+        var chains = bones.Where(b => b.moved.Any(t => used.Contains(t) && Above(t, b.moved).Any(used.Contains))).ToList();
+        foreach (var b in bones.Except(chains)) Say($"{b.name}: a single bone, so it counts as a part of the body and was not tested for sinking into it");
+        if (chains.Count == 0) return;
+        var hangs = new HashSet<Transform>(chains.SelectMany(b => b.moved));
+        var arms = new HashSet<Transform>(new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm }.SelectMany(b => walker.GetBoneTransform(b).GetComponentsInChildren<Transform>(true)));
+        var all = chains.Select(b => new Hanging { name = b.name }).ToList();
+        for (int m = 0; m < found.Count; m++)
+        {
+            var mesh = found[m].sharedMesh;
+            var weights = mesh.boneWeights;
+            var joints = found[m].bones;
+            float On(BoneWeight w, HashSet<Transform> set)
+            {
+                float Part(int i, float weight) => weight > 0 && joints[i] && set.Contains(joints[i]) ? weight : 0;
+                return Part(w.boneIndex0, w.weight0) + Part(w.boneIndex1, w.weight1) + Part(w.boneIndex2, w.weight2) + Part(w.boneIndex3, w.weight3);
+            }
+            var stays = weights.Select(w => On(w, hangs) < .1f && On(w, arms) < .5f).ToArray();
+            var corners = mesh.triangles;
+            skins.Add((found[m], Enumerable.Range(0, corners.Length / 3).Where(t => stays[corners[3 * t]] && stays[corners[3 * t + 1]] && stays[corners[3 * t + 2]])
+                .SelectMany(t => new[] { corners[3 * t], corners[3 * t + 1], corners[3 * t + 2] }).ToArray()));
+            for (int b = 0; b < chains.Count; b++)
+                all[b].points.AddRange(corners.Distinct().Where(i => On(weights[i], chains[b].moved) > .5f).Select(i => (m, i)));
+        }
+        foreach (var h in all)
+        {
+            if (h.points.Count == 0) { Say($"{h.name}: no skinned mesh hangs on it, so it was not tested for sinking into the body"); continue; }
+            int step = Mathf.Max(1, h.points.Count / 400);
+            var some = h.points.Where((_, i) => i % step == 0).ToList();
+            h.points.Clear();
+            h.points.AddRange(some);
+            h.open = some.Select(_ => Enumerable.Range(0, Ways).ToArray()).ToArray();
+            hanging.Add(h);
+        }
+        solid = new GameObject("probe body").AddComponent<MeshCollider>();
+        baked = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        outwards = new[] { 0, 40, -40 }.SelectMany(up => Enumerable.Range(0, Ways / 3).Select(i => Quaternion.Euler(up, i * 45, 0) * Vector3.forward)).ToArray();
+    }
+
+    static IEnumerable<Transform> Above(Transform t, HashSet<Transform> moved)
+    {
+        for (t = t.parent; t && moved.Contains(t); t = t.parent) yield return t;
+    }
+
+    /// While the avatar stands, each point has directions in which nothing covers it: around it, and 40 degrees up and down.
+    /// It is buried when most of these are covered. Not all of them: from inside an open coat, some lead out through the front.
+    static void MeasureBuried()
+    {
+        var places = new List<Vector3[]>();
+        var corners = new List<Vector3>();
+        var triangles = new List<int>();
+        var one = new Mesh();
+        foreach (var (renderer, faces) in skins)
+        {
+            renderer.BakeMesh(one, true);
+            var place = renderer.transform.localToWorldMatrix;
+            var points = one.vertices.Select(v => place.MultiplyPoint3x4(v)).ToArray();
+            int first = corners.Count;
+            places.Add(points);
+            corners.AddRange(points);
+            triangles.AddRange(faces.Select(i => first + i));
+        }
+        Object.DestroyImmediate(one);
+        baked.Clear();
+        baked.SetVertices(corners);
+        baked.SetTriangles(triangles, 0);
+        solid.sharedMesh = null;
+        solid.sharedMesh = baked;
+        bool backs = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        var turn = Quaternion.Euler(0, heading, 0);
+        var ways = outwards.Select(w => turn * w).ToArray();
+        foreach (var h in hanging)
+        {
+            int inside = 0, showing = 0;
+            for (int i = 0; i < h.points.Count; i++)
+            {
+                if (h.open[i].Length < 3) continue;
+                var point = places[h.points[i].mesh][h.points[i].vertex];
+                var free = h.open[i].Where(w => !solid.Raycast(new Ray(point + ways[w] * .0005f, ways[w]), out _, 3));
+                if (gait == 0) { h.open[i] = free.ToArray(); continue; }   // what is covered while standing is meant to be covered
+                int enough = (h.open[i].Length + 2) / 3;
+                showing++;
+                if (free.Take(enough).Count() >= enough) continue;
+                inside++;
+                h.deepest = Mathf.Max(h.deepest, h.open[i].Min(w => solid.Raycast(new Ray(point + ways[w] * .0005f, ways[w]), out var surface, 3) ? surface.distance : 3));
+            }
+            if (gait == 0) continue;
+            if (!h.buried.TryGetValue(gait, out var list)) h.buried[gait] = list = new List<float>();
+            list.Add(100f * inside / Mathf.Max(1, showing));
+        }
+        Physics.queriesHitBackfaces = backs;
     }
 
     static void Move()
@@ -618,6 +732,7 @@ ENDCG } } }";
             if (!l.seen.TryGetValue(gait, out var list)) l.seen[gait] = list = new List<Vector3>();
             list.Add(way);
         }
+        if (settled && hanging.Count > 0 && tick % (Rate / 8) == 0) MeasureBuried();
         if (!filming || !settled || Gaits[gait].speed <= 0) return;
         int step = Mathf.RoundToInt(Rate / Gaits[gait].pace), frame = tick - Mathf.RoundToInt(Settle * Rate);   // one double step in eight pictures
         if (frame >= step || frame * 8 / step == (frame - 1) * 8 / step && frame > 0) return;
@@ -649,6 +764,16 @@ ENDCG } } }";
             if (dragged.Count > 0) Warn($"{l.name}: hangs away from its place and hardly swings while {string.Join(" and ", dragged)}. The walk drags it: set Immobile Type to World and raise Immobile, or look at its colliders");
             if (left.Count > 0) Warn($"{l.name}: does not come back to its place after {string.Join(" and ", left)}. Look for a collider that holds it, or raise Pull");
             if (l.jump > JumpLimit) Warn($"{l.name}: turns by {F(l.jump, "F0")} degrees in one frame while {l.jumpAt}");
+        }
+        foreach (var h in hanging)
+        {
+            int showing = h.open.Count(o => o.Length >= 3);
+            if (showing == 0) { Warn($"{h.name}: nothing of it shows while the avatar stands, so nothing could be tested for sinking into the body"); continue; }
+            var gaits = h.buried.Keys.OrderBy(g => g).ToList();
+            var sunk = gaits.Where(g => h.buried[g].Max() > BuriedLimit).Select(g => Gaits[g].name).ToList();
+            Say($"{h.name}: percent buried of the {showing} points that show while standing, usually and at most: "
+                + string.Join("; ", gaits.Select(g => $"{Gaits[g].name} {F(h.buried[g].OrderBy(v => v).ElementAt(h.buried[g].Count / 2), "F0")} and {F(h.buried[g].Max(), "F0")}")) + $"; at most {F(h.deepest * 1000, "F0")} mm deep");
+            if (sunk.Count > 0) Warn($"{h.name}: a part of it sinks into the body or the clothes while {string.Join(" and ", sunk)}. Give it a collider at each height that it passes, the chest included, or a larger radius");
         }
     }
 }
