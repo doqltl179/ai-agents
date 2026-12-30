@@ -69,16 +69,16 @@ When a matching gate is skipped, the report names the gate and why: the `policy.
 
 ## Severity
 
-Rate what happens to whoever uses the change, not how hard the fix is. A finding that fits several levels gets the highest of them.
+Rate what happens to whoever uses the change, not how hard the fix is. A finding that fits several levels gets the highest of them, except a cosmetic flaw that misleads and hinders nobody: it is always `minor`.
 
 | Level | Meaning |
 |---|---|
-| `blocker` | Data loss, security exposure (denial of service included), a broken build, a failure reported as success, or a rule violation that must not merge |
-| `major` | Any other wrong behavior in supported use that the change adds, worsens, or set out to fix and leaves: a regression, a wrong result, an unmet acceptance criterion, a message or instruction that leads to damage or a dead end, or rules that cannot both be followed. Also a likely defect you could not confirm, and missing evidence that «Verification By Change Type» in [verification.md](verification.md) requires |
-| `minor` | Behavior in supported use is right, and something is still worth fixing now: hard to maintain, unclear, a cosmetic flaw that misleads nobody, a useful test that no rule requires, or wrong only for input that is far outside normal use or that no caller can send |
+| `blocker` | Data loss, security exposure (including denial of service that someone else can cause), a broken build, a failure reported as success, or a rule violation that must not merge |
+| `major` | Any other wrong behavior in supported use that the change adds, worsens, newly exposes, or set out to fix and leaves: a regression, a wrong result, an unmet acceptance criterion, a message or instruction that leads to damage or a dead end, or rules that cannot both be followed. Also a likely defect that would be `major` or `blocker` if you could confirm it, and missing evidence that [verification.md](verification.md) requires, unless the change did what «When Verification Cannot Run» there asks for instead |
+| `minor` | Behavior in supported use is right, and something is still worth fixing now: hard to maintain, unclear, a cosmetic flaw, a missing test that verification.md does not require, or wrong only for input that is far outside normal use or that no caller can send |
 | `note` | Preference or suggestion; never blocks |
 
-- Supported use includes assistive technology, alternative input, and common input mistakes.
+- Supported use includes assistive technology, accessibility settings such as larger text, alternative input, and common input mistakes.
 - None of these lowers a level: the exit code still reports a failure, undoing it is easy, nothing has triggered it yet, the fix is small. Say so in the finding instead. Why: a defect rated `minor` is approved together with the change, and fixing it then takes a change of its own.
 - A defect that was there before the change, and that the change neither worsens, newly exposes, nor set out to fix, gets no level and does not count toward the disposition. List it apart as a follow-up with its impact, security exposure and data loss first.
 
