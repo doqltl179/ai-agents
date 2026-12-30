@@ -56,7 +56,7 @@ Each line's full rule lives on the linked page.
 ## This Project
 
 - Project: **agentkit** — Portable, single-source-of-truth agent documentation kit (rules, roles, skills, stack packs, and a renderer) installed into other projects.
-- Kit: version 2.0.0, this repository is the kit itself; kit root is the repository root. CLI: `python tools/agentkit.py <sync|check|capacity|freshness|excerpt|stamp|new|update>`
+- Kit: version 3.0.0, this repository is the kit itself; kit root is the repository root. CLI: `python tools/agentkit.py <sync|check|capacity|freshness|excerpt|stamp|new|update>`
 - Overlay: `.ai/project/` · Owners and skills: `.ai/generated/catalog.md` · Project wiki: `.ai/project/wiki/README.md` · Lessons: `.ai/project/lessons.md`
 - Human-facing language: `ko`
 
@@ -71,7 +71,7 @@ An entry that starts with `Replaces «<Section>» in <page>.md:` replaces, in th
 | Key | Command |
 |---|---|
 | `commands.build` | `python tools/agentkit.py sync` |
-| `commands.test` | `python -m unittest discover -s tools/tests -v` |
+| `commands.test` | `python tools/tests/run_parallel.py` |
 | `commands.lint` | `python tools/agentkit.py check` |
 
 Not available (report the gap, do not guess): `install`, `format`, `typecheck`, `e2e`, `run`, `worktree_setup`, `worktree_teardown`

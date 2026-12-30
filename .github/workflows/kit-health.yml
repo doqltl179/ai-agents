@@ -29,7 +29,7 @@ jobs:
           python-version: ${{ matrix.python }}
           check-latest: true  # "3.x" alone takes the newest version the runner image already has
       - name: Unit tests
-        run: python -m unittest discover -s tools/tests -v
+        run: python tools/tests/run_parallel.py
       - name: Kit check (schemas, links, budgets, generated drift)
         run: python tools/agentkit.py check
 

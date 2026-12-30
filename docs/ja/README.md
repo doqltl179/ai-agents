@@ -108,7 +108,7 @@ tools/agentkit.py      install, update, sync, check, capacity, freshness, excerp
 このリポジトリを AI ツールで開くと、生成された `AGENTS.md` がキットのメンテナンス用の入口になります(`kit-librarian`、`role-governor`、`trend-scout` などが有効)。
 
 - 元ファイルを編集した後: `python tools/agentkit.py sync` → `python tools/agentkit.py check`
-- テスト: `python -m unittest discover -s tools/tests -v`
+- テスト: `python tools/tests/run_parallel.py`
 - 再検証が必要なファイルと、スキャン時期を迎えた tech radar の項目: `python tools/agentkit.py freshness`
 - CI(`.github/workflows/kit-health.yml`): プッシュとプルリクエストごとにテストと `check` を実行し、毎週 freshness を確認して、ファイルや tech radar の項目に期限切れがあれば Issue を作成します。
 - 進化の手順全体: [evolution/README.md](../../core/wiki/evolution/README.md)

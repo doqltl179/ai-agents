@@ -1,6 +1,7 @@
 """Tests for tools/agentkit.py. Run: python -m unittest discover -s tools/tests -v"""
 from __future__ import annotations
 
+import atexit
 import contextlib
 import datetime as dt
 import io
@@ -23,6 +24,9 @@ import agentkit  # noqa: E402
 def run(script: Path, *args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run([sys.executable, str(script), *args], cwd=cwd, capture_output=True,
                           text=True, encoding="utf-8")
+
+
+INSTALLED: dict[str, tuple[Path, subprocess.CompletedProcess[str]]] = {}   # Per tool list: a copy of an install, see InstallTests.install
 
 
 class FrontmatterTests(unittest.TestCase):
@@ -615,8 +619,23 @@ class InstallTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def install(self, tools: str = "claude,codex,copilot,grok,gemini,antigravity") -> subprocess.CompletedProcess[str]:
-        return run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
+    def install(self, tools: str = "claude,codex,copilot,grok,gemini,antigravity",
+                fresh: bool = False) -> subprocess.CompletedProcess[str]:
+        """Install the kit into the project. An install into an empty project gives the same files every time and is slow, so
+        the first one per tool list is kept and copied into later projects. A project that holds files already gets an install
+        of its own, and so does a test that is about `install` itself (`fresh`)."""
+        empty = [path.name for path in self.project.iterdir()] == [".git"]
+        if not fresh and empty and tools in INSTALLED:
+            kept, result = INSTALLED[tools]
+            shutil.copytree(kept, self.project, dirs_exist_ok=True)
+            return result
+        result = run(TOOLS / "agentkit.py", "install", str(self.project), "--tools", tools, cwd=self.project)
+        if not fresh and empty and result.returncode == 0:
+            folder = Path(tempfile.mkdtemp())
+            atexit.register(shutil.rmtree, folder, ignore_errors=True)
+            shutil.copytree(self.project, folder / "kept", ignore=shutil.ignore_patterns(".git"))
+            INSTALLED[tools] = folder / "kept", result
+        return result
 
     def bind(self) -> None:
         profile = self.project / ".ai" / "project" / "profile.toml"
@@ -626,7 +645,7 @@ class InstallTests(unittest.TestCase):
         profile.write_text(text, encoding="utf-8")
 
     def test_install_sync_and_check(self) -> None:
-        result = self.install()
+        result = self.install(fresh=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.bind()
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
@@ -634,8 +653,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stdout)
         for relpath in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md",
                         ".claude/agents/web-frontend-engineer.md", ".github/agents/web-frontend-engineer.agent.md",
-                        ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-commit/SKILL.md",
-                        ".agents/skills/git-commit/SKILL.md", ".claude/rules/stack-typescript.md",
+                        ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-branch-start/SKILL.md",
+                        ".agents/skills/git-branch-start/SKILL.md", ".claude/rules/stack-typescript.md",
                         ".github/instructions/stack-react.instructions.md", ".cursor/rules/stack-react.mdc",
                         ".cursor/agents/web-frontend-engineer.md",
                         ".agents/agents/web-frontend-engineer.md", ".agents/rules/stack-react.md",
@@ -1139,7 +1158,7 @@ class InstallTests(unittest.TestCase):
         self.assertIn('\nmodel: "flash"\n', engineer.split("---\n")[1])
         self.assertNotIn("which this tool loads into your context", engineer)
         # Copilot reads `.agents/skills/` too, so it gets no copy of its own.
-        self.assertTrue((self.project / ".agents" / "skills" / "git-commit" / "SKILL.md").exists())
+        self.assertTrue((self.project / ".agents" / "skills" / "git-branch-start" / "SKILL.md").exists())
         self.assertFalse((self.project / ".github" / "skills").exists())
 
     def test_every_stack_pack_fits_into_an_antigravity_rule_file(self) -> None:
@@ -1523,7 +1542,7 @@ class InstallTests(unittest.TestCase):
                                   cwd=self.project, capture_output=True, text=True, check=True).stdout
 
         git("config", "core.autocrlf", "true")
-        self.install()
+        self.install(fresh=True)
         git("add", "-A")
         git("commit", "-qm", "install")
         # A fresh clone: tracked files come back through the checkout's line-ending conversion.
@@ -1739,16 +1758,16 @@ class InstallTests(unittest.TestCase):
     def test_project_names_that_core_uses_stop_sync_and_check(self) -> None:
         self.install("claude")
         rendered = [self.project / ".claude" / "agents" / "code-reviewer.md",
-                    self.project / ".claude" / "skills" / "git-commit" / "SKILL.md"]
+                    self.project / ".claude" / "skills" / "git-branch-start" / "SKILL.md"]
         before = [path.read_text(encoding="utf-8") for path in rendered]
         overlay = self.project / ".ai" / "project"
-        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-commit" / "SKILL.md"
+        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-branch-start" / "SKILL.md"
         nameless = [overlay / "skills" / name / "SKILL.md" for name in ("one", "two")]
         for path in (card, skill, *nameless):
             path.parent.mkdir(parents=True, exist_ok=True)
         card.write_text('---\nname: code-reviewer\ndescription: "Reviews x. Use when y; not for z."\ndepartment: quality\n'
                         "tier: standard\naccess: read-only\n---\n\n# Reviewer\n", encoding="utf-8")
-        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Commit\n',
+        skill.write_text('---\nname: git-branch-start\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Start\n',
                          encoding="utf-8")
         for path in nameless:
             path.write_text('---\ndescription: "Does x. Use when y."\ncategory: docs\n---\n\n# X\n', encoding="utf-8")
@@ -1758,9 +1777,9 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("error: .ai/project/agents/code-reviewer.md: duplicate agent name 'code-reviewer' "
                               "(also .ai/kit/core/agents/quality/code-reviewer.md)", result.stdout)
-                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: duplicate skill name 'git-commit' "
-                              "(also .ai/kit/core/skills/git-commit/SKILL.md)", result.stdout)
-                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: frontmatter line 4: 'category' starts a block",
+                self.assertIn("error: .ai/project/skills/git-branch-start/SKILL.md: duplicate skill name 'git-branch-start' "
+                              "(also .ai/kit/core/skills/git-branch-start/SKILL.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-branch-start/SKILL.md: frontmatter line 4: 'category' starts a block",
                               result.stdout, "the other mistakes of a duplicate show in the same run")
                 self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
                 self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)
