@@ -1,10 +1,10 @@
 ---
 name: character-model-build
-description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment or hairstyle to such a model before it is rigged, or repairs one part of it. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
+description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment or hairstyle before it is rigged, repairs one part, or makes the same character in other proportions, such as a chibi. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
 category: art
 scope: opt-in
 volatility: evolving
-reviewed: 2026-12-29
+reviewed: 2026-12-30
 ---
 
 # Build A Character Model
@@ -13,6 +13,7 @@ reviewed: 2026-12-29
 - The user asks for a new 3D character model in Blender.
 - The user judges a part or the whole of such a model: then start at «Repair».
 - A finished model gets another garment or hairstyle: then start at step 6, or at step 5 for hair, and go on with steps 8 to 10 for the new part only. For a model that is already rigged for VRChat, `vrchat-avatar-build` leads this work, if the catalog lists it, and calls these steps.
+- A finished character, rigged or not, shall also exist with other proportions, such as a chibi of two heads: then follow [proportions.md](proportions.md), which says where these steps apply.
 
 ## Do Not Use When
 - The work is code that draws or loads a model, such as a shader or an importer → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
@@ -21,7 +22,7 @@ reviewed: 2026-12-29
 - The user wants a rig, expressions, an export, or a repair of these that no skill in `.ai/generated/catalog.md` covers → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 
 ## Inputs
-- Blender (the two scripts here were run with 5.3), without a window: `blender -b --factory-startup -P <script> -- <arguments>`. Building, baking, and [check_model.py](check_model.py) use the CPU; [render_views.py](render_views.py) uses the GPU unless given `--cpu`.
+- Blender (the scripts here were run with 5.3), without a window: `blender -b --factory-startup -P <script> -- <arguments>`. Building, baking, [check_model.py](check_model.py), and [compare_proportions.py](compare_proportions.py) use the CPU; [render_views.py](render_views.py) uses the GPU unless given `--cpu`.
 - The brief: who the character is, the style, two or three models or pictures the user likes, the vertex limit (70,000 for the whole character with modifiers applied, unless the user names one), and the folder for the files.
 - A reference the user bought or found is for measuring only: proportions, outlines, how the surface flows, how light and dark are placed. Copy no mesh, texture, weight, or UV map from it, let no build script open it, and keep its renders out of what you deliver. When its license says more, the license decides.
 
@@ -32,7 +33,7 @@ reviewed: 2026-12-29
 - Run one render at a time, small (about 400 pixels a view, 8 samples), and only when a picture answers a question. Measure with the CPU instead where a number answers it. Why: the user is working on the same computer.
 - Look at every change from all default views of render_views.py: 0, 35, 65, 90, and 180 degrees, the other side, above, and below. First the part close up, then the whole body, each with the same `--frame` as before the change. Why: a part that is right alone can still not fit the rest, and a front view hides most faults.
 - Show the user the whole face and the whole figure; enlarged parts are for your own check. Beauty comes from how the parts go together: when a part is fine alone but stands apart from the rest, change the part, or propose the change when the part is already approved.
-- Model the body under the clothes like a mannequin, without sexual detail.
+- Model the body under the clothes like a mannequin, without sexual detail. A figure that looks like a child is never bare: from step 4 on, its body mesh is a plain sleeveless top and shorts, with no skin under them, and that is what «bare» and «without clothes» mean for it in every step.
 
 ## Steps
 After steps 2 to 9, show the user the views of the stage and what changed, and wait. Write their verdict into `verdicts.md` in their own words. Go on when they approve; an approved shape changes later only when they ask for it.
