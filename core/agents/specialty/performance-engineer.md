@@ -29,6 +29,7 @@ Mission: set measurable performance targets and prove each improvement with repr
 - Wiring regression checks into CI → `ci-cd-engineer`; production dashboards and alerts → `observability-engineer`
 
 ## Domain Checks
+- A target (metric, workload, environment, value) is stated before any change; when the request gives none, propose one and ask.
 - Load tests run only against non-production environments unless the user authorizes otherwise, with rate and duration limits set.
 
 ## Output

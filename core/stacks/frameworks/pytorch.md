@@ -6,7 +6,7 @@ applies_to: []
 related: [python]
 volatility: volatile
 reviewed: 2026-12-23
-sources: ["https://docs.pytorch.org/docs/stable/index.html", "https://docs.pytorch.org/docs/stable/notes/randomness.html", "https://docs.pytorch.org/docs/stable/utils/data.html", "https://docs.pytorch.org/docs/stable/user_guide/torch_compiler/torch.compiler.html", "https://docs.pytorch.org/tutorials/unstable/inductor_windows.html", "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html", "https://github.com/pytorch/pytorch/releases", "https://github.com/pytorch/pytorch/releases/tag/v2.15.0", "https://github.com/pytorch/pytorch/releases/tag/v2.16.0", "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/jit/_serialization.py", "https://download.pytorch.org/whl/cu126/torch/", "https://download.pytorch.org/whl/cu128/torch/"]
+sources: ["https://docs.pytorch.org/docs/stable/index.html", "https://docs.pytorch.org/docs/stable/notes/randomness.html", "https://docs.pytorch.org/docs/stable/amp.html", "https://docs.pytorch.org/docs/stable/utils/data.html", "https://docs.pytorch.org/docs/stable/user_guide/torch_compiler/torch.compiler.html", "https://docs.pytorch.org/tutorials/unstable/inductor_windows.html", "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html", "https://github.com/pytorch/pytorch/releases", "https://github.com/pytorch/pytorch/releases/tag/v2.15.0", "https://github.com/pytorch/pytorch/releases/tag/v2.16.0", "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/jit/_serialization.py", "https://download.pytorch.org/whl/cu126/torch/", "https://download.pytorch.org/whl/cu128/torch/"]
 ---
 
 # PyTorch

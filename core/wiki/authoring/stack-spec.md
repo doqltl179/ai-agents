@@ -66,7 +66,7 @@ Write values per «Frontmatter Form» in [README.md](README.md).
 
 ## Rules
 
-- Write a line only when it changes what a capable model does: a fact that depends on a version, surprising behavior of the tool, a choice between valid options, or a confirmation before a command touches a real resource. Leave out common idioms, beginner mistakes, standard commands, and files every project of the stack has. When unsure, give a subagent a small task without the line and read the result; keep the line when the result breaks it.
+- Write a line only when it changes what a capable model does: a fact that depends on a version, surprising behavior of the tool, a choice between valid options, or a confirmation before a command touches a real resource. Leave out common idioms, beginner mistakes, standard commands, and files every project of the stack has. When unsure, give a subagent a small task without the line and read the result; keep the line when the result breaks it. A dispatched owner asks the main session to run that trial.
 - Leave out a section that has no such line.
 - The project's real configuration outranks the pack's defaults; `Detect` comes first where the pack has one.
 - Put anything that changes between releases in `Version Notes` with a date and source, so freshness review can find it.

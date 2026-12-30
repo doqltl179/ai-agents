@@ -34,7 +34,7 @@ Example: `web-frontend-engineer` bound to `apps/web/**` with `typescript`, `reac
 | An existing surface uses a language or framework the kit lacks | A stack pack ([stack-spec.md](stack-spec.md)) |
 | One project needs a narrower owner inside an existing surface (for example: engine editor tooling for a specific codebase) | A project-local card with `extends: <core-agent>` |
 | A surface no card owns recurs across projects, with its own primary artifacts, decisions, and non-goals | A new core card, after `role-governor` review |
-| A repeatable procedure several owners run | A skill ([skill-spec.md](skill-spec.md)) |
+| A repeatable procedure several owners run and a capable model does not find by itself | A skill ([skill-spec.md](skill-spec.md)) |
 | A rule | The owning wiki page ([page-spec.md](page-spec.md)) |
 
 A new core agent must: own a primary artifact or decision no card owns; name its neighbors in `Does Not Own`; never be the default owner for broad work; not be defined by a language; and pass the `kit-role-audit` skill.
