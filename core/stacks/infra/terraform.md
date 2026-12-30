@@ -16,6 +16,7 @@ sources: ["https://developer.hashicorp.com/terraform/docs", "https://developer.h
 - Orchestration that owns plan and apply, for example Terragrunt (`terragrunt.hcl`), Atlantis (`atlantis.yaml`), or HCP Terraform; follow its workflow.
 
 ## Conventions
+- Keep state in a remote backend with locking.
 - Refactor without recreating: move addresses with `moved {}` blocks, adopt existing infrastructure with `import {}` blocks, and stop managing a resource without destroying it with `removed {}` blocks.
 - Give variables `type` and `description`, plus `validation` for constrained inputs; give outputs `description`.
 - Add `lifecycle { prevent_destroy = true }` to stateful resources (databases, storage holding data).

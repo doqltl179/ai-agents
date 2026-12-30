@@ -40,7 +40,7 @@ Rules every execution owner follows regardless of surface. Surface-specific rule
 - Never edit a migration that has been merged or applied anywhere; write a new one.
 - Every migration has a tested rollback, or the plan states why rollback is impossible and how recovery works.
 - Breaking schema changes use expand and contract: add the new shape, migrate readers and writers, backfill in batches, then remove the old shape in a later release.
-- Run a migration only against a disposable copy. Running one against a shared or production database, and any step that cannot be undone, needs the user's confirmation first.
+- Run a database migration on a disposable copy first. Running it anywhere else needs the user's confirmation, which names any step that cannot be undone.
 
 ## Generated Code
 
