@@ -23,7 +23,7 @@
 //         below a coat count too; the pictures show only the outermost layer, so take them with and without the coat.
 //         Where a coat opens, its hem moves up, or a thigh lies in front, there is no thickness to measure; the report
 //         says at how many places, and only the pictures show a fault there. Hair or a strap that reaches the hips and is
-//         one mesh with the body or the clothes counts as a part of them, so switch it off or look at the pictures.
+//         one mesh with the body or the clothes counts as a part of them, so look at the pictures there too.
 //         -out FOLDER  writes pictures of the hips, standing and sitting     -size 0.7  their height in meters
 //         -clip proxy_sit  another pose with bent hips, from the SDK's ProxyAnim folder
 // Walk    Play mode: the avatar stands, walks, stops, runs, stops, and turns around, and really moves forward. For each
@@ -621,7 +621,7 @@ ENDCG } } }";
             if (Left(worst) < ThickLimit) Warn(text + ". The thigh pulls on the pelvis: keep its weights to the region around the joint, and let a helper bone between the two take the fold");
             else Say(text);
         }
-        if (measured == 0) Warn("no mesh has a front and a back above the hip joints, so nothing was measured");
+        if (measured == 0) Warn("no mesh has a front and a back above the hip joints, or every place is open or behind a thigh, so nothing was measured");
     }
 
     static void FilmHips(string pose)
