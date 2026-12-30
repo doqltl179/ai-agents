@@ -10,6 +10,7 @@
 // Check   Components: PhysBones that move a human bone, visemes, eyelids, performance ranks.
 // View    First person: the share of the screen that shows the inside of clothes, and the nearest surface, per view
 //         position, pose, and direction. A modelled lining counts as an outside, so look at the pictures too.
+//         Constraints do not run in it, so a helper bone stays unbent: judge the hips with Sit instead.
 //         -view "x,y,z;x,y,z"  candidates; without it, the position that the avatar has
 //         -pitch 0,45,80,90  -yaw 0,45  degrees down and to the side     -near 0.05  near clipping distance in meters
 //         -out FOLDER  writes a picture per line, and eyes.png: the face, a red line at the height of the first
@@ -20,7 +21,9 @@
 //         hip joints and the waist is left, and how far its front and its back went in. When the thighs pull on more than
 //         the region around the joints, the front folds in like a wedge. Each mesh is measured on its own, so trousers
 //         below a coat count too; the pictures show only the outermost layer, so take them with and without the coat.
-//         Where a coat opens or its hem moves up, there is no thickness to measure; the report says at how many places.
+//         Where a coat opens, its hem moves up, or a thigh lies in front, there is no thickness to measure; the report
+//         says at how many places, and only the pictures show a fault there. Hair or a strap that reaches the hips and is
+//         one mesh with the body or the clothes counts as a part of them, so switch it off or look at the pictures.
 //         -out FOLDER  writes pictures of the hips, standing and sitting     -size 0.7  their height in meters
 //         -clip proxy_sit  another pose with bent hips, from the SDK's ProxyAnim folder
 // Walk    Play mode: the avatar stands, walks, stops, runs, stops, and turns around, and really moves forward. For each
@@ -558,7 +561,8 @@ ENDCG } } }";
         Physics.queriesHitBackfaces = true;
         foreach (var renderer in walker.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r => r.enabled && r.sharedMesh && r.sharedMesh.boneWeights.Length > 0))
         {
-            var counts = renderer.sharedMesh.boneWeights.Select(w => On(w, renderer.bones, arms) < .5f).ToArray();
+            var joints = renderer.bones;
+            var counts = renderer.sharedMesh.boneWeights.Select(w => On(w, joints, arms) < .5f).ToArray();
             var all = renderer.sharedMesh.triangles;
             var corners = Enumerable.Range(0, all.Length / 3).Where(t => counts[all[3 * t]] && counts[all[3 * t + 1]] && counts[all[3 * t + 2]])
                 .SelectMany(t => new[] { all[3 * t], all[3 * t + 1], all[3 * t + 2] }).ToArray();
@@ -605,9 +609,10 @@ ENDCG } } }";
             var all = stands[name].places.Zip(sits[name].places, (was, now) => (was, now)).Where(p => p.was.frontFace >= 0 && p.was.backFace >= 0 && p.was.Thick > unit * .25f).ToList();
             // A ray that enters through an opening, or below a hem that moved up, ends on what was the other side while standing
             float Stood(int face) => stands[name].faces[face];
-            var both = all.Where(p => p.now.frontFace >= 0 && p.now.backFace >= 0 && Stood(p.now.frontFace) > (p.was.front + p.was.back) / 2 && Stood(p.now.backFace) < (p.was.front + p.was.back) / 2).ToList();
+            // On a chair the thighs lie in front of the lowest places, and the ray ends on the knee
+            var both = all.Where(p => p.now.Thick < p.was.Thick * 1.5f && p.now.frontFace >= 0 && p.now.backFace >= 0 && Stood(p.now.frontFace) > (p.was.front + p.was.back) / 2 && Stood(p.now.backFace) < (p.was.front + p.was.back) / 2).ToList();
             if (all.Count == 0) continue;
-            string open = both.Count < all.Count ? $" ({all.Count - both.Count} of {all.Count} places are open on a chair and were not measured)" : "";
+            string open = both.Count < all.Count ? $" ({all.Count - both.Count} of {all.Count} places are open or behind a thigh on a chair and were not measured)" : "";
             if (both.Count == 0) { Say(name + open); continue; }
             measured++;
             float Left((Place was, Place now) p) => p.now.Thick * 100 / p.was.Thick;

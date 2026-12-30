@@ -31,7 +31,7 @@ reviewed: 2026-12-29
 - Judge shape in gray (`--clay`), without paint: color hides a wrong shape, and gray hides a wrong color. Light it from the front, from behind (`--light 150:30`), and from below, and look once with `--stripes`: a surface can be uneven in one light and look smooth in another.
 - Run one render at a time, small (about 400 pixels a view, 8 samples), and only when a picture answers a question. Measure with the CPU instead where a number answers it. Why: the user is working on the same computer.
 - Look at every change from all default views of render_views.py: 0, 35, 65, 90, and 180 degrees, the other side, above, and below. First the part close up, then the whole body, each with the same `--frame` as before the change. Why: a part that is right alone can still not fit the rest, and a front view hides most faults.
-- Show the user the whole face and the whole figure; enlarged parts are for your own check. Beauty comes from how the parts go together: when a part is fine alone but stands apart from the rest, change the part.
+- Show the user the whole face and the whole figure; enlarged parts are for your own check. Beauty comes from how the parts go together: when a part is fine alone but stands apart from the rest, change the part, or propose the change when the part is already approved.
 - Model the body under the clothes like a mannequin, without sexual detail.
 
 ## Steps
