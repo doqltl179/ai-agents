@@ -10,12 +10,22 @@
 // Check   Components: PhysBones that move a human bone, visemes, eyelids, performance ranks.
 // View    First person: the share of the screen that shows the inside of clothes, and the nearest surface, per view
 //         position, pose, and direction. A modelled lining counts as an outside, so look at the pictures too.
+//         Constraints do not run in it, so a helper bone stays unbent: judge the hips with Sit instead.
 //         -view "x,y,z;x,y,z"  candidates; without it, the position that the avatar has
 //         -pitch 0,45,80,90  -yaw 0,45  degrees down and to the side     -near 0.05  near clipping distance in meters
 //         -out FOLDER  writes a picture per line, and eyes.png: the face, a red line at the height of the first
 //         candidate, and a tick for each centimeter
 // Crouch  Play mode: from standing to crouching, with the PhysBones and constraints and without them. The head has to
 //         arrive at the same place.
+// Sit     Play mode: the avatar sits down on a chair. For each mesh around the hips: how much of its thickness between the
+//         hip joints and the waist is left, and how far its front and its back went in. When the thighs pull on more than
+//         the region around the joints, the front folds in like a wedge. Each mesh is measured on its own, so trousers
+//         below a coat count too; the pictures show only the outermost layer, so take them with and without the coat.
+//         Where a coat opens, its hem moves up, or a thigh lies in front, there is no thickness to measure; the report
+//         says at how many places, and only the pictures show a fault there. Hair or a strap that reaches the hips and is
+//         one mesh with the body or the clothes counts as a part of them, so look at the pictures there too.
+//         -out FOLDER  writes pictures of the hips, standing and sitting     -size 0.7  their height in meters
+//         -clip proxy_sit  another pose with bent hips, from the SDK's ProxyAnim folder
 // Walk    Play mode: the avatar stands, walks, stops, runs, stops, and turns around, and really moves forward. For each
 //         PhysBone: how far it hangs away from where it hangs while standing, and how far it swings around that place.
 //         A part that hangs far away and hardly swings is dragged along by the walk. For each PhysBone with a chain of
@@ -49,12 +59,13 @@ public static class AvatarProbe
 {
     const string Clips = "Packages/com.vrchat.avatars/Samples/AV3 Demo Assets/Animation/ProxyAnim/";
     const string Playing = "AvatarProbe.Playing";   // survives the reload of the scripts when play mode starts
-    const string Walking = "AvatarProbe.Walking";
+    const string Mode = "AvatarProbe.Mode";
     const float InsideLimit = .5f;   // percent of the screen
     const float HeadLimit = .02f;   // meters
     const float DragLimit = 15;   // degrees that a loose part may hang away from its place while it hardly swings
     const float JumpLimit = 20;   // degrees that a loose part may turn from one frame to the next
     const float BuriedLimit = 10;   // percent of a loose part that may be inside the body or the clothes at any moment
+    const float ThickLimit = 80;   // percent of the thickness above the hip joints that has to be left on a chair: 85 and more looked right, 75 and less caved in
     static int errors;
 
     static void Say(string text) => Debug.Log("PROBE " + text);
@@ -399,13 +410,13 @@ ENDCG } } }";
     static float stood;
     static double deadline;
 
-    public static void Crouch() => Run(() => StartPlaying(false));
+    public static void Crouch() => Run(() => StartPlaying("Crouch"));
 
-    static void StartPlaying(bool walk)
+    static void StartPlaying(string mode)
     {
         Open();
         SessionState.SetBool(Playing, true);
-        SessionState.SetBool(Walking, walk);
+        SessionState.SetString(Mode, mode);
         EditorSettings.enterPlayModeOptionsEnabled = false;
         Continue();
         EditorApplication.EnterPlaymode();
@@ -415,9 +426,9 @@ ENDCG } } }";
     static void Continue()
     {
         if (!Application.isBatchMode || !SessionState.GetBool(Playing, false)) return;
-        bool walk = SessionState.GetBool(Walking, false);
-        deadline = EditorApplication.timeSinceStartup + (walk ? 600 : 120);
-        EditorApplication.update += walk ? (EditorApplication.CallbackFunction)WalkStep : Step;
+        string mode = SessionState.GetString(Mode, "");
+        deadline = EditorApplication.timeSinceStartup + (mode == "Walk" ? 600 : 120);
+        EditorApplication.update += mode == "Walk" ? WalkStep : mode == "Sit" ? SitStep : (EditorApplication.CallbackFunction)Step;
     }
 
     static void Stop(EditorApplication.CallbackFunction step, Exception e = null)
@@ -490,6 +501,142 @@ ENDCG } } }";
         return without.y;
     }
 
+    // ---------- Sit
+
+    // For each mesh, rays from the front and from the back: where they end, per place above the hip joints. All lengths are
+    // meters along the direction in which the pelvis faces, from the hips bone.
+    class Pelvis { public float[] faces; public readonly List<Place> places = new List<Place>(); }
+    class Place { public string at; public float front, back; public int frontFace, backFace; public float Thick => front - back; }
+
+    static Dictionary<string, Pelvis> stands;
+    static Quaternion hipsTurn;
+    static Vector3 thigh;
+
+    public static void Sit() => Run(() => StartPlaying("Sit"));
+
+    static void SitStep()
+    {
+        try
+        {
+            if (EditorApplication.timeSinceStartup > deadline) throw new Exception("play mode did not start or did not get through both poses in two minutes");
+            if (!EditorApplication.isPlaying || Time.frameCount == lastFrame) return;   // the Editor can update twice in one frame
+            lastFrame = Time.frameCount;
+            if (!walker) { SetUpWalker("0.7"); start = Time.frameCount; return; }
+            if (Time.frameCount - start < 2 * Rate) return;
+            var hip = walker.GetBoneTransform(HumanBodyBones.Hips);
+            if (stands == null)
+            {
+                hipsTurn = Quaternion.Inverse(hip.rotation) * walker.transform.rotation;
+                thigh = Thigh(hip);
+                stands = Thickness(hip);
+                FilmHips("standing");
+                Play(walker, Arg("clip", "proxy_sit"));
+                start = Time.frameCount;
+                return;
+            }
+            float bent = Vector3.Angle(thigh, Thigh(hip));
+            Say($"the thighs are bent by {F(bent, "F0")} degrees");
+            if (bent < 60) Error("this is less than on a chair, so the clip did not play or is another pose, and nothing was tested");
+            else ReportSit(Thickness(hip));
+            FilmHips("sitting");
+            Stop(SitStep);
+        }
+        catch (Exception e) { Stop(SitStep, e); }
+    }
+
+    /// The direction of the left thigh, seen from the pelvis.
+    static Vector3 Thigh(Transform hip) =>
+        Quaternion.Inverse(hip.rotation) * (walker.GetBoneTransform(HumanBodyBones.LeftLowerLeg).position - walker.GetBoneTransform(HumanBodyBones.LeftUpperLeg).position);
+
+    /// The rays turn with the pelvis. The arms do not count: on a chair the hands lie in front of the hips.
+    static Dictionary<string, Pelvis> Thickness(Transform hip)
+    {
+        var body = hip.rotation * hipsTurn;
+        Vector3 forward = body * Vector3.forward;
+        var arms = Arms();
+        var found = new Dictionary<string, Pelvis>();
+        var one = new Mesh();
+        var surface = new GameObject("probe hips").AddComponent<MeshCollider>();
+        bool backs = Physics.queriesHitBackfaces;
+        Physics.queriesHitBackfaces = true;
+        foreach (var renderer in walker.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r => r.enabled && r.sharedMesh && r.sharedMesh.boneWeights.Length > 0))
+        {
+            var joints = renderer.bones;
+            var counts = renderer.sharedMesh.boneWeights.Select(w => On(w, joints, arms) < .5f).ToArray();
+            var all = renderer.sharedMesh.triangles;
+            var corners = Enumerable.Range(0, all.Length / 3).Where(t => counts[all[3 * t]] && counts[all[3 * t + 1]] && counts[all[3 * t + 2]])
+                .SelectMany(t => new[] { all[3 * t], all[3 * t + 1], all[3 * t + 2] }).ToArray();
+            if (corners.Length == 0) continue;
+            renderer.BakeMesh(one, true);
+            var world = renderer.transform.localToWorldMatrix;
+            var points = one.vertices.Select(v => world.MultiplyPoint3x4(v)).ToArray();
+            var solid = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = points, triangles = corners };
+            surface.sharedMesh = solid;
+            string name = renderer.name;
+            while (found.ContainsKey(name)) name += "'";
+            float Along(Vector3 point) => Vector3.Dot(point - hip.position, forward);
+            var pelvis = found[name] = new Pelvis { faces = Enumerable.Range(0, corners.Length / 3).Select(t => Along((points[corners[3 * t]] + points[corners[3 * t + 1]] + points[corners[3 * t + 2]]) / 3)).ToArray() };
+            foreach (bool left in new[] { true, false })
+            {
+                var joint = walker.GetBoneTransform(left ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg).position;
+                float unit = Vector3.Distance(joint, walker.GetBoneTransform(left ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg).position);
+                foreach (float side in new[] { 0, .07f })
+                    for (int up = 0; up <= 12; up++)   // from the joint to a third of the length of the thigh above it, which is about the waist
+                    {
+                        var at = joint + body * new Vector3((left ? -side : side) * unit, up * unit / 36, 0);
+                        var place = new Place { at = $"{F(up * unit / 36 * 100, "F0")} cm above the {(left ? "left" : "right")} hip joint", frontFace = -1, backFace = -1 };
+                        if (surface.Raycast(new Ray(at + forward * unit * 3, -forward), out var hit, unit * 6)) { place.front = Along(hit.point); place.frontFace = hit.triangleIndex; }
+                        if (surface.Raycast(new Ray(at - forward * unit * 3, forward), out hit, unit * 6)) { place.back = Along(hit.point); place.backFace = hit.triangleIndex; }
+                        pelvis.places.Add(place);
+                    }
+            }
+            surface.sharedMesh = null;
+            Object.DestroyImmediate(solid);
+        }
+        Physics.queriesHitBackfaces = backs;
+        Object.DestroyImmediate(one);
+        Object.DestroyImmediate(surface.gameObject);
+        return found;
+    }
+
+    static void ReportSit(Dictionary<string, Pelvis> sits)
+    {
+        float unit = thigh.magnitude;
+        int measured = 0;
+        foreach (var name in stands.Keys)
+        {
+            // A strap, or cloth on one side only, has no thickness of its own, and at the rim of the body a few millimeters count too much
+            var all = stands[name].places.Zip(sits[name].places, (was, now) => (was, now)).Where(p => p.was.frontFace >= 0 && p.was.backFace >= 0 && p.was.Thick > unit * .25f).ToList();
+            // A ray that enters through an opening, or below a hem that moved up, ends on what was the other side while standing
+            float Stood(int face) => stands[name].faces[face];
+            // On a chair the thighs lie in front of the lowest places, and the ray ends on the knee
+            var both = all.Where(p => p.now.Thick < p.was.Thick * 1.5f && p.now.frontFace >= 0 && p.now.backFace >= 0 && Stood(p.now.frontFace) > (p.was.front + p.was.back) / 2 && Stood(p.now.backFace) < (p.was.front + p.was.back) / 2).ToList();
+            if (all.Count == 0) continue;
+            string open = both.Count < all.Count ? $" ({all.Count - both.Count} of {all.Count} places are open or behind a thigh on a chair and were not measured)" : "";
+            if (both.Count == 0) { Say(name + open); continue; }
+            measured++;
+            float Left((Place was, Place now) p) => p.now.Thick * 100 / p.was.Thick;
+            var worst = both.OrderBy(Left).First();
+            string text = $"{name}: at least {F(Left(worst), "F0")}% of the thickness above the hip joints is left, {worst.was.at}, where the front went in by {F((worst.was.front - worst.now.front) * 100, "F1")} cm and the back by {F((worst.now.back - worst.was.back) * 100, "F1")} cm{open}";
+            if (Left(worst) < ThickLimit) Warn(text + ". The thigh pulls on the pelvis: keep its weights to the region around the joint, and let a helper bone between the two take the fold");
+            else Say(text);
+        }
+        if (measured == 0) Warn("no mesh has a front and a back above the hip joints, or every place is open or behind a thigh, so nothing was measured");
+    }
+
+    static void FilmHips(string pose)
+    {
+        if (!filming) return;
+        var hip = walker.GetBoneTransform(HumanBodyBones.Hips);
+        filming.Render();   // new objects are missing from the first picture
+        foreach (var (side, up) in new[] { (0, 25), (45, 25), (90, 0), (180, 0) })
+        {
+            var look = Quaternion.Euler(up, walker.transform.eulerAngles.y + 180 - side, 0);
+            filming.transform.SetPositionAndRotation(hip.position - look * Vector3.forward * 3, look);
+            Save(Picture(filming), Path.Combine(Arg("out"), $"{pose}_{side:D3}.png"));
+        }
+    }
+
     // ---------- Walk
 
     // The clips of the SDK for walking and running hold a single frame, so the steps are made here.
@@ -522,7 +669,7 @@ ENDCG } } }";
     static Vector3[] outwards;
     const int Ways = 24;
 
-    public static void Walk() => Run(() => StartPlaying(true));
+    public static void Walk() => Run(() => StartPlaying("Walk"));
 
     static void WalkStep()
     {
@@ -531,7 +678,7 @@ ENDCG } } }";
             if (EditorApplication.timeSinceStartup > deadline) throw new Exception("play mode did not start or did not get through the walk in ten minutes");
             if (!EditorApplication.isPlaying || Time.frameCount == lastFrame) return;   // the Editor can update twice in one frame
             lastFrame = Time.frameCount;
-            if (!walker) { SetUpWalk(); start = Time.frameCount; return; }
+            if (!walker) { SetUpWalker("1.2"); start = Time.frameCount; return; }
             if (Time.frameCount - start < 60) return;
             if (standing.Count == 0) TakeOver();
             else Measure();
@@ -542,7 +689,7 @@ ENDCG } } }";
         catch (Exception e) { Stop(WalkStep, e); }
     }
 
-    static void SetUpWalk()
+    static void SetUpWalker(string size)
     {
         Time.captureDeltaTime = 1f / Rate;
         walker = Object.FindObjectOfType<VRCAvatarDescriptor>().GetComponent<Animator>();
@@ -553,7 +700,7 @@ ENDCG } } }";
         Directory.CreateDirectory(Arg("out"));
         filming = NewCamera(360, 480);
         filming.orthographic = true;
-        filming.orthographicSize = Numbers(Arg("size", "1.2"))[0] / 2;
+        filming.orthographicSize = Numbers(Arg("size", size))[0] / 2;
         filming.nearClipPlane = .01f;
         Stage(walker.transform, walker.transform.eulerAngles.y);
     }
@@ -603,24 +750,19 @@ ENDCG } } }";
                                                             : "no skinned mesh that is switched on hangs on it, so it was not tested for sinking into the body"));
         if (chains.Count == 0) return;
         var hangs = new HashSet<Transform>(chains.SelectMany(b => b.moved));
-        var arms = new HashSet<Transform>(new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm }.SelectMany(b => walker.GetBoneTransform(b).GetComponentsInChildren<Transform>(true)));
+        var arms = Arms();
         var all = chains.Select(b => new Hanging { name = b.name }).ToList();
         for (int m = 0; m < found.Count; m++)
         {
             var mesh = found[m].sharedMesh;
             var weights = mesh.boneWeights;
             var joints = found[m].bones;
-            float On(BoneWeight w, HashSet<Transform> set)
-            {
-                float Part(int i, float weight) => weight > 0 && joints[i] && set.Contains(joints[i]) ? weight : 0;
-                return Part(w.boneIndex0, w.weight0) + Part(w.boneIndex1, w.weight1) + Part(w.boneIndex2, w.weight2) + Part(w.boneIndex3, w.weight3);
-            }
-            var stays = weights.Select(w => On(w, hangs) < .1f && On(w, arms) < .5f).ToArray();
+            var stays = weights.Select(w => On(w, joints, hangs) < .1f && On(w, joints, arms) < .5f).ToArray();
             var corners = mesh.triangles;
             skins.Add((found[m], Enumerable.Range(0, corners.Length / 3).Where(t => stays[corners[3 * t]] && stays[corners[3 * t + 1]] && stays[corners[3 * t + 2]])
                 .SelectMany(t => new[] { corners[3 * t], corners[3 * t + 1], corners[3 * t + 2] }).ToArray()));
             for (int b = 0; b < chains.Count; b++)
-                all[b].points.AddRange(corners.Distinct().Where(i => On(weights[i], chains[b].moved) > .5f).Select(i => (m, i)));
+                all[b].points.AddRange(corners.Distinct().Where(i => On(weights[i], joints, chains[b].moved) > .5f).Select(i => (m, i)));
         }
         if (skins.All(s => s.solid.Length == 0)) { Warn("every surface hangs on a PhysBone, so nothing could be tested for sinking into the body"); return; }
         foreach (var h in all)
@@ -636,6 +778,16 @@ ENDCG } } }";
         solid = new GameObject("probe body").AddComponent<MeshCollider>();
         baked = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
         outwards = new[] { 0, 40, -40 }.SelectMany(up => Enumerable.Range(0, Ways / 3).Select(i => Quaternion.Euler(up, i * 45, 0) * Vector3.forward)).ToArray();
+    }
+
+    static HashSet<Transform> Arms() =>
+        new HashSet<Transform>(new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.RightUpperArm }.SelectMany(b => walker.GetBoneTransform(b).GetComponentsInChildren<Transform>(true)));
+
+    /// The share of a vertex that hangs on the bones of a set.
+    static float On(BoneWeight w, Transform[] joints, HashSet<Transform> set)
+    {
+        float Part(int i, float weight) => weight > 0 && joints[i] && set.Contains(joints[i]) ? weight : 0;
+        return Part(w.boneIndex0, w.weight0) + Part(w.boneIndex1, w.weight1) + Part(w.boneIndex2, w.weight2) + Part(w.boneIndex3, w.weight3);
     }
 
     static IEnumerable<Transform> Above(Transform t, HashSet<Transform> moved)

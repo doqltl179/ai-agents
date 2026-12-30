@@ -1,6 +1,6 @@
 ---
 name: character-model-build
-description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment to such a model before it is rigged, or repairs one part of it. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
+description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment or hairstyle to such a model before it is rigged, or repairs one part of it. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
 category: art
 scope: opt-in
 volatility: evolving
@@ -12,11 +12,11 @@ reviewed: 2026-12-29
 ## Use When
 - The user asks for a new 3D character model in Blender.
 - The user judges a part or the whole of such a model: then start at «Repair».
-- A finished model gets another garment: then start at step 6, and go on with steps 8 to 10 for the new part only. For a model that is already rigged for VRChat, `vrchat-avatar-build` leads this work, if the catalog lists it, and calls these steps.
+- A finished model gets another garment or hairstyle: then start at step 6, or at step 5 for hair, and go on with steps 8 to 10 for the new part only. For a model that is already rigged for VRChat, `vrchat-avatar-build` leads this work, if the catalog lists it, and calls these steps.
 
 ## Do Not Use When
 - The work is code that draws or loads a model, such as a shader or an importer → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
-- The model is finished and the user wants it rigged, given expressions, or put into VRChat, with VRChat or no target named; a model that is already rigged for VRChat shall get another outfit; or the fault shows only when the rigged model moves or only in VRChat → `vrchat-avatar-build`.
+- The model is finished and the user wants it rigged, given expressions, or put into VRChat, with VRChat or no target named; a model that is already rigged for VRChat shall get another outfit or hairstyle; or the fault shows only when the rigged model moves or only in VRChat → `vrchat-avatar-build`.
 - The user wants a thumbnail, a profile picture, or poses for one, from a rigged character → `character-thumbnail-make`.
 - The user wants a rig, expressions, an export, or a repair of these that no skill in `.ai/generated/catalog.md` covers → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 
@@ -31,6 +31,7 @@ reviewed: 2026-12-29
 - Judge shape in gray (`--clay`), without paint: color hides a wrong shape, and gray hides a wrong color. Light it from the front, from behind (`--light 150:30`), and from below, and look once with `--stripes`: a surface can be uneven in one light and look smooth in another.
 - Run one render at a time, small (about 400 pixels a view, 8 samples), and only when a picture answers a question. Measure with the CPU instead where a number answers it. Why: the user is working on the same computer.
 - Look at every change from all default views of render_views.py: 0, 35, 65, 90, and 180 degrees, the other side, above, and below. First the part close up, then the whole body, each with the same `--frame` as before the change. Why: a part that is right alone can still not fit the rest, and a front view hides most faults.
+- Show the user the whole face and the whole figure; enlarged parts are for your own check. Beauty comes from how the parts go together: when a part is fine alone but stands apart from the rest, change the part, or propose the change when the part is already approved.
 - Model the body under the clothes like a mannequin, without sexual detail.
 
 ## Steps
@@ -39,7 +40,7 @@ After steps 2 to 9, show the user the views of the stage and what changed, and w
 1. Write the brief down with the user. When they also want a rig, expressions, or an export, say that this skill ends at the unrigged model. The skill `vrchat-avatar-build` continues from there for VRChat on PC when the catalog lists it; agree on what to do about the rest. Done when each input above has an answer.
 2. Design: take one theme from which every detail follows, with one accent color, and show it as one rough 3D figure with clothes and hair. When the user brings a finished design, build the rough figure from it and change nothing on your own. Do not line up generated pictures to choose from. Why: they repeat familiar combinations, and the user cannot judge the model from them.
 3. Head in gray, bald, with plain eyes, per [head-and-face.md](head-and-face.md). Done when the outlines at 0, 25, 35, 45, 55, 65, and 90 degrees have been compared with the references.
-4. Body in gray, without clothes or hair, as one mesh with the head, per «Body» in [body-and-clothes.md](body-and-clothes.md). Done when each joint has been bent and looked at.
+4. Body in gray, without clothes or hair, as one mesh with the head, per «Body» in [body-and-clothes.md](body-and-clothes.md). Done when each joint has been bent and looked at, and the user has approved the bare figure as a whole, face included. Put nothing on it before that. Why: when the base changes later, hair, clothes, and expressions have to be made again.
 5. Hair in gray, large shape only, from a photo or style the user picked, per [hair.md](hair.md). Refine it only after the large shape is approved.
 6. Clothes and accessories on the body, per «Clothes» in body-and-clothes.md.
 7. Split the body into parts, only now that everything worn is finished, per «Parts» in body-and-clothes.md. Done when the split model looks the same as before.
