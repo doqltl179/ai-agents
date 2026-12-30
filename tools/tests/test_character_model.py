@@ -23,7 +23,7 @@ def load(name: str):
     return module
 
 
-check_model, render_views = load("check_model"), load("render_views")
+check_model, compare_proportions, render_views = load("check_model"), load("compare_proportions"), load("render_views")
 
 
 def mesh(name: str, **changes) -> dict:
@@ -155,7 +155,7 @@ class CheckModelTest(unittest.TestCase):
         self.assertEqual(warnings, ["more than one shading style in one model: lit by the scene: Wool; toon steps made from the scene's light: Skin"])
 
     def test_a_failure_of_the_script_itself_ends_with_2(self) -> None:
-        for script in (check_model, render_views):
+        for script in (check_model, compare_proportions, render_views):
             for effect, code in (([1], 1), (ValueError("broken"), 2)):
                 with self.subTest(script=script.__name__, code=code), mock.patch.object(script, "main", side_effect=effect), \
                         contextlib.redirect_stderr(io.StringIO()):
@@ -241,6 +241,161 @@ class ShaderNodesTest(unittest.TestCase):
                                uv_layers={"Main": layer(1), "Detail": layer(2)})
         check_model.gather_uv("Body", body, {0: "Skin"}, {"Skin": {"Detail": True, "Main": True, "Color": False}}, found)
         self.assertEqual(sorted(found), [("Skin", "Detail"), ("Skin", "Main")])
+
+
+BONES = {"Hips": (0, 0, .9), "UpperLeg.L": (.08, 0, .9), "UpperLeg.R": (-.08, 0, .9), "LowerLeg.L": (.075, 0, .5), "LowerLeg.R": (-.075, 0, .5),
+         "Foot.L": (.07, 0, .1), "Foot.R": (-.07, 0, .1), "Neck": (0, 0, 1.36), "Head": (0, 0, 1.42), "UpperArm.L": (.1, 0, 1.3), "UpperArm.R": (-.1, 0, 1.3),
+         "LowerArm.L": (.3, 0, 1.1), "LowerArm.R": (-.3, 0, 1.1), "Hand.L": (.5, 0, .9), "Hand.R": (-.5, 0, .9)}
+
+
+def box(part: str, half: float, low: float, high: float, x: float = 0., depth: float = .05) -> list[tuple]:
+    """The upright edges of a box around (x, 0): (part, start, end), along its side walls and in the middle of its front."""
+    levels = [low + (high - low) * i / 20 for i in range(21)]
+    walls = [(x + side * half, depth * (i / 5 - 1)) for side in (1, -1) for i in range(11)]
+    return [(part, (*at, a), (*at, b)) for at in [*walls, (x, -depth)] for a, b in zip(levels, levels[1:])]
+
+
+def figure(**changes) -> dict:
+    """A figure of boxes, 1.6 high: legs, a waist, hips, a neck, and a head whose chin is at 1.4."""
+    size = {"waist": .09, "hips": .16, "thigh": .07, "neck": .04, "head": .08, "ear": .02, **changes}
+    lines = [*box("leg", size["thigh"], 0, .85, x=.08), *box("other leg", size["thigh"], 0, .85, x=-.08), *box("body", size["hips"], .8, .98),
+             *box("body", size["waist"], .98, 1.18), *box("body", .12, 1.18, 1.32), *box("neck", size["neck"], 1.32, 1.4), *box("head", size["head"], 1.4, 1.6, depth=.1),
+             *box("head", size["head"] + size["ear"], 1.48, 1.52, depth=.01)]
+    points, edges, parts = [], [], []
+    for part, start, end in lines:
+        edges.append((len(points), len(points) + 1))
+        points += [start, end]
+        parts += [part, part]
+    joints = {joint: BONES[names[0]] for joint, names in compare_proportions.find_joints(BONES, {}).items()}
+    return {"points": points, "edges": edges, "parts": parts, "joints": joints}
+
+
+class CompareProportionsTest(unittest.TestCase):
+    def found(self, **changes) -> dict[str, float]:
+        return {"height": 1.6, "shoulder joints": .2, "heads": 6.7, "chin to shoulder joints / height": .056, "skull, width / height": .77,
+                "iris, degrees outwards": 13., "neck": .44, "upper sleeve": .5, "waist": .94, "widest below the waist": 1.8, "thigh": .77, **changes}
+
+    def small(self, **changes) -> dict[str, float]:
+        """An approved figure of two heads."""
+        return self.found(**{"height": 1.02, "shoulder joints": .126, "heads": 2.2, "chin to shoulder joints / height": .053, "skull, width / height": .87,
+                             "iris, degrees outwards": 17., "neck": .48, "waist": 1.04, **changes})
+
+    def judge(self, dressed: bool = True, **changes) -> list[str]:
+        return compare_proportions.judge(self.found(), self.small(**changes), dressed)
+
+    def test_an_approved_variant_has_no_warning(self) -> None:
+        self.assertEqual(self.judge(), [])
+        self.assertEqual(compare_proportions.judge(self.found(), self.found()), [])
+
+    def test_each_fault_has_a_warning_of_its_own(self) -> None:
+        for name, value, text in (("shoulder joints", .19, "pressed flat"), ("chin to shoulder joints / height", .085, "the neck looks long"),
+                                  ("chin to shoulder joints / height", .041, "the neck looks short, or the shoulders raised"), ("neck", .6, "thick neck"),
+                                  ("iris, degrees outwards", 34., "the eyes bulge or look apart"), ("skull, width / height", .8, "the skull is long like an egg"),
+                                  ("upper sleeve", .6, "another outline than the original: upper sleeve"), ("waist", .82, "another outline than the original: waist"),
+                                  ("widest below the waist", 1.52, "another outline than the original: widest below the waist"),
+                                  ("thigh", .65, "another outline than the original: thigh")):
+            with self.subTest(name=name, value=value):
+                warnings = self.judge(**{name: value})
+                self.assertEqual(len(warnings), 1, warnings)
+                self.assertTrue(warnings[0].startswith(text), warnings[0])
+
+    def test_the_outline_of_an_undressed_variant_is_not_judged(self) -> None:
+        self.assertEqual(self.judge(False, waist=.5, thigh=.5), [])
+        self.assertEqual(len(self.judge(False, neck=.6)), 1)
+
+    def test_an_adult_skull_may_be_narrow_and_a_missing_measure_is_not_judged(self) -> None:
+        self.assertEqual(compare_proportions.judge(self.found(), self.found(height=1.7)), [])
+        small = self.small()
+        del small["skull, width / height"], small["iris, degrees outwards"]
+        self.assertEqual(compare_proportions.judge(self.found(), small), [])
+
+    def test_the_bones_are_found_by_common_names(self) -> None:
+        for names in ({"UpperArm.L": "mixamorig:LeftArm", "UpperArm.R": "mixamorig:RightArm", "LowerArm.L": "mixamorig:LeftForeArm", "LowerArm.R": "mixamorig:RightForeArm",
+                       "UpperLeg.L": "mixamorig:LeftUpLeg", "UpperLeg.R": "mixamorig:RightUpLeg", "LowerLeg.L": "mixamorig:LeftLeg", "LowerLeg.R": "mixamorig:RightLeg"},
+                      {"UpperLeg.L": "thigh_l", "UpperLeg.R": "thigh_r", "LowerLeg.L": "shin_l", "LowerLeg.R": "shin_r"}, {}):
+            with self.subTest(names=names):
+                joints = compare_proportions.find_joints({names.get(n, n): at for n, at in BONES.items()}, {})
+                self.assertEqual({j: joints[j] for j in ("hip", "knee", "shoulder")},
+                                 {j: [names.get(f"{n}.{s}", f"{n}.{s}") for s in "LR"] for j, n in (("hip", "UpperLeg"), ("knee", "LowerLeg"), ("shoulder", "UpperArm"))})
+                self.assertNotIn("eye", joints)
+
+    def test_a_named_bone_gets_its_mirrored_partner(self) -> None:
+        bones = {("Odd1" if n == "Foot.L" else "Odd2" if n == "Foot.R" else n): at for n, at in BONES.items()}
+        with self.assertRaisesRegex(ValueError, "no bone found for the joint ankle"):
+            compare_proportions.find_joints(bones, {})
+        for name in ("Odd1", "Odd2"):
+            self.assertEqual(compare_proportions.find_joints(bones, {"ankle": name})["ankle"], ["Odd1", "Odd2"])
+        with self.assertRaisesRegex(ValueError, "no bone is named 'Nope'"):
+            compare_proportions.find_joints(bones, {"ankle": "Nope"})
+
+    def test_measures_of_a_figure_of_boxes(self) -> None:
+        found = compare_proportions.measure(figure())
+        for name, expected in (("height", 1.6), ("shoulder joints", .2), ("heads", 8), ("chin to shoulder joints / height", .1 / 1.6), ("neck", .4),
+                               ("skull, width / height", .8), ("waist", .9), ("widest below the waist", 1.6), ("thigh", .7), ("ankle joints / hip joints", .07 / .08)):
+            with self.subTest(name=name):
+                self.assertAlmostEqual(found[name], expected, delta=.02 * expected)
+
+    def test_a_measure_follows_the_part_that_changed(self) -> None:
+        first = compare_proportions.measure(figure())
+        for part, name in (("waist", "waist"), ("hips", "widest below the waist"), ("thigh", "thigh"), ("neck", "neck"), ("head", "skull, width / height")):
+            with self.subTest(part=part):
+                size = {"waist": .1, "hips": .18, "thigh": .078, "neck": .05, "head": .09}[part]
+                other = compare_proportions.measure(figure(**{part: size}))
+                self.assertGreater(other[name], first[name] * 1.05)
+                along = {"knee", "calf", "ankle"} if part == "thigh" else set()   # the leg is one box
+                self.assertEqual({n for n in first if n != name and abs(other[n] - first[n]) > .02 * abs(first[n])}, along)
+
+    def test_ears_do_not_count_towards_the_width_of_the_head(self) -> None:
+        name = "skull, width / height"
+        self.assertAlmostEqual(compare_proportions.measure(figure(ear=.04))[name], compare_proportions.measure(figure(ear=0))[name], places=6)
+
+    def test_the_direction_of_an_iris(self) -> None:
+        def face(degrees: float, area: float = 1.) -> tuple:
+            return (math.sin(math.radians(degrees)), -math.cos(math.radians(degrees)), 0.), area
+        for faces, expected in (([face(20)], 20), ([face(-10)], -10), ([face(0), face(40)], 20), ([face(0, 3), face(90, 3)], 45)):
+            with self.subTest(expected=expected):
+                self.assertAlmostEqual(compare_proportions.eye_turn(faces)["eye_turn"], expected)
+        for faces in ([], [face(angle) for angle in range(0, 360, 30)]):   # no eye, a closed ball
+            self.assertEqual(compare_proportions.eye_turn(faces), {})
+        self.assertEqual(compare_proportions.measure({**figure(), "eye_turn": 34.})["iris, degrees outwards"], 34)
+        self.assertNotIn("iris, degrees outwards", compare_proportions.measure(figure()))
+
+    def test_a_head_without_a_scalp_gives_no_skull_measures(self) -> None:
+        model = figure()
+        points, parts = model["points"], model["parts"]
+        kept = [e for e in model["edges"] if parts[e[0]] != "head" or points[e[0]][0] == 0 or points[e[1]][2] < 1.5]   # above: only the middle line
+        found = compare_proportions.measure({**model, "edges": kept})
+        self.assertNotIn("skull, width / height", found)
+        self.assertAlmostEqual(found["heads"], 8, delta=.1)
+
+    def test_a_figure_whose_head_follows_no_bone_is_refused(self) -> None:
+        model = figure()
+        with self.assertRaisesRegex(ValueError, "head"):
+            compare_proportions.measure({**model, "parts": ["body" if p == "head" else p for p in model["parts"]]})
+
+    def test_the_table_has_one_column_per_file(self) -> None:
+        lines = compare_proportions.table({"x/a.blend": {"heads": 6.65, "neck": math.nan}, "x\\b.blend": {"heads": 2.2, "waist": 1.}})
+        self.assertEqual([line.split() for line in lines], [["a", "b"], ["heads", "6.650", "2.200"], ["neck", "-", "-"], ["waist", "-", "1.000"]])
+        self.assertEqual(compare_proportions.table({"old/a.blend": {}, "new/a.blend": {}})[0].split(), ["old/a", "new/a"])
+
+    def test_warnings_do_not_change_the_exit_code_and_are_in_the_report(self) -> None:
+        values = {"a.blend": self.found(), "b.blend": self.small(neck=.6, waist=.5)}
+        for extra, count in ((["--undressed"], 1), ([], 2)):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / "report.json"
+                argv = ["blender", "--", "a.blend", "b.blend", "--json", str(out), *extra]
+                with mock.patch.object(compare_proportions, "collect", side_effect=lambda path, *_: path), mock.patch.object(compare_proportions, "measure", side_effect=values.get), \
+                        mock.patch.object(compare_proportions.sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as printed:
+                    self.assertEqual(compare_proportions.main(), 0)
+                self.assertIn(f"RESULT {count} warnings", printed.getvalue())
+                self.assertEqual(len(json.loads(out.read_text(encoding="utf-8"))["b.blend"]["warnings"]), count)
+
+    def test_arguments(self) -> None:
+        args = compare_proportions.parse_args(["a.blend", "b.blend", "c.blend", "--hide", "Tape*", "--hide", "Deco", "--bone", "hip=thigh.L"])
+        self.assertEqual((args.original, args.variants, args.hide, args.bones), ("a.blend", ["b.blend", "c.blend"], ["Tape*", "Deco"], [("hip", "thigh.L")]))
+        for argv in (["a.blend"], ["a.blend", "b.blend", "--bone", "tail=Tail"], ["a.blend", "b.blend", "--bone", "hip"]):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                compare_proportions.parse_args(argv)
 
 
 class RenderViewsTest(unittest.TestCase):

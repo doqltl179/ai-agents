@@ -28,6 +28,8 @@ After any change to the size of the head, compare the whole body again («Body»
 | 65, 90, and 120 degrees, hair hidden | The jaw line runs in one curve from the chin to behind the ear and on into the neck, without a hook or a second line |
 | Front | The space between the outer corner of the eye and the edge of the face is narrow; the ears are visible and about as tall as eyebrow to the tip of the nose |
 | Above and below | The skull is round without corners, the face is not a flat plate |
+| Front, bald | The crown closes like half a ball, and the skull is widest at 0.45 to 0.6 of the way from the chin to its top. A crown that comes to a point with the widest place at the eyes looks like an egg; more width without the round crown looks like a box |
+| 90 degrees, bald | A circle fits from the forehead over the crown to the back of the head within 3%. From there into the neck the outline is one line that you draw, not what the neck leaves over, or it breaks like a shelf |
 
 ## Uneven Surface
 - Ripples appear where two local changes meet, such as the eye corner, the ear, and the jaw line, each moved on its own: beside the cheekbone, in front of the ear, and where the jaw runs into the neck. Paint hides them; look at 65, 90, and 120 degrees and from below, bald, with `--clay` in several lights and with `--stripes`.
