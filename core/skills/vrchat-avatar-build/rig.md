@@ -10,11 +10,14 @@
 - Compute weights with the skeleton as it was when it was fitted to the model. When joints move later, carry the weights over; do not compute them again.
 - Weight the unsplit body and let both sides of a cut have the same weights. `check_rig.py` lists open borders that would come apart.
 - Clothes take their weights from the body below. A stitch, button, or crease takes them from the triangle of cloth right below it, not from the nearest vertex.
-- At most four bones per vertex, adding up to 1.
+- At most four bones per vertex, adding up to 1. When there are more, hand the smallest share to a bone that moves alike; dropping it pulls neighboring points apart.
+- Keep the share of the thigh to the region around the hip joint. Automatic or widely smoothed weights let it pull on the pelvis up to 10 cm above the joint: standing looks right, and on a chair the front folds in like a wedge. At human size, let the share run out about 8 cm above the joint in front, where the cloth folds, and spread it more widely behind, where it stretches.
+- Give the middle of that region to a helper bone per side: at the place of the thigh bone, a child of the hips, turned by half of what the thigh turns (Copy Rotation in Blender, a `VRCRotationConstraint` with weight 0.5 in Unity). Between two bones alone, the fold loses volume.
+- Change trousers and coat by the same rule, the coat a little wider. As long as both fold in together, the coat hides the fault; repaired trousers come through a coat that was left as it was.
 - Let a coat front follow the thigh only in part. With full weight it is dragged between the legs.
 - Do not paint the shadow of a part that moves onto the cloth below it. It stays behind as a dark mark.
 - A band around the wrist takes the same weights as the skin right below it, at every point. Otherwise it lifts off, or the arm comes through, when the hand turns.
-- The back of a collar or lapel shows when the arms go up. Give it the weights of its front side, and keep it about 1 mm behind the front.
+- The back of a collar or lapel shows when the arms go up. Give it the weights of its front side, and keep it about 1 mm behind the front. Where a thin piece such as a pocket flap lies on cloth that folds inwards, its back comes through its front: remove the back, which no one sees.
 
 ## Hands
 - Set the bend of a fist by computing where the fingers touch the palm, not by eye.
@@ -25,7 +28,7 @@
 
 ## Test Poses
 - Arms up, forward, and crossed; crouch, chair, kneel, lie, walk, run, kick; head turned and bent all the way down; every gesture.
-- Count points of an inner layer that lie outside the outer one, compared with the rest pose, before looking at pictures. Then look at each pose from the front, both 45-degree sides, and both sides.
+- Count points of an inner layer that lie outside the outer one, compared with the rest pose, before looking at pictures. Then look at each pose from the front, both 45-degree sides, and both sides. The count does not see cloth and skin that cave in together; on a chair, look at the hips from the front and slightly above, with and without the coat.
 
 ## Light Version
 - The limit counts triangles, not vertices. Keep the full file, and make the light one from it with the same UVs, bones, and shape keys.
