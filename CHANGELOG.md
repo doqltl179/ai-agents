@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Changed
+- «Severity» in `review.md` rates a finding by what happens to whoever uses the change. Wrong behavior in supported use that the change adds, or set out to fix and leaves, is at least `major`, also when the exit code still reports a failure, undoing it is easy, nothing has triggered it yet, or the fix is small; a failure reported as success is a `blocker`. A defect that is older than the change gets no level and is listed apart as a follow-up. Before, the table called wrong behavior a `blocker` and a likely defect `major`, but reviewers gave most confirmed defects `minor` for the reasons above and approved the change. Expect more `rework` on changes with a real defect. (minor)
+
 ## [3.0.0] - 2026-12-30
 
 ### Added

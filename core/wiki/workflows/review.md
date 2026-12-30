@@ -69,12 +69,17 @@ When a matching gate is skipped, the report names the gate and why: the `policy.
 
 ## Severity
 
+Rate what happens to whoever uses the change, not how hard the fix is.
+
 | Level | Meaning |
 |---|---|
-| `blocker` | Wrong behavior, data loss, security exposure, broken build, or a rule violation that must not merge |
-| `major` | Likely defect or missing required evidence |
-| `minor` | Maintainability or clarity issue worth fixing now |
+| `blocker` | Data loss, security exposure, a broken build, a failure reported as success, or a rule violation that must not merge |
+| `major` | Any other wrong behavior in supported use that the change adds, or set out to fix and leaves: a regression, a wrong result, a message or instruction that leads to damage or a dead end, or rules that cannot both be followed. Also a likely defect you could not confirm, and missing required evidence |
+| `minor` | Behavior in supported use is right, and something is still worth fixing now: hard to maintain, unclear, no test for behavior you confirmed, or wrong only for input that is far outside normal use or that no caller can send |
 | `note` | Preference or suggestion; never blocks |
+
+- Wrong behavior stays `major` when the exit code still reports a failure, undoing it is easy, nothing has triggered it yet, or the fix is small. Say so in the finding instead of lowering its level. Why: a defect rated `minor` is approved together with the change, and fixing it then takes a change of its own.
+- A defect that was there before the change, and that the change neither worsens nor set out to fix, gets no level: list it apart as a follow-up. It does not count toward the disposition.
 
 ## Dispositions
 
