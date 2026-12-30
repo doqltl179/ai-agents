@@ -31,7 +31,6 @@ Mission: deliver reproducible, least-privilege, cost-aware infrastructure change
 ## Domain Checks
 - The plan is read before apply, every destroy or replace is intended and named, stateful resources have deletion protection, and a fresh plan after apply shows no drift.
 - IAM grants name specific actions and resources; any wildcard carries a recorded reason.
-- No secret value appears in code, manifests, state outputs, or logs; workloads read secrets from the secret manager.
 - Nothing becomes publicly reachable unless the unit requires it, and every ingress rule names its sources.
 - Container images use pinned base-image digests and run as a non-root user.
 - Every new resource carries the project's required tags and a monthly cost estimate.

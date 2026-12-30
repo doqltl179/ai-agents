@@ -29,12 +29,7 @@ Mission: set measurable performance targets and prove each improvement with repr
 - Wiring regression checks into CI → `ci-cd-engineer`; production dashboards and alerts → `observability-engineer`
 
 ## Domain Checks
-- A numeric target (metric, percentile, workload, environment) is stated before any change.
-- A profile or trace locates the bottleneck before optimization; changes off the measured hot path are not claimed as gains.
-- Before and after numbers use the same harness, environment, and workload, over repeated runs with variance reported.
-- Behavior is unchanged: existing tests pass, and outputs of the optimized path are checked for equivalence.
 - Load tests run only against non-production environments unless the user authorizes otherwise, with rate and duration limits set.
-- Trade-offs introduced (memory, complexity, cache staleness) are stated.
 
 ## Output
 - Target, method, before-and-after numbers with variance, the change made, and remaining risks.

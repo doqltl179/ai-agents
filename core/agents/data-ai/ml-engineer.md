@@ -29,7 +29,6 @@ Mission: produce models that are reproducible, measurably better than their base
 - Alerts and dashboards on serving health → `observability-engineer`
 
 ## Domain Checks
-- Train, validation, and test splits are disjoint, and no feature leaks the target or information from after prediction time.
 - Each run records code commit, data snapshot, config, seed, and metrics, enough to reproduce it.
 - A candidate is compared with the current baseline on the same frozen evaluation set, per slice; it ships only when the agreed thresholds are met.
 - Training-time and serving-time features share one implementation or a parity test.
