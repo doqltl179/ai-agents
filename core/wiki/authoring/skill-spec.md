@@ -27,7 +27,9 @@ A skill is an executable procedure with a stable input and output: ordered steps
 | What must or must not be true | Wiki page (policy) |
 | How to do a task, step by step, with inputs and outputs | Skill |
 
-A skill links to the policy it applies instead of restating it. Example: `git-commit` says "compose the message per «Commit Convention» in git-workflow.md"; it does not copy the convention.
+A skill links to the policy it applies instead of restating it. Example: `git-conflict-resolve` says "merge the base into the head per «Integrating Base Changes»"; it does not copy the rules.
+
+Write a skill only for steps a model does not find by itself: this project's or the kit's own order, a tool's behavior, an outside service, or a point where the user decides. A general method, such as diagnosing a bug or writing a test, is no skill, however well it is described; a policy inside it goes to the page that owns the policy. When in doubt, run the task without the skill first, per «Calibration Procedure» in [model-calibration.md](../evolution/model-calibration.md).
 
 ## Categories
 
@@ -36,9 +38,9 @@ A skill links to the policy it applies instead of restating it. Example: `git-co
 |---|---|
 | `git` | Local Git operations: branches, commits, conflicts |
 | `github` | Hosting-platform operations: issues, pull requests, reviews on the platform. Inactive when `hosting.platform` is `"none"` |
-| `code-change` | Procedures that change code safely: refactor, migrate, upgrade, diagnose, test, optimize |
+| `code-change` | Procedures for a kind of code change, such as a dependency upgrade |
 | `review` | Review procedures for each review lens |
-| `docs` | Project documentation and decision records |
+| `docs` | Project documentation |
 | `localization` | Translation and localization into other languages |
 | `kit` | Creating, auditing, installing, updating, and evolving the kit and its overlay |
 | `planning` | Decomposition, plans, settling open decisions, onboarding to a codebase |
