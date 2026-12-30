@@ -39,7 +39,7 @@ enabled = ["@governance", "@documentation", "@quality", "@release", "@evolution"
 disabled = ["accessibility-reviewer"]   # The kit has no user interface.
 
 [skills]
-enabled = ["@kit", "@git", "@github", "@planning", "@docs", "@localization", "@review", "@code-change", "release-cut", "ci-failure-triage"]
+enabled = ["@kit", "@git", "@github", "@planning", "@localization", "@review", "@code-change", "release-cut", "ci-failure-triage"]
 disabled = ["accessibility-review-perform"]
 
 [bindings.kit-librarian]

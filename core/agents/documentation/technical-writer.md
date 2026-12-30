@@ -33,7 +33,7 @@ Mission: give human readers accurate, findable documentation that matches the be
 - Wording follows the project's existing terminology and tone.
 
 ## Skills
-- `project-docs-sync`, `codebase-onboard`
+- `codebase-onboard`
 
 ## Output
 - Changed doc paths, the source each claim was verified against, and the gaps reported to owners.

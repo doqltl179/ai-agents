@@ -36,8 +36,5 @@ Mission: set measurable performance targets and prove each improvement with repr
 - Load tests run only against non-production environments unless the user authorizes otherwise, with rate and duration limits set.
 - Trade-offs introduced (memory, complexity, cache staleness) are stated.
 
-## Skills
-- `performance-investigate`, `bug-diagnose`, `refactor-safely`, `test-add`
-
 ## Output
 - Target, method, before-and-after numbers with variance, the change made, and remaining risks.

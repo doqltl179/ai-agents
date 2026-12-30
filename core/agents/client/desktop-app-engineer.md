@@ -37,7 +37,7 @@ Mission: deliver desktop app changes that integrate correctly and safely with ev
 - Single-instance, deep-link, and file-open entry points behave the same whether the app is already running or not.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`, `code-migration`
+- `dependency-upgrade`
 
 ## Output
 - Desktop changes with the operating systems verified, IPC surface changes listed, and update or installer impact stated.

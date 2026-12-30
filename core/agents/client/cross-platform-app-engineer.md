@@ -37,7 +37,7 @@ Mission: deliver shared-codebase app changes that behave correctly on every plat
 - Each new plugin or package supports every shipped platform at its minimum OS version.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`, `code-migration`
+- `dependency-upgrade`
 
 ## Output
 - Shared-code changes with the platforms verified, bridge interface changes listed, and native-side work handed off.

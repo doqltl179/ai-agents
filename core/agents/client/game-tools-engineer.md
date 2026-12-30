@@ -34,8 +34,5 @@ Mission: give content creators reliable editor tools and deterministic asset pip
 - Long batch operations report progress, can be cancelled, and leave assets consistent when cancelled.
 - Content build steps fail with the offending asset path instead of shipping invalid content.
 
-## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `code-migration`
-
 ## Output
 - Tool or pipeline changes with the editor workflows verified, assets reimported or migrated, and runtime-build impact stated.

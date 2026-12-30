@@ -37,7 +37,7 @@ Mission: deliver firmware changes that meet the device's timing, memory, and pow
 - OTA images are verified before activation, and power loss or a failed boot at any step falls back to a bootable image.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`
+- `dependency-upgrade`
 
 ## Output
 - Firmware changes with memory deltas, timing and power evidence, and the hardware or simulator verified on.

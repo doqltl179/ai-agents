@@ -37,7 +37,7 @@ Mission: deliver correct, responsive, platform-conformant native Apple-platform 
 - Text scales with the system text-size setting, and controls carry accessibility labels.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`, `code-migration`
+- `dependency-upgrade`
 
 ## Output
 - App changes with lifecycle and permission paths covered, minimum OS assumptions, and the devices or simulators verified.

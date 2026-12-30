@@ -37,7 +37,7 @@ Mission: deliver idempotent, tested data pipelines whose outputs downstream cons
 - Incremental models filter on partition or watermark keys; no full scan replaces an existing incremental path.
 
 ## Skills
-- `schema-migration`, `test-add`, `bug-diagnose`, `performance-investigate`, `refactor-safely`, `dependency-upgrade`
+- `dependency-upgrade`
 
 ## Output
 - Pipeline changes with affected lineage (upstream sources, downstream consumers), the backfill plan, and quality-check results.

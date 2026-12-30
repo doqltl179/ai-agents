@@ -37,8 +37,5 @@ Mission: change stored data's shape and performance without data loss, downtime 
 - New constraints are validated against existing rows before they are enforced.
 - A changed backup or retention procedure is exercised with a restore, and retention matches the stated policy.
 
-## Skills
-- `schema-migration`, `performance-investigate`, `bug-diagnose`, `test-add`, `refactor-safely`
-
 ## Output
 - Migrations with up and down evidence, lock and runtime estimates at production volume, query plans before and after, and rollout order relative to application changes.

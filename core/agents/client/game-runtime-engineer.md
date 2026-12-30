@@ -38,7 +38,7 @@ Mission: deliver gameplay and runtime changes that play correctly and hold the f
 - Runtime code references no editor-only API, so the player build compiles.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`
+- `dependency-upgrade`
 
 ## Output
 - Gameplay changes with the scenes and input devices verified, frame-cost impact on the changed path, and save-format changes stated.

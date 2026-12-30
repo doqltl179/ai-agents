@@ -653,8 +653,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stdout)
         for relpath in ["AGENTS.md", "CLAUDE.md", "GEMINI.md", ".github/copilot-instructions.md",
                         ".claude/agents/web-frontend-engineer.md", ".github/agents/web-frontend-engineer.agent.md",
-                        ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-commit/SKILL.md",
-                        ".agents/skills/git-commit/SKILL.md", ".claude/rules/stack-typescript.md",
+                        ".codex/agents/web-frontend-engineer.toml", ".claude/skills/git-branch-start/SKILL.md",
+                        ".agents/skills/git-branch-start/SKILL.md", ".claude/rules/stack-typescript.md",
                         ".github/instructions/stack-react.instructions.md", ".cursor/rules/stack-react.mdc",
                         ".cursor/agents/web-frontend-engineer.md",
                         ".agents/agents/web-frontend-engineer.md", ".agents/rules/stack-react.md",
@@ -1158,7 +1158,7 @@ class InstallTests(unittest.TestCase):
         self.assertIn('\nmodel: "flash"\n', engineer.split("---\n")[1])
         self.assertNotIn("which this tool loads into your context", engineer)
         # Copilot reads `.agents/skills/` too, so it gets no copy of its own.
-        self.assertTrue((self.project / ".agents" / "skills" / "git-commit" / "SKILL.md").exists())
+        self.assertTrue((self.project / ".agents" / "skills" / "git-branch-start" / "SKILL.md").exists())
         self.assertFalse((self.project / ".github" / "skills").exists())
 
     def test_every_stack_pack_fits_into_an_antigravity_rule_file(self) -> None:
@@ -1758,16 +1758,16 @@ class InstallTests(unittest.TestCase):
     def test_project_names_that_core_uses_stop_sync_and_check(self) -> None:
         self.install("claude")
         rendered = [self.project / ".claude" / "agents" / "code-reviewer.md",
-                    self.project / ".claude" / "skills" / "git-commit" / "SKILL.md"]
+                    self.project / ".claude" / "skills" / "git-branch-start" / "SKILL.md"]
         before = [path.read_text(encoding="utf-8") for path in rendered]
         overlay = self.project / ".ai" / "project"
-        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-commit" / "SKILL.md"
+        card, skill = overlay / "agents" / "code-reviewer.md", overlay / "skills" / "git-branch-start" / "SKILL.md"
         nameless = [overlay / "skills" / name / "SKILL.md" for name in ("one", "two")]
         for path in (card, skill, *nameless):
             path.parent.mkdir(parents=True, exist_ok=True)
         card.write_text('---\nname: code-reviewer\ndescription: "Reviews x. Use when y; not for z."\ndepartment: quality\n'
                         "tier: standard\naccess: read-only\n---\n\n# Reviewer\n", encoding="utf-8")
-        skill.write_text('---\nname: git-commit\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Commit\n',
+        skill.write_text('---\nname: git-branch-start\ndescription: "Does x. Use when y."\ncategory: >-\n---\n\n# Start\n',
                          encoding="utf-8")
         for path in nameless:
             path.write_text('---\ndescription: "Does x. Use when y."\ncategory: docs\n---\n\n# X\n', encoding="utf-8")
@@ -1777,9 +1777,9 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("error: .ai/project/agents/code-reviewer.md: duplicate agent name 'code-reviewer' "
                               "(also .ai/kit/core/agents/quality/code-reviewer.md)", result.stdout)
-                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: duplicate skill name 'git-commit' "
-                              "(also .ai/kit/core/skills/git-commit/SKILL.md)", result.stdout)
-                self.assertIn("error: .ai/project/skills/git-commit/SKILL.md: frontmatter line 4: 'category' starts a block",
+                self.assertIn("error: .ai/project/skills/git-branch-start/SKILL.md: duplicate skill name 'git-branch-start' "
+                              "(also .ai/kit/core/skills/git-branch-start/SKILL.md)", result.stdout)
+                self.assertIn("error: .ai/project/skills/git-branch-start/SKILL.md: frontmatter line 4: 'category' starts a block",
                               result.stdout, "the other mistakes of a duplicate show in the same run")
                 self.assertEqual(result.stdout.count("duplicate"), 2, "files without a name are not duplicates of each other")
                 self.assertEqual(result.stdout.count("missing frontmatter 'name'"), 2, result.stdout)

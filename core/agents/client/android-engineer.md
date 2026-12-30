@@ -38,7 +38,7 @@ Mission: deliver correct, responsive, platform-conformant native Android app cha
 - Exported components are exported on purpose and validate incoming intents; secrets use the platform keystore.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`, `code-migration`
+- `dependency-upgrade`
 
 ## Output
 - App changes with lifecycle, permission, and background paths covered, minimum API assumptions, and the devices or emulators verified.

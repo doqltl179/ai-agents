@@ -37,7 +37,7 @@ Mission: deliver reproducible, least-privilege, cost-aware infrastructure change
 - Every new resource carries the project's required tags and a monthly cost estimate.
 
 ## Skills
-- `dependency-upgrade`, `refactor-safely`, `code-migration`, `bug-diagnose`
+- `dependency-upgrade`
 
 ## Output
 - Infrastructure changes with the plan summary (create, change, destroy counts), the cost delta, and the rollback path or any manual step.

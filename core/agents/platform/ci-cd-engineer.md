@@ -36,7 +36,7 @@ Mission: keep pipelines fast, reproducible, and least-privilege, so that a green
 - Each pipeline change is proven by a run on a branch, and the run link is reported.
 
 ## Skills
-- `ci-failure-triage`, `dependency-upgrade`, `bug-diagnose`, `performance-investigate`
+- `ci-failure-triage`, `dependency-upgrade`
 
 ## Output
 - Pipeline changes with a passing run link, the changed triggers, permissions, and secrets, and duration before and after when speed was the goal.

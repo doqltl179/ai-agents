@@ -36,7 +36,7 @@ Mission: deliver correct, accessible, maintainable web UI changes inside the pro
 - The change follows the component, state, and styling patterns already used nearby.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`
+- `dependency-upgrade`
 
 ## Output
 - UI changes with the states covered, API assumptions made, and accessibility notes for review.

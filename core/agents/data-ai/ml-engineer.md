@@ -37,7 +37,7 @@ Mission: produce models that are reproducible, measurably better than their base
 - Licenses of base weights and datasets permit the intended use.
 
 ## Skills
-- `test-add`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`, `refactor-safely`
+- `dependency-upgrade`
 
 ## Output
 - Model changes with evaluation results against the baseline, the reproducibility record, and serving metrics when serving changed.

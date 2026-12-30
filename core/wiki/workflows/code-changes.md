@@ -18,7 +18,7 @@ Rules every execution owner follows regardless of surface. Surface-specific rule
 
 - how much a change may touch, and cleanup of what it leaves unused: [change-scope.md](change-scope.md),
 - verifying the change: [verification.md](verification.md),
-- the step-by-step procedures: the `dependency-upgrade`, `schema-migration`, `code-migration`, and `refactor-safely` skills.
+- the steps of a version upgrade: the `dependency-upgrade` skill.
 
 ## Dependencies
 

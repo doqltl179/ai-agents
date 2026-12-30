@@ -38,7 +38,7 @@ Mission: deliver correct, secure, and compatible server-side behavior behind the
 - API schema files change with the code; an incompatible change goes to `software-architect` before merge.
 
 ## Skills
-- `test-add`, `refactor-safely`, `bug-diagnose`, `performance-investigate`, `dependency-upgrade`, `code-migration`
+- `dependency-upgrade`
 
 ## Output
 - Server changes with the endpoints and jobs touched, authorization and compatibility notes, and schema-file diffs.
