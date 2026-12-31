@@ -1408,7 +1408,52 @@ def authored_markdown(kit: Kit) -> list[Path]:
     return sorted(set(files))
 
 
+def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str]) -> str:
+    """`link`, which leads from `page` to an existing file or folder, with each name in the letter case it has on disk.
+    A name that agentkit looks for stays when only the disk has it wrong: report_unmanaged says to rename that one."""
+    folder, names = page.parent, []
+    for name in link.split("/"):
+        on_disk = name
+        if name not in ("", ".", ".."):
+            try:
+                listed = os.listdir(folder)
+            except OSError:   # A folder that can be opened but not listed
+                listed = [name]
+            if name not in listed:
+                on_disk = next((other for other in listed if other.casefold() == name.casefold()), name)
+        folder /= on_disk
+        names.append(name if misspelled.get(rel(folder, kit.project)) == name else on_disk)
+    return "/".join(names)
+
+
+def paths_in_git(kit: Kit) -> set[str]:
+    """The files in git's index of the whole repository and their folders, by their paths from the project."""
+    paths: set[str] = set()
+    for path in git_files(kit, "--", ":/") or []:
+        while path and path not in paths:
+            paths.add(path)
+            path = path.rpartition("/")[0]
+    return paths
+
+
+def link_is_in_git(kit: Kit, page: Path, link: str, in_git: set[str]) -> bool:
+    """Whether git has every path that `link` leads through, so that the link works in a clone. The folder of `page` itself
+    can have another letter case on disk than in git."""
+    home = rel(page.parent, kit.project)
+    for folder in [path for path in in_git if path.casefold() == home.casefold()] or [home]:
+        paths = []
+        for name in link.split("/"):
+            folder = rel(kit.project / folder / name, kit.project)
+            if name not in ("", ".", ".."):
+                paths.append(folder)
+        if in_git.issuperset(paths):
+            return True
+    return False
+
+
 def check_links(kit: Kit, report: Report) -> None:
+    misspelled = misspelled_overlay_names(kit)
+    in_git: set[str] = set()
     for path in authored_markdown(kit):
         fence = False
         for number, line in enumerate(read_text(path).split("\n"), 1):
@@ -1420,8 +1465,17 @@ def check_links(kit: Kit, report: Report) -> None:
                 target = match.group(2)
                 if target.startswith(("#", "/", "<")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
                     continue
-                if not (path.parent / target.split("#", 1)[0]).exists():
-                    report.error(f"{rel(path, kit.project)}:{number}: broken link '{target}'")
+                link, hash_, anchor = target.partition("#")
+                problem = f"{rel(path, kit.project)}:{number}: broken link '{target}'"
+                if not (path.parent / link).exists():
+                    report.error(problem)
+                elif (right := link_as_on_disk(kit, path, link, misspelled)) != link:   # Only where letter case is ignored
+                    # A link that git has is right, and only the disk has another name. An error would then also keep
+                    # cmd_check from calling report_unmanaged, which says to correct that name.
+                    in_git = in_git or paths_in_git(kit)
+                    if not link_is_in_git(kit, path, link, in_git):
+                        report.error(f"{problem}: write {right}{hash_}{anchor}, as the name is on disk; the link works only "
+                                     "where the file system ignores letter case")
 
 
 def check_budgets(kit: Kit, report: Report, rendered: dict[str, str | bytes]) -> None:
