@@ -24,8 +24,19 @@ Hair is judged by its large shape first. Strands, color, and gloss on a rejected
 - Spend about a sixth of the vertex limit on hair.
 - "Neat" means fewer ends and one direction, not less hair. When the user asks for another hairstyle, change at least two of outline, length, and how much of the forehead shows, or they will see no change.
 
+## Long Loose Hair
+No hair that falls loose past the shoulders has been approved yet; one was rejected. Take this as a start, and make a trial first, per «First Time» in [design-picture.md](design-picture.md).
+
+- Decide for each section where it goes: down the back, or over the shoulder and down the chest. Let none end half way or stand out over the arm like a tent.
+- Draw the outline from behind and from the side as one line each. From the widest place of the head it falls nearly straight to the shoulders and lies on them. From the side it runs from the back of the head to the shoulder blades and does not follow the neck inwards. The rejected hair went in at the neck and then spread like a cape.
+- A long length does not excuse the crown: the rejected one had a flat top with corners above the temples, seen in black from the front and behind.
+- Give the length a few broad locks of different width that overlap, turn a little, and end at different heights. A curtain of equal strips side by side looks like corrugated sheet, above all from behind. A few single strands may leave the outline.
+- Look at the locks beside the face from the front as well. Their broad side faced sideways in the rejected hair, so the front showed only edges, thin as wire.
+- It lies on what is worn. Approve the head, the outline, and the length over the bare body, with the arms hanging. After the top and the coat are approved in step 6, or at once on a model that is already dressed, lay the part below the collar on them again and show it once more.
+- Collar and neck stay visible where the design shows them, and neither side covers the arm.
+
 ## Faults To Look For
-- The silhouette from 0, 45, 90, 135, and 180 degrees and from above: no corner, dent, or bump, with accessories hidden. In black, short hair must not look like a mushroom: its widest place at most 1.25 times as wide as the hair and head at the ears (1.5 was rejected), and ends at different heights in front, at the sides, and behind. Look at the crown from close above too: gloss of even length and height looks like a string of beads only from there.
+- The silhouette from 0, 45, 90, 135, and 180 degrees and from above: no corner, dent, or bump, with accessories hidden. In black, short hair must not look like a mushroom: its widest place at most 1.25 times as wide as the hair and head at the ears (1.5 was rejected), and ends at different heights in front, at the sides, and behind. Look at the crown from close above too: gloss of even length and height looks like a string of beads only from there, and gloss in separate patches looks like chipped paint.
 - Skin or scalp showing between layers when seen from above and behind.
 - Hair that cuts through lashes, eyebrows, or collar: count it with `--apart` of [check_model.py](check_model.py). The ears belong to the head, which a scalp cap touches on purpose: name only the loose layers for that pair (`--apart "Head:Hair_Bangs"`), not `Hair_*`.
 - Hair in another color that peeks out beside the face or the ears looks like a stain. Keep an inner color to the nape.

@@ -1,6 +1,6 @@
 # Clothes
 
-For step 6 of [SKILL.md](SKILL.md). Centimeters are for an adult body; they come from two outfits, each with a coat that comes off.
+For step 6 of [SKILL.md](SKILL.md). Centimeters are for an adult body; they come from two outfits, each with a coat that comes off. No hood, loose sweatshirt, or pleated skirt has been approved yet: what is said about them comes from rejected ones, so make a trial first, per «First Time» in [design-picture.md](design-picture.md).
 
 ## Order
 1. Who wears it: start on the approved bare body. A fault of the body shows through every garment. Shoulders squared for an old jacket made a knitted top stand up, and a dip between collarbone and breast showed in the side view of the top. Repair that in the body, after the user agreed, and not in each garment.
@@ -14,14 +14,17 @@ With the coat on or off, the same top has to be seen. Never put a second or shor
 ## Shape
 | Cloth | How it gets its shape |
 |---|---|
-| Knitwear, tight or loose | Take over the flow of the faces of the body and lift it off. Around each height the outline is convex, so that it spans the gap between the breasts and the spine. Below the widest place it falls nearly straight. Draw only a few wide folds |
+| Knitwear, tight or loose, but not sweatshirts | Take over the flow of the faces of the body and lift it off. Around each height the outline is convex, so that it spans the gap between the breasts and the spine. Below the widest place it falls nearly straight. Draw only a few wide folds |
 | Trousers | The same from the hips, measured over the body together with the top that is tucked in, but without the folded inside of its hem |
 | Jackets and coats | Flat pieces placed around the body, dropped onto it by a cloth simulation, then frozen and cleaned |
 | Cloth that gathers at a band, such as cargo trousers at the ankle | Hold the waistband and the hem band, and let a simulation pile up the extra length between them. Put a rounded collider right above the hem band and start with the cloth more than 1 cm outside it, or the cloth slips into the band and leaves a hole. Rings of folds drawn by hand looked like a balloon |
+| Loose sweatshirts and hoodies | The two rows above together: flat pieces and a simulation, with cloth that piles up above the bands of sleeve and hem. In black, the outline shows it: the sleeve hangs over its band in uneven bumps. A smooth outline looks inflated, whatever is painted on it |
+| Hoods | A garment piece of its own with an outside, a lining, and a rounded edge. Lying down, it starts close around the neck, meets at the front, and falls over the upper back. The rejected one stood away from the neck all around, like a swimming ring |
+| Pleated skirts | Each pleat is shape: a flat front and a fold that goes under the next one, so that the hem runs in steps. Take their number and width from the design. Fit the pattern of the cloth to each pleat laid flat |
 
 - Knitwear from a simulation came out crinkled and clung to the breasts. Cloth that is only pushed outwards from the body, without the convex outline, keeps the shape of the body and hangs from nothing.
 - Take the theme from the brief into the cut: seams, hems, closures, and one accent. Detail comes from tailoring, not from more accessories.
-- Draw folds as lines and turn them into displacement: ridges with one steep and one soft side, where cloth is pulled (elbow, waist, crotch, knee) and where it piles up (sleeve end, trouser hem). Evenly spaced folds look artificial. Widen a fold that shows steps.
+- Draw folds as lines and turn them into displacement: ridges with one steep and one soft side, where cloth is pulled (elbow, waist, crotch, knee) and where it piles up (sleeve end, trouser hem). Evenly spaced folds look artificial. Widen a fold that shows steps. Paint follows the folds of the mesh and never adds one: folds that were only in the texture, as dark lines with a light edge, looked like scratches on black cloth.
 - Give the outfit a waist. Compare waist and widest hem with the references; a straight outline makes the figure a tube.
 - Lay pockets, straps, and belts on the finished surface of the cloth, not on a smoothed copy of it, or the cloth comes through them.
 - Fasten small things such as stitches, buttons, and stripes to the triangle of cloth below them, so that they follow when the cloth moves. Measure thin bands between their points and at both ends, where they sink in.
