@@ -1361,6 +1361,71 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
         self.assertEqual([path.name for path in (rendered / "scripts").iterdir()], ["start.py"])
 
+    def test_sync_names_a_folder_in_use_and_removes_it_once_it_is_free(self) -> None:
+        self.install("claude")
+        skills = self.project / ".ai" / "project" / "skills"
+        changes = {"removed": shutil.rmtree, "renamed": lambda skill: (skill / "refs").rename(skill / "Refs")}
+        for name in changes:
+            (skills / name / "refs").mkdir(parents=True)
+            (skills / name / "SKILL.md").write_text(
+                f'---\nname: {name}\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+                encoding="utf-8")
+            (skills / name / "refs" / "more.md").write_bytes(b"one\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        for name, change in changes.items():
+            with self.subTest(name):
+                rendered = self.project / ".claude" / "skills" / name
+                change(skills / name)
+                with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                                      cwd=rendered / "refs"):
+                    sync = run(self.script, "sync", cwd=self.project)
+                self.assertNotIn("Traceback", sync.stderr)
+                if os.name == "nt":   # Other systems remove the current folder of a running process.
+                    self.assertEqual(sync.returncode, 1, sync.stdout)
+                    self.assertIn(f"error: cannot remove .claude/skills/{name}/refs,", sync.stdout)
+                    self.assertIn("run sync again", sync.stdout)
+                    sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+                self.assertEqual(sorted(os.listdir(rendered)) if rendered.exists() else [],
+                                 ["Refs", "SKILL.md"] if name == "renamed" else [])
+
+    def test_sync_leaves_what_took_the_place_of_a_removed_skills_files(self) -> None:
+        self.install("claude")
+        skills = self.project / ".ai" / "project" / "skills"
+        rendered = self.project / ".claude" / "skills"
+        for name in ("folder", "link"):
+            (skills / name / "refs").mkdir(parents=True)
+            (skills / name / "SKILL.md").write_text(
+                f'---\nname: {name}\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+                encoding="utf-8")
+            (skills / name / "refs" / "more.md").write_bytes(b"one\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        shutil.rmtree(skills)
+        # A folder cannot be deleted as a file on any system, and no program is there to close.
+        blocker = rendered / "folder" / "refs" / "more.md"
+        blocker.unlink()
+        blocker.mkdir()
+        (blocker / "mine.md").write_bytes(b"mine\n")
+        # The user's own link to an empty folder. Windows makes a junction without special rights, but no symbolic link.
+        link, target = rendered / "link" / "refs", self.project / "mine"
+        shutil.rmtree(link)
+        target.mkdir()
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertNotIn("Traceback", sync.stderr)
+        self.assertEqual(sync.returncode, 1, sync.stdout)
+        self.assertIn("error: cannot remove .claude/skills/folder/refs/more.md,", sync.stdout)
+        self.assertIn("otherwise delete the path yourself", sync.stdout)
+        self.assertTrue((blocker / "mine.md").exists())
+        shutil.rmtree(blocker)
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+        self.assertFalse((rendered / "folder").exists())
+        self.assertEqual(os.listdir(rendered / "link"), ["refs"])
+
     def test_leftovers_in_a_skill_folder_are_no_skill_files(self) -> None:
         self.install("claude")
         skill = self.project / ".ai" / "project" / "skills" / "demo"
