@@ -25,7 +25,7 @@ reviewed: 2026-12-31
 ## Inputs
 - Blender (the scripts here were run with 5.3), without a window: `blender -b --factory-startup -P <script> -- <arguments>`. Building, baking, [check_model.py](check_model.py), and [compare_proportions.py](compare_proportions.py) use the CPU; [render_views.py](render_views.py) uses the GPU unless given `--cpu`.
 - The brief: who the character is, woman or man, the style, two or three models or pictures the user likes, the vertex limit (70,000 for the whole character with modifiers applied, unless the user names one), and the folder for the files.
-- The base of each character: the bare stage file (head and body, or a finished character without hair and clothes) of a model of the same sex that was made for this user and approved by them, or «none». A bought or found model is never a base.
+- The base of each character: the bare stage file (head and body, or a finished character without hair and clothes) of a model of the same sex that was made for this user and approved by them, or «none». Name also the file with its finished skin, and, for comparison only, the bare file of an approved model of the other sex, if there is one. A bought or found model is never a base.
 - A reference the user bought or found is for measuring only: proportions, outlines, how the surface flows, how light and dark are placed. Copy no mesh, texture, weight, or UV map from it, let no build script open it, and keep its renders out of what you deliver. When its license says more, the license decides.
 
 ## Working Rules

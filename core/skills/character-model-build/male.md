@@ -9,7 +9,7 @@ For a new male character, and for the male version of a finished female one. The
 
 ## Order
 1. Start from an approved man when there is one, per «Choose The Base First» in [female.md](female.md), which holds for a man as well. For the male version of a finished female character, take from her the design and what has no sex, such as hair color and the cut of the clothes; the original stays as it is.
-2. Build the base per steps 3 and 4 of [SKILL.md](SKILL.md), and show it bare, with at most unfinished hair. Do not only push the old body into a new shape: what was hidden under clothes, such as chest, back, belly, and feet, is still a woman's. Compare it per «Compare Woman And Man» in [female.md](female.md).
+2. Build the base per steps 3 and 4 of [SKILL.md](SKILL.md), and show it bare, without hair. Do not push the old body into a new shape: what was hidden under clothes, such as chest, back, belly, and feet, is still a woman's. Compare it per «Compare Woman And Man» in [female.md](female.md).
 3. Go on with expressions, hair, and clothes only after the user approved the base. Make the expressions new per `expressions.md` of the skill `vrchat-avatar-build`, if the catalog lists it.
 4. For a version of a finished character, run [compare_proportions.py](compare_proportions.py) for its numbers. Its WARNINGs about a flattened body, the neck, and the outline expect the same build; ignore them here.
 
