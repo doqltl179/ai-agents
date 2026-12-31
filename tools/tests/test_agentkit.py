@@ -1690,6 +1690,8 @@ class InstallTests(unittest.TestCase):
         ignores_case = (self.project / "agents.md").exists()
         links = {"Two.md#step": "two.md#step", "../Guide/./two.md": "../guide/./two.md", "../GUIDE/": "../guide/",
                  "img/Flow.png": "Img/flow.png", "../../WIKI/guide/two.md": "../../wiki/guide/two.md"}
+        if ignores_case:   # Elsewhere on Windows this one works, because Windows drops `img/..` without a look at `img`.
+            links["img/../two.md"] = "Img/../two.md"
         self.add_guide(*links)
         for in_git in (False, True):
             with self.subTest(in_git=in_git):
@@ -1725,6 +1727,27 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("broken link 'two.md': write Two.md, ", result.stdout)
         self.assertIn("broken link 'Img/flow.png': write img/flow.png, ", result.stdout)
+
+    def test_a_link_out_of_the_project_folder_is_right_when_git_has_that_path_as_a_whole(self) -> None:
+        self.install("claude")
+        if not (self.project / "agents.md").exists():
+            self.skipTest("this file system tells letter case apart, so the link leads nowhere here")
+        root = self.project.parent
+        (self.project / ".git").rename(root / ".git")   # The project is now a folder of a larger repository.
+        (root / "docs").mkdir()
+        (root / "docs" / "setup.md").write_bytes(b"one\n")
+        self.add_guide("../../../../../docs/setup.md")
+        self.git("add", "-A")
+        (root / "docs").rename(root / "Docs")
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual(result.stdout, "0 error(s), 0 warning(s)\n")
+        (root / "Docs").rename(root / "docs")
+        blob = self.git("hash-object", "../docs/setup.md").strip()
+        self.git("-C", "..", "update-index", "--add", "--cacheinfo", f"100644,{blob},Docs/other.md")
+        self.add_guide("../../../../../Docs/setup.md")   # Git has both names in it, but not together.
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("broken link '../../../../../Docs/setup.md': write ../../../../../docs/setup.md, ", result.stdout)
 
     def test_the_command_for_an_old_name_beside_the_new_one_in_git_keeps_the_content_of_the_new_one(self) -> None:
         self.install("claude")
