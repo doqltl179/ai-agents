@@ -1988,7 +1988,8 @@ def cmd_sync(kit: Kit) -> int:
                     path.rmdir()
                 path = path.parent
         except OSError as error:   # On Windows, for example, the current folder of a running program cannot be removed.
-            stuck[rel(Path(error.filename), kit.project)] = error.strerror
+            # An error while reading a file that did open names no file.
+            stuck[rel(Path(error.filename or path), kit.project)] = error.strerror
     if stuck:
         for relpath, reason in stuck.items():
             print(f"error: cannot remove {relpath}, which sync no longer generates: {reason}")
