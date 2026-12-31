@@ -1599,6 +1599,39 @@ class InstallTests(unittest.TestCase):
                                      ["two\n", "two\n"])
                 self.assertNotIn("  git ", run(self.script, "check", cwd=self.project).stdout)
 
+    def test_sources_that_git_keeps_in_their_old_letter_case_are_reported_also_when_no_skill_holds_them(self) -> None:
+        self.install("claude")
+        ignores_case = (self.project / "agents.md").exists()
+        wiki = self.project / ".ai" / "project" / "wiki"
+        for folder in ("img", "rules"):
+            (wiki / folder).mkdir(exist_ok=True)
+        (wiki / "img" / "flow.png").write_bytes(b"png")
+        (wiki / "rules" / "api.md").write_text(
+            '---\nowns: "How to change the API?"\napplies_to: ["src/**"]\nvolatility: stable\nreviewed: 2026-10-01\n---\n\n'
+            "# Api\n\n- See ![the flow](../img/flow.png).\n", encoding="utf-8")
+        renamed = [(self.project / path, self.project / old) for path, old in (
+            (".ai/kit/core/START.md", ".ai/kit/core/Start.md"),
+            (".ai/project/wiki/img/flow.png", ".ai/project/wiki/img/Flow.png"),
+            (".ai/project/wiki/rules/api.md", ".ai/project/wiki/rules/Api.md"))]
+        for path, old in renamed:
+            path.rename(old)
+        self.git("add", "-A")
+        for path, old in renamed:
+            old.rename(path)
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.git("add", "-A")
+        for command in ("sync", "check"):
+            result = run(self.script, command, cwd=self.project)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual("  git " in result.stdout, ignores_case, result.stdout)
+        old_names = [old.relative_to(self.project).as_posix() for _, old in renamed]
+        self.assertEqual(self.run_suggested_git_commands(result.stdout), old_names if ignores_case else [])
+        self.git("add", "-A")
+        self.assertEqual(set(self.git_names(".ai")) & {name.removeprefix(".ai/") for name in old_names}, set())
+        for path, _ in renamed:
+            self.assertIn(path.relative_to(self.project / ".ai").as_posix(), self.git_names(".ai"))
+        self.assertNotIn("  git ", run(self.script, "check", cwd=self.project).stdout)
+
     def test_the_command_for_an_old_name_beside_the_new_one_in_git_keeps_the_content_of_the_new_one(self) -> None:
         self.install("claude")
         if not (self.project / "agents.md").exists():

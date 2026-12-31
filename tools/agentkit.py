@@ -754,7 +754,6 @@ class Renderer:
         self.p = kit.project
         self.files: dict[str, str | bytes] = {}
         self.regions: dict[Path, dict[str, str]] = {}
-        self.skill_sources: set[str] = set()   # What the rendered skill files are made from, as project paths
 
     def src(self, path: Path) -> str:
         return rel(path, self.p)
@@ -969,7 +968,6 @@ class Renderer:
         for path in sorted(src_dir.rglob("*")):
             if not path.is_file() or LEFTOVER_RE.search(rel(path, src_dir)):
                 continue
-            self.skill_sources.add(self.src(path))
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
             if path.name == "SKILL.md":
                 fm = ["---", f"name: {name}", f"description: {yaml_str(doc.meta.get('description', ''))}", "---"]
@@ -1522,10 +1520,12 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
 
 
 def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], list[tuple[str, str]]]:
-    """Each name in git's index that leads to a rendered file or its source but differs from that path in letter case, with
+    """Each name in git's index that leads to a rendered or a source file but differs from that path in letter case, with
     the command that corrects the index, and each pair of names under which git has different content for one source.
     Where the file system ignores letter case, `git add` keeps the name a file had before."""
-    paths = set(renderer.files) | renderer.skill_sources
+    # Every file, not only Markdown: a page can link to an image, and a link to a name that git does not have is broken.
+    sources = {rel(path, kit.project) for folder in (CORE, kit.overlay) for path in folder.rglob("*") if path.is_file()}
+    paths = sources | set(renderer.files)
     by_case = {path.casefold(): path for path in paths}
     index = {name: entry.split()[1] for entry, _, name in (line.partition("\t") for line in git_files(kit, "-s") or [])}
     kept = {path: path for path in paths if path in index}   # The name whose content git keeps for each path
@@ -1537,7 +1537,7 @@ def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], lis
         other = kept.setdefault(path, name)
         # With another name in the index, `git mv` would put the content staged under this one in place of the other's.
         commands[name] = f'git mv -f "{name}" "{path}"' if other == name else f'git rm --cached "{name}"'
-        if index[name] != index[other] and path in renderer.skill_sources:   # sync restores a rendered file, not a source.
+        if index[name] != index[other] and path not in renderer.files:   # sync restores a rendered file, not a source.
             rivals.append((name, other))
     return commands, rivals
 
