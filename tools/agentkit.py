@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -1425,10 +1425,13 @@ def authored_markdown(kit: Kit) -> list[Path]:
 
 
 def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str]) -> str:
-    """`link`, which leads from `page` to an existing file or folder, with each name in the letter case it has on disk.
-    A name that agentkit looks for stays when only the disk has it wrong: `validate` says to rename that one."""
+    """`link`, which leads from `page` to an existing file or folder here, in the form that leads there on every file system:
+    `/` between the names, each name as it is on disk, and `..` only after a folder. A name that agentkit looks for stays
+    when only the disk has it wrong: `validate` says to rename that one. Empty when there is no such form."""
     folder, names = page.parent, []
-    for name in link.split("/"):
+    for name in link.replace(os.sep, "/").split("/"):
+        if name == ".." and not folder.is_dir():   # Windows drops the name before `..` without a look at it.
+            return link_as_on_disk(kit, page, posix(os.path.normpath(link)), misspelled)
         on_disk = name
         if name not in ("", ".", ".."):
             try:
@@ -1436,62 +1439,78 @@ def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str])
             except OSError:   # A folder that can be opened but not listed
                 listed = [name]
             if name not in listed:
-                on_disk = next((other for other in listed if other.casefold() == name.casefold()), name)
+                if not name.strip("."):   # Windows drops `...`, which can be a placeholder, so no form is the right one.
+                    return ""
+                real = os.path.basename(os.path.realpath(folder / name))   # Windows takes `one.md.` for `one.md`.
+                on_disk = next((other for other in listed if other.casefold() == name.casefold()),
+                               real if real in listed else name)
         folder /= on_disk
         names.append(name if misspelled.get(rel(folder, kit.project)) == name else on_disk)
     return "/".join(names)
 
 
-def paths_in_git(kit: Kit) -> set[str]:
-    """The files in git's index of the whole repository and their folders, by their paths from the project."""
+def paths_in_git(kit: Kit, names: Iterable[str]) -> set[str]:
+    """The files that git lists under these names and the folders above them, as absolute paths."""
     paths: set[str] = set()
-    for path in git_files(kit, "--", ":/") or []:
+    for name in names:
+        path = posix(os.path.normpath(f"{kit.project}/{name}"))
         while path and path not in paths:
             paths.add(path)
             path = path.rpartition("/")[0]
     return paths
 
 
-def link_is_in_git(kit: Kit, page: Path, link: str, in_git: set[str]) -> bool:
+def link_is_in_git(page: Path, link: str, in_git: set[str]) -> bool:
     """Whether git has every path that `link` leads through, so that the link works in a clone. The folder of `page` itself
     can have another letter case on disk than in git."""
-    home = rel(page.parent, kit.project)
-    for folder in [path for path in in_git if path.casefold() == home.casefold()] or [home]:
+    home = posix(page.parent)
+    for path in [path for path in in_git if path.casefold() == home.casefold()] or [home]:
         paths = []
         for name in link.split("/"):
-            folder = rel(kit.project / folder / name, kit.project)
-            if name not in ("", ".", ".."):
-                paths.append(folder)
+            if name == "..":
+                path = path.rpartition("/")[0]
+            elif name not in ("", "."):
+                path = f"{path}/{name}"
+                paths.append(path)
         if in_git.issuperset(paths):
             return True
     return False
 
 
-def check_links(kit: Kit, report: Report) -> None:
-    misspelled = misspelled_names(kit)
-    in_git: set[str] = set()
+def relative_links(kit: Kit) -> Iterator[tuple[Path, int, str]]:
+    """The page, the line number, and the target of each relative link in the authored pages, outside code blocks."""
     for path in authored_markdown(kit):
+        try:
+            text = read_text(path)
+        except (OSError, UnicodeDecodeError):   # For sync, which does not need this page; check stops at it elsewhere.
+            continue
         fence = False
-        for number, line in enumerate(read_text(path).split("\n"), 1):
+        for number, line in enumerate(text.split("\n"), 1):
             if line.lstrip().startswith("```"):
                 fence = not fence
             if fence:
                 continue
             for match in LINK_RE.finditer(line):
                 target = match.group(2)
-                if target.startswith(("#", "/", "<")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
-                    continue
-                link, hash_, anchor = target.partition("#")
-                problem = f"{rel(path, kit.project)}:{number}: broken link '{target}'"
-                if not (path.parent / link).exists():
-                    report.error(problem)
-                elif (right := link_as_on_disk(kit, path, link, misspelled)) != link:   # Only where letter case is ignored
-                    # A link that git has is right, and only the disk has another name. An error would then also keep
-                    # cmd_check from calling report_unmanaged, which says to correct that name.
-                    in_git = in_git or paths_in_git(kit)
-                    if not link_is_in_git(kit, path, link, in_git):
-                        report.error(f"{problem}: write {right}{hash_}{anchor}, as the name is on disk; the link works only "
-                                     "where the file system ignores letter case")
+                if not target.startswith(("#", "/", "<")) and not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
+                    yield path, number, target
+
+
+def check_links(kit: Kit, report: Report) -> None:
+    misspelled = misspelled_names(kit)
+    in_git: set[str] = set()
+    for path, number, target in relative_links(kit):
+        link, hash_, anchor = target.partition("#")
+        problem = f"{rel(path, kit.project)}:{number}: broken link '{target}'"
+        if not (path.parent / link).exists() or not (right := link_as_on_disk(kit, path, link, misspelled)):
+            report.error(problem)
+        elif right != link:
+            # A link in the letter case that git has is right, and only the disk has another name. An error would then
+            # also keep cmd_check from calling report_unmanaged, which says to correct that name.
+            in_git = in_git or paths_in_git(kit, git_files(kit, "--", ":/") or [])
+            if right.casefold() != link.casefold() or not link_is_in_git(path, link, in_git):
+                report.error(f"{problem}: write {right}{hash_}{anchor}, since the link works here but not on every file "
+                             "system, for example not on Linux")
 
 
 def check_budgets(kit: Kit, report: Report, rendered: dict[str, str | bytes]) -> None:
@@ -1602,22 +1621,39 @@ def misspelled_names(kit: Kit) -> dict[str, str]:
 
 
 def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], list[tuple[str, str]]]:
-    """Each name in git's index that leads to a rendered or a source file but differs from that path in letter case, with
-    the command that corrects the index, and each pair of names under which git has different content for one source.
-    Where the file system ignores letter case, `git add` keeps the name a file had before."""
+    """Each name in git's index that leads to a rendered file, a source file, or what a page links to, but differs from that
+    path in letter case, with the command that corrects the index, and each pair of names under which git has different
+    content for one source. Where the file system ignores letter case, `git add` keeps the name a file had before."""
     # Every file, not only Markdown: a page can link to an image, and a link to a name that git does not have is broken.
     # Of the kit only the skills, whose supporting files keep their names when they are rendered.
     sources = {rel(path, kit.project) for folder in (CORE / "skills", kit.overlay) for path in folder.rglob("*") if path.is_file()}
     paths = sources | set(renderer.files)
     by_case = {path.casefold(): path for path in paths}
-    index = {name: entry.split()[1] for entry, _, name in (line.partition("\t") for line in git_files(kit, "-s") or [])}
-    kept = {path: path for path in paths if path in index}   # The name whose content git keeps for each path
+    index = {name: entry.split()[1]
+             for entry, _, name in (line.partition("\t") for line in git_files(kit, "-s", "--", ":/") or [])}
+    in_git = paths_in_git(kit, index)
+    for page, _, target in relative_links(kit):
+        link = target.partition("#")[0]
+        linked = page.parent / link
+        # Git does not have this path when it is new, or when git has it, or a folder above it, under another name.
+        if posix(os.path.normpath(linked)) not in in_git and linked.exists() and link_as_on_disk(kit, page, link, {}) == link:
+            path = rel(linked, kit.project)
+            # Not a folder that git has: under another name of it, git can have files with right names.
+            while path and posix(os.path.normpath(kit.project / path)) not in in_git:
+                by_case.setdefault(path.casefold(), path)
+                path = path.rpartition("/")[0]
+    kept: dict[str, str] = {}   # The name whose content git keeps for each path
     commands, rivals = {}, []
     for name in sorted(set(index) - paths):
-        path = by_case.get(name.casefold())
-        if not path or not names_one_file(kit, name, path):
+        folder, rest = name, ""
+        while folder and folder.casefold() not in by_case:
+            folder, _, last = folder.rpartition("/")
+            rest = f"/{last}{rest}"
+        path = by_case[folder.casefold()] + rest if folder else name
+        # A folder is a submodule, which git cannot rename so, and whose path is in .gitmodules too.
+        if path == name or (kit.project / path).is_dir() or not names_one_file(kit, name, path):
             continue
-        other = kept.setdefault(path, name)
+        other = kept.setdefault(path, path if path in index else name)
         # With another name in the index, `git mv` would put the content staged under this one in place of the other's.
         commands[name] = f'git mv -f "{name}" "{path}"' if other == name else f'git rm --cached "{name}"'
         if index[name] != index[other] and path not in renderer.files:   # sync restores a rendered file, not a source.
@@ -1638,9 +1674,9 @@ def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
         # Which name is right only the user knows: a pull can also leave a folder under the name it had before.
         report.warn(f"git lists {len(commands)} file(s) under a name that differs from the one here in letter case, and "
                     "`git add` does not correct that; a clone on a file system that tells the two names apart gets git's "
-                    "name, and check can fail there. If git's names are right, rename the source files or folders to "
-                    "them and run sync. If the names here are right, run this in the project root, then `git add` the "
-                    "files and commit:" + "".join(f"\n  {command}" for command in commands.values()))
+                    "name, and check can fail there. If git's names are right, rename the files or folders here to them, "
+                    "for a rendered file its source, and run sync. If the names here are right, run this in the project "
+                    "root, then `git add` the files and commit:" + "".join(f"\n  {command}" for command in commands.values()))
     for relpath in unmanaged_instruction_files(kit, managed):
         effect = "tools load it alongside the kit's files"
         if relpath == "AGENTS.override.md":
