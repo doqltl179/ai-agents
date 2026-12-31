@@ -23,7 +23,7 @@ The numbers were measured on popular stylized avatars. The unit is the distance 
 
 Eyes that move take lashes, brows, crease, and painted shade along. They leave a dent in the far outline at 25 to 40 degrees; fill it up to the outline from before.
 
-After any change to the size of the head, compare the whole body again («Body» in [body-and-clothes.md](body-and-clothes.md)).
+After any change to the size of the head, compare the whole body again («Shape» in [body.md](body.md)).
 
 ## Faults To Look For
 

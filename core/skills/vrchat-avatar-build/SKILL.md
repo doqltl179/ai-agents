@@ -38,9 +38,9 @@ reviewed: 2026-12-31
 After steps 2 to 6, show the user the result and what changed, and wait. Write their verdict into `verdicts.md` in their own words, and go on when they approve.
 
 1. Write the brief down with the user. Done when each input has an answer.
-2. Skeleton, weights, and hands per [rig.md](rig.md). Done when no test pose shows skin or an inner layer through the clothes, and each gesture has been looked at from the thumb's side and from the back of the hand.
+2. Skeleton, weights, and hands per [rig.md](rig.md). Done when no test pose shows skin or an inner layer through the clothes, `check_rig.py` with `--thighs` finds no cloth that stretches, and each gesture has been looked at from the thumb's side and from the back of the hand.
 3. Expressions per [expressions.md](expressions.md). Done when the table of all shape keys has no fault at 45 degrees and from the side, and the keys that move the lids or the mouth have none on the way there either.
-4. Lighter version per «Light Version» in rig.md. Done when [check_rig.py](check_rig.py) reports no ERROR and each WARNING is fixed or explained, the full and the light version look the same side by side, at rest and bent, and the exported file has passed «Export» in rig.md.
+4. Lighter version per «Light Version» in rig.md. Done when [check_rig.py](check_rig.py), with `--thighs`, reports no ERROR and each WARNING is fixed or explained, the full and the light version look the same side by side, at rest and bent, and the exported file has passed «Export» in rig.md.
 5. Unity project per «Project» and «Avatar» in [unity.md](unity.md). Done when the scripts build the avatar from the exported file without a manual step.
 6. Copy the project, put [AvatarProbe.cs](AvatarProbe.cs) into the copy, and run `Check`, `View`, `Crouch`, `Sit`, and `Walk` as its header says. Then go through «Checks» in unity.md. Done when none of the five reports an ERROR, no WARNING is left unexplained, the red line in `eyes.png` crosses the middle of the pupils, and every state of the controllers has been played, for each outfit with and without its coat, and with each hairstyle.
 7. Ask for approval of the upload, then follow «Upload» in unity.md. Done when the values on the server match the brief.
@@ -52,18 +52,18 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
 
    | The user sees | Likely cause | Check |
    |---|---|---|
-   | The body trembles while standing still | A PhysBone whose root is a human bone | `Check` |
-   | On crouching the camera drops, but the body stays up | The same, or a constraint that holds the hips | `Crouch` |
+   | The body trembles while standing still, or stays up on crouching although the camera drops | A PhysBone whose root is a human bone, or, only on crouching, a constraint that holds the hips | `Check` and `Crouch` |
    | Clothes are see-through when looking down | The view position is too far forward, so the camera enters the clothes | `View` with several candidates |
    | The camera is higher or lower than the eyes | The view position was raised or lowered to avoid the row above | `eyes.png` of `View` |
    | A hem, strap, or hair stays pushed back while walking | A PhysBone that takes the walk through the world as movement | `Walk`, the angles |
    | A strap or hair vanishes into the chest or the clothes while walking or running | The row above, or no collider at a height that it passes | `Walk`, the percent buried |
    | On a chair the hips cave in at the front, or the trousers fold like a wedge | Weights of the thigh that reach far above the hip joint | `Sit`; then «Weights» in rig.md |
+   | With the legs apart, the trousers become a flat band between them, or a walking thigh looks thin above a bulging knee at 45 degrees | Weights at the crotch: they change legs within a few centimeters, or they hold the front of the thigh back | `check_rig.py --thighs` for the band, pictures for the thigh; then «Between The Legs» in rig.md |
    | A ponytail bends over the shoulder, or a short lock does not move at all | A PhysBone on the wrong joint, or one without an endpoint | «Avatar» in unity.md |
    | Dark patches flicker in the hair while running or turning | An inner layer of hair swings through the outer one | «Another Hairstyle» in wardrobe.md |
    | Trousers come through the coat, or an inner layer through the outer one | The layers do not follow the same bone, or a collider is missing | `Walk` with `-out` |
    | Lashes break up or vanish while the eyes close | Points that go under the skin on the way | `check_rig.py`, then «Checks» in expressions.md |
-   | A dark patch, a scrap, or a hole when the coat is off | Baked or reduced for the state with the coat | «Divide By What Is Visible Together» in wardrobe.md |
+   | With the coat off, the top is another one, or it has a dark patch, a scrap, or a hole | A second or shortened top below the coat, or one that was baked or reduced for the state with the coat | «Join The Pieces» and «Divide By What Is Visible Together» in wardrobe.md |
    | The hands look small or the fingers short | At rest too: the palm is too wide in the mesh. Only in a picture: the camera | Step 3 below for the mesh; for a picture the skill `character-thumbnail-make`, if the catalog lists it |
    | The avatar loads slowly | Texture formats that the bundle cannot compress | «Download Size» in wardrobe.md |
    | A gap in the fist, or the thumb looks wrong | Bends set by eye, or a thumb that was not turned at rest | «Hands» in rig.md |

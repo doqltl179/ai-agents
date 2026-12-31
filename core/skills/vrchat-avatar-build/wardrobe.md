@@ -10,8 +10,17 @@ For a second outfit or hairstyle, a coat that comes off, or a file that has beco
 ## Divide By What Is Visible Together
 - One mesh for the face, one for body and hair, and for each outfit one for the base and one for the coat. With a second hairstyle, each hairstyle becomes a mesh of its own. An object is then switched as a whole.
 - An inner layer that two outfits share stays one mesh, with a material or a shape key for each outfit.
+- The top below a coat stays the whole top, per «Join The Pieces» below. A cut-down one for the coat and another one without it do not match, and the user sees that.
 - Under a tight sleeve, make the arm thinner with a shape key that is on while the sleeve is worn, instead of cutting it away. A cut arm shows when the coat comes off.
 - Taking the coat off shows what nobody has seen before. Look at the outfit without it from all sides, at rest and in the test poses: shadow of the coat baked into the shirt, cloth that was reduced because it was hidden, scraps, an open back of a collar. Bake it again without the coat.
+
+## Join The Pieces
+For an outfit made of whole pieces (top, bottom, coat, shoes, accents). Keep the file with the whole pieces.
+1. Join top, bottom, shoes, and accents into the base. The coat stays a mesh of its own.
+2. Remove only what no state shows: skin below the clothes, the part of the top inside the trousers. Move the part of the top that only the coat hides a little inwards instead, and give the base a shape key, on while the coat is off, that brings each point back to its place. Compare that state with the whole top.
+3. To find what the coat hides, cast rays from each point of the top in many directions at rest, and let the sleeves and trousers of the outfit itself hide things too. Without them, points on the inside of the arm counted as visible, stayed outside, and came through the coat at the armpit. Within about 5 cm of a visible point, let the movement fade to nothing.
+4. Below a pocket or flap that lies on the cloth, leave 2 cm of cloth inside its edge. Cut closer, the inside of the trousers showed as a light strip on a chair.
+5. Count what comes through in the poses in pixels: render the coat and the top in two flat colors, in all test poses and from eight directions. Distances between the layers named places that nobody can see and missed others.
 
 ## Order
 - Model and paint the outfit on the approved, unrigged body with steps 6 and 8 to 10 of the skill `character-model-build` if the catalog lists it; otherwise follow «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md) for this part. Its verdicts of the user, first in gray and then painted, count here too.

@@ -34,7 +34,7 @@ Distances are in the unit of [head-and-face.md](head-and-face.md), which also ho
 - The head does not grow with the body: 7.7 heads, counted by compare_proportions.py, beside 6.6 of the woman.
 - The neck may be longer than hers: 6.5% of the height from the chin to the shoulder joints. Its front runs down in one direction from the chin to the collarbone. An Adam's apple and neck muscles modeled as bumps looked wrong at 32 degrees.
 - Muscles are broad, shallow forms that run into each other. A belly stamped with squares and legs like tubes were rejected.
-- Give the hands and feet a man's thickness, per «Body» in [body-and-clothes.md](body-and-clothes.md).
+- Give the hands and feet a man's thickness, per «Shape» in [body.md](body.md).
 
 ## Hair
 - Locks that hang beside the cheeks down to the mouth or jaw make the face feminine. End them between the tip of the nose and the ear lobe, flat against the skin.

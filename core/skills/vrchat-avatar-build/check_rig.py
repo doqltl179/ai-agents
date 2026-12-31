@@ -1,6 +1,6 @@
 """Count the faults of a rigged character that show only when it moves, or only after the export. Runs on the CPU and saves nothing.
 
-    blender -b --factory-startup -P check_rig.py -- MODEL.blend [--max-triangles 70000] [--key NAME ...] [--json REPORT.json]
+    blender -b --factory-startup -P check_rig.py -- MODEL.blend [--thighs LEFT RIGHT] [--max-triangles 70000] [--key NAME ...] [--json REPORT.json]
 
 It reads every mesh of the open scene, hidden ones included, as it is stored, without its modifiers. So run it on the file
 that is exported, with all modifiers but the armature applied. --key names a shape key that the avatar needs, such as the
@@ -11,6 +11,11 @@ Each shape key is also looked at halfway, from the front (-Y) and from 25 to 35 
 point of a lash or a tooth that shows at 0 % and at 100 % must not go under the skin on the way. Shape keys with the same
 name move together on all meshes. Only small parts that are not connected with the skin are looked at, so lashes that were
 extruded from the lid are not.
+
+--thighs names the bones of the two thighs. The legs then go apart, walk, run, and sit down on a chair, with the
+constraints of helper bones, and the area is measured that stretches to more than 3 times its length. Trousers whose
+weights jump from one leg to the other become a flat band between the legs. The figure has to stand upright and look
+towards -Y. The check does not see cloth that is pressed together, folds, or caves in, so look at these poses as well.
 
 An ERROR has to be fixed. A WARNING can be intended, so look at the place it names. The exit code is 0 without an ERROR, 1
 with one, and 2 when the check itself failed.
@@ -36,11 +41,16 @@ VIEWS = ((0, 0), (35, 0), (-35, 0), (0, 25), (0, -25))   # degrees to the side a
 SKIN = .25   # share of the surface that the visemes, or else a usual shape key, move, from which on a connected piece counts as skin and not as a part on it
 COVER = .02   # meters in front of a point in which skin hides it
 SUNK = 5   # points of one shape key that may go under the skin halfway
+LEGS = {"legs 20 apart": ((0, 20), (0, 20)), "legs 45 apart": ((0, 45), (0, 45)), "one leg 45 out": ((0, 45), (0, 5)), "walk": ((28, 0), (-32, 0)),
+        "run": ((70, 0), (-20, 0)), "chair": ((86, 0), (86, 0)), "chair, legs apart": ((86, 32), (86, 32))}   # degrees that each thigh turns forward and outwards
+STRETCHED = 3   # times the length at rest, from which on cloth counts as stretched
+STRETCHED_AREA = 10   # square centimeters at rest of one material that may be stretched: trousers that looked right had 3 and less, rejected ones 61 and more
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="check_rig.py")
     parser.add_argument("model")
+    parser.add_argument("--thighs", nargs=2, metavar=("LEFT", "RIGHT"))
     parser.add_argument("--max-triangles", type=int, default=70000)
     parser.add_argument("--key", action="append", default=[], metavar="NAME", dest="keys")
     parser.add_argument("--json", dest="report")
@@ -102,13 +112,24 @@ def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str],
     if sunk:
         places = "; ".join(f"{k['name']} {k['points']} near {k['at']}" for k in sunk[:6]) + (f"; and {len(sunk) - 6} more" if len(sunk) > 6 else "")
         warnings.append(f"points that show at both ends of a shape key but go under the skin halfway, so a line breaks while the face moves; look at 25, 50, and 75 %: {places}")
+    legs = report["legs"]
+    if legs is None:
+        warnings.append("the legs were not moved; name the bones of the two thighs with --thighs to see whether cloth stretches between them")
+    elif legs["missing"]:
+        errors.append(f"--thighs: no such bone in the one armature: {', '.join(legs['missing'])}")
+    else:
+        worst = {}
+        for s in sorted(legs["stretched"], key=lambda s: s["area"]):
+            worst[s["name"]] = s
+        for s in (s for s in reversed(worst.values()) if s["area"] > STRETCHED_AREA):
+            warnings.append(f"{s['name']}: {s['area']:.0f} square centimeters stretch to more than {STRETCHED} times their length in the pose \"{s['pose']}\", {s['times']:.0f} times near {s['at']}; see «Between The Legs» in rig.md")
     left_on = [f"{o['name']} {k['name']} {k['value']}" for o in objects for k in o["keys"] if k["value"]]
     if left_on:
         warnings.append(f"shape keys that are left switched on: {', '.join(left_on)}")
     return errors, warnings
 
 
-def collect(path: str) -> dict:
+def collect(path: str, thighs: list[str] | None = None) -> dict:
     """Open the model in Blender and count."""
     import os
 
@@ -119,6 +140,7 @@ def collect(path: str) -> dict:
     borders = []
     return {"model": os.path.basename(path), "armatures": [a.name_full for a in armatures], "bones": sum(len(a.data.bones) for a in armatures),
             "posed": [a.name_full for a in armatures if posed(a)], "objects": [measure(o, borders) for o in meshes], "seams": seams(borders), "halfway": measure_halfway(meshes),
+            "legs": measure_legs(meshes, armatures, thighs) if thighs else None,
             "scaled": {o.name_full: scale for o in armatures + meshes if (scale := unapplied_scale(o))},
             "not_meshes": [o.name_full for o in scene if o.type in SHAPES or o.instance_type != "NONE"],
             "missing_libraries": [library.filepath for library in bpy.data.libraries if library.is_missing]}
@@ -137,14 +159,19 @@ def unapplied_scale(obj) -> tuple[float, ...] | None:
     return scale if any(abs(v - 1) > 1e-3 for v in scale) else None
 
 
-def measure(obj, borders: list) -> dict:
-    """The counts of one mesh. Adds the vertices of its open borders, with their weights, to `borders`."""
+def carrier(obj) -> tuple[object | None, bool]:
+    """The armature that moves an object, and whether it does so through weights."""
     import bpy
     tied_by = next((m for m in obj.modifiers if m.type == "ARMATURE" and m.object), None)
     armature = tied_by.object if tied_by else obj.parent if obj.parent and obj.parent.type == "ARMATURE" else None
     if armature and armature.name_full not in {o.name_full for o in bpy.context.scene.objects}:
         tied_by = armature = None   # the export writes only what is in the scene
-    skinned = tied_by is not None or (armature is not None and obj.parent_type == "ARMATURE")
+    return armature, tied_by is not None or (armature is not None and obj.parent_type == "ARMATURE")
+
+
+def measure(obj, borders: list) -> dict:
+    """The counts of one mesh. Adds the vertices of its open borders, with their weights, to `borders`."""
+    armature, skinned = carrier(obj)
     info = {"name": obj.name_full, "tied": skinned or (armature is not None and obj.parent_type == "BONE"), "unweighted": 0, "unweighted_at": None,
             "over_4_bones": 0, "triangles": sum(len(p.vertices) - 2 for p in obj.data.polygons), "keys": measure_keys(obj),
             "materials": len({p.material_index for p in obj.data.polygons}), "modifiers": [m.name for m in obj.modifiers if m.type != "ARMATURE"]}
@@ -295,6 +322,80 @@ def measure_halfway(objects: list) -> dict:
     return {"tested": int(tested.sum()), "keys": found}
 
 
+def stretch(rest, moved, triangles):
+    """For each triangle, how many times its length at rest it is long in the direction in which it stretches most. A triangle without an area gets 1."""
+    import numpy as np
+    first, second = rest[triangles[:, 1]] - rest[triangles[:, 0]], rest[triangles[:, 2]] - rest[triangles[:, 0]]
+    length = np.linalg.norm(first, axis=1)
+    normal = np.cross(first, second)
+    wide = np.linalg.norm(normal, axis=1) > 1e-10
+    along = first[wide] / length[wide, None]
+    across = np.cross(normal[wide], along)
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    second = second[wide]
+    flat = np.stack([np.stack([length[wide], (second * along).sum(1)], -1), np.stack([0 * length[wide], (second * across).sum(1)], -1)], 1)
+    sides = np.stack([moved[triangles[wide, 1]] - moved[triangles[wide, 0]], moved[triangles[wide, 2]] - moved[triangles[wide, 0]]], -1)
+    found = np.ones(len(triangles))
+    found[wide] = np.linalg.svd(sides @ np.linalg.inv(flat), compute_uv=False)[:, 0]
+    return found
+
+
+def measure_legs(objects: list, armatures: list, thighs: list[str]) -> dict:
+    """For each pose of LEGS and each material, the area that stretches to more than STRETCHED times its length."""
+    from math import radians
+
+    import bpy
+    import numpy as np
+    from mathutils import Matrix
+    armature = armatures[0] if len(armatures) == 1 else None
+    missing = [name for name in thighs if not armature or name not in armature.pose.bones]
+    if missing or not objects:
+        return {"missing": missing, "stretched": []}
+    armature.data.pose_position, armature.hide_viewport = "POSE", False
+    bones, world, parts = [b for b in armature.pose.bones if b.bone.use_deform], np.array(armature.matrix_world), []
+    number = {b.name: i for i, b in enumerate(bones)}
+    for obj in (o for o in objects if carrier(o) == (armature, True)):
+        mesh, own = obj.data, np.array(obj.matrix_world)
+        mesh.calc_loop_triangles()
+        points, triangles, slots = np.empty(3 * len(mesh.vertices)), np.empty(3 * len(mesh.loop_triangles), int), np.empty(len(mesh.loop_triangles), int)
+        mesh.vertices.foreach_get("co", points)
+        mesh.loop_triangles.foreach_get("vertices", triangles)
+        mesh.loop_triangles.foreach_get("material_index", slots)
+        names = {g.index: number[g.name] for g in obj.vertex_groups if g.name in number}
+        shares = np.array([(v.index, names[g.group], g.weight) for v in mesh.vertices for g in v.groups if g.group in names and g.weight > 0]).reshape(-1, 3)
+        points = points.reshape(-1, 3) @ own[:3, :3].T + own[:3, 3]
+        triangles = triangles.reshape(-1, 3)
+        sides = points[triangles[:, 1]] - points[triangles[:, 0]], points[triangles[:, 2]] - points[triangles[:, 0]]
+        parts.append((obj, points, triangles, slots, shares, np.linalg.norm(np.cross(*sides), axis=1) / 2 * 1e4))
+    found = []
+    for pose, turns in LEGS.items():
+        for bone in armature.pose.bones:
+            bone.matrix_basis = Matrix()
+        for name, (forward, out) in zip(thighs, turns):
+            bone = armature.pose.bones[name]
+            joint = armature.matrix_world @ bone.bone.head_local
+            side = 1 if joint.x > 0 else -1
+            # With the thigh lifted, going out is a turn around the upright axis.
+            turn = (Matrix.Rotation(radians(out * side), 4, "Z") if forward > 45 else Matrix.Rotation(radians(-out * side), 4, "Y")) @ Matrix.Rotation(radians(-forward), 4, "X")
+            bpy.context.view_layer.update()
+            bone.matrix = armature.matrix_world.inverted() @ Matrix.Translation(joint) @ turn @ Matrix.Translation(-joint) @ armature.matrix_world @ bone.bone.matrix_local
+        bpy.context.view_layer.update()
+        moves = np.array([world @ np.array(b.matrix @ b.bone.matrix_local.inverted()) @ np.linalg.inv(world) for b in bones])
+        for obj, points, triangles, slots, shares, area in parts:
+            vertex, bone, share = shares[:, 0].astype(int), shares[:, 1].astype(int), shares[:, 2:]
+            moved, total = np.zeros_like(points), np.full((len(points), 1), 1e-9)
+            np.add.at(moved, vertex, share * (np.einsum("nij,nj->ni", moves[bone][:, :3, :3], points[vertex]) + moves[bone][:, :3, 3]))
+            np.add.at(total, vertex, share)
+            longer = stretch(points, np.where(total > 1e-6, moved / total, points), triangles)   # a vertex without a bone stays; judge() reports it
+            for slot in np.unique(slots[longer > STRETCHED]):
+                faces = np.nonzero((slots == slot) & (longer > STRETCHED))[0]
+                material = obj.material_slots[slot].name if slot < len(obj.material_slots) else ""
+                worst = faces[(area[faces] * longer[faces]).argmax()]   # not the longest: a tiny face at a buckle can be drawn out 50 times unseen
+                found.append({"name": f"{obj.name_full}, {material}" if material else obj.name_full, "pose": pose, "area": round(float(area[faces].sum()), 1),
+                              "times": round(float(longer[worst]), 1), "at": place(points[triangles[worst]].mean(axis=0).tolist())})
+    return {"missing": [], "stretched": found}
+
+
 def seams(borders: list) -> list[dict]:
     """Places where the open borders of two parts touch, but the parts would move apart."""
     from mathutils import kdtree
@@ -321,7 +422,7 @@ def place(co) -> tuple[float, ...]:
 
 def main() -> int:
     args = parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    report = collect(args.model)
+    report = collect(args.model, args.thighs)
     errors, warnings = judge(report, args.max_triangles, args.keys)
     objects = report["objects"]
     print(f"CHECK {report['model']}: {len(objects)} meshes, {sum(o['triangles'] for o in objects)} triangles, limit {args.max_triangles}, "
