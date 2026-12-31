@@ -1747,6 +1747,28 @@ class InstallTests(unittest.TestCase):
             self.assertIn("kept hand-written file .claude/skills/demo/skill.md", run(self.script, "sync", cwd=self.project).stdout)
             self.assertEqual((rendered / "skill.md").read_bytes(), b"# Old copy\n")
 
+    def test_a_skill_md_in_a_subfolder_renders_with_its_own_content(self) -> None:
+        self.install("claude")
+        skill = self.add_demo_skill("demo")
+        rendered = self.project / ".claude" / "skills" / "demo"
+        template = '---\nname: my-skill\ndescription: "What it does."\n---\n\n# My Skill\n\n- See [the notes](../notes.md).\n'
+        (skill / "templates").mkdir()
+        (skill / "templates" / "SKILL.md").write_text(template, encoding="utf-8")
+        for before in ("no file", "the file of an older version"):
+            with self.subTest(before):
+                if before != "no file":   # Up to 3.0.0, `sync` wrote the skill's own SKILL.md there, with the mark.
+                    shutil.copy(rendered / "SKILL.md", rendered / "templates" / "SKILL.md")
+                for command in ("sync", "check", "sync"):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertNotIn("warning: ", result.stdout)
+                self.assertEqual((rendered / "templates" / "SKILL.md").read_text(encoding="utf-8"), template)
+                self.assertIn(agentkit.GEN_MARK, (rendered / "SKILL.md").read_text(encoding="utf-8"))
+        shutil.copy(rendered / "SKILL.md", rendered / "templates" / "SKILL.md")
+        shutil.rmtree(skill / "templates")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.assertFalse((rendered / "templates").exists())
+
     def test_a_skill_md_in_a_subfolder_whose_letter_case_changes_is_not_taken_for_hand_written(self) -> None:
         self.install("claude")
         templates = self.add_demo_skill("demo") / "templates"
