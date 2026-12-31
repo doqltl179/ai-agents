@@ -1,7 +1,7 @@
 """Render small views of a character model, one after the other, onto one picture. Saves nothing in the model.
 
     blender -b --factory-startup -P render_views.py -- MODEL.blend OUT.png [--frame X,Y,Z,HEIGHT]
-        [--views 0,35,65,90,180,-65,0:20,0:-20] [--clay | --stripes] [--light -39:37]
+        [--views 0,35,65,90,180,-65,0:20,0:-20] [--clay | --stripes | --silhouette] [--light -39:37]
         [--hide "Hair_*" ...] [--show "Body_*" ...] [--size 420] [--samples 8] [--columns 4] [--cpu]
 
 A view is AZIMUTH or AZIMUTH:ELEVATION in degrees. 0 looks at the front, which faces -Y; 90 looks at the character's
@@ -9,9 +9,10 @@ left side (+X). --frame gives the point to look at and the height the picture sh
 picture holds everything that is visible. Use the same --frame for two versions that are to be compared.
 --clay shows the shape alone in gray, without textures, under one light from the direction --light, written like a view.
 --stripes shows it in stripes that follow where the surface points: where they bend sharply, break off, or form an
-island, the surface is uneven. --cpu renders on the CPU, for a computer whose GPU is in use; materials that work only in
-EEVEE, such as those with "Shader to RGB", then look wrong. The exit code is 0, 1 when a name fits no object or nothing
-renders, and 2 when anything else failed.
+island, the surface is uneven. --silhouette shows the outline alone in black. It keeps the materials of the model, so
+that strand ends cut out by a texture keep their shape. --cpu renders on the CPU, for a computer whose GPU is in use;
+materials that work only in EEVEE, such as those with "Shader to RGB", then look wrong. The exit code is 0, 1 when a
+name fits no object or nothing renders, and 2 when anything else failed.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     shape = parser.add_mutually_exclusive_group()
     shape.add_argument("--clay", action="store_true")
     shape.add_argument("--stripes", action="store_true")
+    shape.add_argument("--silhouette", action="store_true")
     parser.add_argument("--light", type=view, default=(-39, 37))
     parser.add_argument("--hide", action="append", default=[], metavar="PATTERN")
     parser.add_argument("--show", action="append", default=[], metavar="PATTERN")
@@ -227,6 +229,8 @@ def render_all(args: argparse.Namespace) -> None:
             picture.pixels.foreach_get(pixels)
             bpy.data.images.remove(picture)
             pixels = pixels.reshape(args.size, args.size, 4)
+            if args.silhouette:
+                pixels[..., :3] = 0
             column, row = cell(index, count, columns)
             part = sheet[row * args.size:(row + 1) * args.size, column * args.size:(column + 1) * args.size]
             part[..., :3] += (pixels[..., :3] - part[..., :3]) * pixels[..., 3:]

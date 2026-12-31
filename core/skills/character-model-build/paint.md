@@ -3,6 +3,8 @@
 ## One Style
 - Decide once how light works and use it for every object: either painted light with materials that ignore lamps, or lit materials for all. A toon face over realistic cloth is the most common reason why good parts look wrong together. `check_model.py` names the materials when the model mixes painted light, toon steps, and materials lit by the scene.
 - The style also decides how much is drawn. A stylized face with a realistically shaded nose, brow, and eye area looks half finished: keep the middle of the face nearly empty.
+- When the user cannot tell whether the face is a character or a real person, change how it is drawn, not its proportions. The causes were shade that spreads along the bridge of the nose, two nostrils, fully painted lips, an iris that shows its whole circle, apricot shade, and no outline. Draw instead a pale shade on both sides of the nose, one stronger than the other, with one short stroke below the tip, one line for the mouth, and a thin outline around skin and hair.
+- An outline made from an enlarged shell stays out while shade is baked, and needs the same cut-out as the strand ends it surrounds.
 - Compare brightness over the whole body: dark clothes must be dark. When black looks milky, look for what is added on top (gloss, rim light, a threshold for the lit side) before darkening the color.
 
 ## Partial Shading
@@ -28,7 +30,7 @@ Build the iris from large shapes: a dark upper part, light coming back from belo
 A band that follows the head, soft on its upper side and broken into points on its lower side. Place it low, about 15 degrees above the middle of the head; at 45 degrees it disappears behind the top from the front.
 
 ## Making The Textures
-- Unwrap before painting. When stains or steps appear, count overlapping UVs first ([check_model.py](check_model.py)), then look at the paint. Fingers, the area behind the ears, and strand ends overlap most often.
+- Unwrap before painting. When stains or steps appear, count overlapping UVs first ([check_model.py](check_model.py)), then look at the paint. Fingers, the area behind the ears, and strand ends overlap most often. Torn stripes come from a row of faces that spans two UV islands: look for faces far longer in the texture than their neighbors.
 - Bake on the CPU, and hide the body below clothes for it, or its shadow ends up on the cloth.
 - A mask by position needs a limit for the back too, or blush also lands behind the head. Render the bald, bare body to find such spots.
 - Painting the hair makes shape faults visible that gray did not show. Move those edges a few millimeters at most.

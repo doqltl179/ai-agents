@@ -31,8 +31,14 @@ Agree on the list with the user. A set that covers speech, eye contact, and gest
 - Angry, sad, and raised must be told apart at the size that a face has two meters away. Weak keys look like the face at rest.
 - Move the brow along the skull, not straight up, and keep it visible through or above the bangs as it is at rest.
 
+## After The Face Changed
+- Eyes or a mouth that were modeled anew need new shape keys; moving the old ones over leaves crossed lashes and torn corners. Draw only two curves per key, the edges of both lids or of both lips, and let skin, lashes, crease, teeth, and tongue follow them.
+- For a new jaw, turn it around an axis through the base of the ears, and let the movement fade out behind the jaw line. Where it stops at once, a step shows below the ear.
+- For a round mouth, bring the corners to the height of its middle.
+- After a small repair, a few millimeters of skin without new points, the keys stay valid. Check that the face at rest is the repaired one, and look at every key that opens the mouth from four sides.
+
 ## Checks
 - Make the table twice: close up without hair, to see the shape, and as in the game with hair. For a key of one side, look from that side.
 - What is right at 0 and 100 % can go under the skin in between, where a lash slides over a lid that moves at another speed. `check_rig.py` counts the points that show at both ends but not on the way. It looks only at small parts that are not connected with the skin; look at lashes that were extruded from the lid yourself. Look at the keys that it names at 25, 50, and 75 %, close up, from the front, above, below, and the side.
 - The count also takes in points that are hidden rightly for a moment, such as teeth behind a lip, so it hardly reaches zero. Compare it with the version before, and let the picture decide. It misses strands that clump together or come apart; only the picture shows those.
-- Look at the combinations that the controller will play: a smile while talking, a blink on top of closed or smiling eyes, and brows with each eye key.
+- Look at the combinations that the controller will play: a smile while talking, a blink on top of closed or smiling eyes, and brows with each eye key. A blink on top of half-closed eyes, both at 100 %, pulls the lid too far; let the controller play only one of them.

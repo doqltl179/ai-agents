@@ -4,6 +4,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+### Added
+- `character-model-build` covers male characters and the male version of a finished female one: the new page `male.md` says what to decide first, which measures of face, body, and hair were approved and rejected, what must not stay from the female version, and how to flatten clothes that were cut for breasts. The other pages gain what is true for every character: the space between the eyes, the root and bridge of the nose, chin and lid lines from the side, a face that looks neither like a character nor like a real person, hair in layers with cut ends and a measured distance to the skin, and feet that are judged before shoes cover them. `render_views.py --silhouette` shows the outline alone in black. `expressions.md` of `vrchat-avatar-build` says how to make shape keys again after the face changed, and that skill hands the change into a man over to `character-model-build`. Before, the pages described female characters only, and comparing heads at the same pupil distance hid eyes that stood too far apart. (minor)
+
 ### Changed
 - «Severity» in `review.md` rates a finding by what happens to whoever uses the change, and a finding that fits several levels gets the highest of them. Wrong behavior in supported use that the change adds, worsens, newly exposes, or set out to fix and leaves is at least `major`; that the exit code still reports a failure, undoing it is easy, nothing has triggered it yet, or the fix is small does not lower it. A failure reported as success is a `blocker`. Any other defect that is older than the change gets no level and is listed apart as a follow-up. Before, the table called wrong behavior a `blocker` and a likely defect `major`, but reviewers gave most confirmed defects `minor` for the reasons above and approved the change. Expect more `rework` on changes with a real defect. (minor)
 
