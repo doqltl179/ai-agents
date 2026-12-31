@@ -754,6 +754,7 @@ class Renderer:
         self.p = kit.project
         self.files: dict[str, str | bytes] = {}
         self.regions: dict[Path, dict[str, str]] = {}
+        self.skill_sources: set[str] = set()   # What the rendered skill files are made from, as project paths
 
     def src(self, path: Path) -> str:
         return rel(path, self.p)
@@ -968,6 +969,7 @@ class Renderer:
         for path in sorted(src_dir.rglob("*")):
             if not path.is_file() or LEFTOVER_RE.search(rel(path, src_dir)):
                 continue
+            self.skill_sources.add(self.src(path))
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
             if path.name == "SKILL.md":
                 fm = ["---", f"name: {name}", f"description: {yaml_str(doc.meta.get('description', ''))}", "---"]
@@ -1469,12 +1471,20 @@ def check_duplicates(kit: Kit, report: Report) -> None:
             seen.setdefault(norm, where)
 
 
+def git_files(kit: Kit, *which: str) -> list[str] | None:
+    """The project's files that `git ls-files` lists with these options, as posix paths; None without a git repository."""
+    # -z: otherwise git quotes a path with a non-ASCII or special character and writes the character as an octal escape.
+    listed = subprocess.run(["git", "ls-files", "-z", *which], cwd=kit.project, capture_output=True)
+    if listed.returncode:
+        return None
+    return [name for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
+
+
 def project_files(kit: Kit) -> list[str]:
     """Tracked and untracked, not ignored files of the project, as posix paths."""
-    # -z: otherwise git quotes a path with a non-ASCII or special character and writes the character as an octal escape.
-    listed = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard"], cwd=kit.project, capture_output=True)
-    if listed.returncode == 0:
-        return [name for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
+    listed = git_files(kit, "-co", "--exclude-standard")
+    if listed is not None:
+        return listed
     # Without git, only the folders and root files that hold instructions: walking the whole project could take long.
     surfaces = [p.removeprefix("**/") for p in INSTRUCTION_SURFACES]
     roots = [kit.project / d for d in sorted({p.split("/")[0] for p in surfaces if "/" in p})]
@@ -1511,8 +1521,41 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
     return sorted(found)
 
 
-def report_unmanaged(kit: Kit, managed: set[str], report: Report) -> None:
-    for relpath in unmanaged_instruction_files(kit, managed):
+def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """Each name in git's index that leads to a rendered file or its source but differs from that path in letter case, with
+    the command that corrects the index, and each pair of names under which git has different content for one source.
+    Where the file system ignores letter case, `git add` keeps the name a file had before."""
+    paths = set(renderer.files) | renderer.skill_sources
+    by_case = {path.casefold(): path for path in paths}
+    index = {name: entry.split()[1] for entry, _, name in (line.partition("\t") for line in git_files(kit, "-s") or [])}
+    kept = {path: path for path in paths if path in index}   # The name whose content git keeps for each path
+    commands, rivals = {}, []
+    for name in sorted(set(index) - paths):
+        path = by_case.get(name.casefold())
+        if not path or not names_one_file(kit, name, path):
+            continue
+        other = kept.setdefault(path, name)
+        # With another name in the index, `git mv` would put the content staged under this one in place of the other's.
+        commands[name] = f'git mv -f "{name}" "{path}"' if other == name else f'git rm --cached "{name}"'
+        if index[name] != index[other] and path in renderer.skill_sources:   # sync restores a rendered file, not a source.
+            rivals.append((name, other))
+    return commands, rivals
+
+
+def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
+    commands, rivals = letter_case_fixes(kit, renderer)
+    for name, other in rivals:
+        report.warn(f"git has different content under {name} and {other}, which are one file here, so that file may hold "
+                    f'either of them. Before you follow the next warning, compare `git show ":./{name}"` with '
+                    f'`git show ":./{other}"` in the project root, save the right content in the file, and run sync')
+    if commands:
+        # Which name is right only the user knows: a pull can also leave a folder under the name it had before.
+        report.warn(f"git lists {len(commands)} file(s) under a name that differs from the one here in letter case, and "
+                    "`git add` does not correct that; a clone on a file system that tells the two names apart gets git's "
+                    "name, and check can fail there. If git's names are right, rename the source files or folders to "
+                    "them and run sync. If the names here are right, run this in the project root, then `git add` the "
+                    "files and commit:" + "".join(f"\n  {command}" for command in commands.values()))
+    for relpath in unmanaged_instruction_files(kit, set(renderer.files) | set(commands)):
         effect = "tools load it alongside the kit's files"
         if relpath == "AGENTS.override.md":
             effect = "Codex reads it instead of the kit's AGENTS.md"
@@ -1864,13 +1907,24 @@ def carries_mark(relpath: str) -> bool:
     return path.suffix in MARKED_SUFFIXES and (path.name == "SKILL.md" or not in_skill)
 
 
+def names_one_file(kit: Kit, relpath: str, other: str) -> bool:
+    """Whether two project paths that differ only in letter case are one existing file, because the file system ignores it.
+    Where a folder lists both names, they are two files, also when a link joins them."""
+    if not ((kit.project / relpath).exists() and (kit.project / other).exists()):
+        return False
+    folder = kit.project
+    for part, second in zip(relpath.split("/"), other.split("/")):
+        if part != second and {part, second} <= set(os.listdir(folder)):
+            return False
+        folder /= part
+    return True
+
+
 def generated_before(kit: Kit, relpath: str, old: Iterable[str]) -> bool:
     """Whether the last sync generated the file at this path; `old` is what its manifest lists. Where the file system ignores
     letter case, that file also answers to a new name that differs from its old one only in case."""
-    path = kit.project / relpath
-    return relpath in old or any(
-        name.casefold() == relpath.casefold() and path.exists() and (kit.project / name).exists()
-        and path.samefile(kit.project / name) for name in old)
+    return relpath in old or any(name.casefold() == relpath.casefold() and names_one_file(kit, name, relpath)
+                                 for name in old)
 
 
 def hand_written(kit: Kit, relpath: str, managed: bool, content: str | bytes = b"") -> bool:
@@ -2015,7 +2069,7 @@ def cmd_sync(kit: Kit) -> int:
             write_text(path, new)
             written += 1
     print(f"sync: {len(renderer.files)} generated files, {written} written, {removed} removed")
-    report_unmanaged(kit, set(renderer.files), report)
+    report_unmanaged(kit, renderer, report)
     for msg in report.warnings:
         print(f"warning: {msg}")
     return 0
@@ -2032,7 +2086,7 @@ def cmd_check(kit: Kit) -> int:
         renderer = Renderer(kit).render()
         check_drift(kit, renderer, report)
         check_budgets(kit, report, renderer.files)
-        report_unmanaged(kit, set(renderer.files), report)
+        report_unmanaged(kit, renderer, report)
     if editorconfig_forces_bom(kit.project):
         report.warn(".editorconfig forces utf-8-bom without the agentkit section; add it per «Editor Settings» "
                     "in installation.md so editors keep agent files BOM-free")
