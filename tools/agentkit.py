@@ -1521,32 +1521,41 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
     return sorted(found)
 
 
-def letter_case_fixes(kit: Kit, relpaths: set[str]) -> dict[str, str]:
-    """Each name in git's index that leads to one of these files but differs from its path in letter case, with the command
-    that corrects the index. Where the file system ignores letter case, `git add` keeps the name a file had before."""
-    by_case = {path.casefold(): path for path in relpaths}
-    tracked = set(git_files(kit, "-c") or [])
-    fixes = {}
-    for name in sorted(tracked - relpaths):
+def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """Each name in git's index that leads to a rendered file or its source but differs from that path in letter case, with
+    the command that corrects the index, and each pair of names under which git has different content for one source.
+    Where the file system ignores letter case, `git add` keeps the name a file had before."""
+    paths = set(renderer.files) | renderer.skill_sources
+    by_case = {path.casefold(): path for path in paths}
+    index = {name: entry.split()[1] for entry, _, name in (line.partition("\t") for line in git_files(kit, "-s") or [])}
+    kept = {path: path for path in paths if path in index}   # The name whose content git keeps for each path
+    commands, rivals = {}, []
+    for name in sorted(set(index) - paths):
         path = by_case.get(name.casefold())
-        if path and names_one_file(kit, name, path):
-            # With both names in the index, `git mv` would put the content staged under the old name in place of the new one's.
-            fixes[name] = f'git rm --cached "{name}"' if path in tracked else f'git mv -f "{name}" "{path}"'
-            tracked.add(path)
-    return fixes
+        if not path or not names_one_file(kit, name, path):
+            continue
+        other = kept.setdefault(path, name)
+        # With another name in the index, `git mv` would put the content staged under this one in place of the other's.
+        commands[name] = f'git mv -f "{name}" "{path}"' if other == name else f'git rm --cached "{name}"'
+        if index[name] != index[other] and path in renderer.skill_sources:   # sync restores a rendered file, not a source.
+            rivals.append((name, other))
+    return commands, rivals
 
 
 def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
-    managed = set(renderer.files)
-    fixes = letter_case_fixes(kit, managed | renderer.skill_sources)
-    if fixes:
+    commands, rivals = letter_case_fixes(kit, renderer)
+    for name, other in rivals:
+        report.warn(f"git has different content under {name} and {other}, which are one file here, so that file may hold "
+                    f'either of them. Before you follow the next warning, compare `git show ":./{name}"` with '
+                    f'`git show ":./{other}"` in the project root and save the right content in the file')
+    if commands:
         # Which name is right only the user knows: a pull can also leave a folder under the name it had before.
-        report.warn(f"git lists {len(fixes)} file(s) under a name that differs from the one here in letter case, and "
+        report.warn(f"git lists {len(commands)} file(s) under a name that differs from the one here in letter case, and "
                     "`git add` does not correct that; a clone on a file system that tells the two names apart gets git's "
                     "name, and check can fail there. If git's names are right, rename the source files or folders to "
                     "them and run sync. If the names here are right, run this in the project root, then `git add` the "
-                    "files and commit:" + "".join(f"\n  {command}" for command in fixes.values()))
-    for relpath in unmanaged_instruction_files(kit, managed | set(fixes)):
+                    "files and commit:" + "".join(f"\n  {command}" for command in commands.values()))
+    for relpath in unmanaged_instruction_files(kit, set(renderer.files) | set(commands)):
         effect = "tools load it alongside the kit's files"
         if relpath == "AGENTS.override.md":
             effect = "Codex reads it instead of the kit's AGENTS.md"

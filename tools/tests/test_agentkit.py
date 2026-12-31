@@ -1525,6 +1525,7 @@ class InstallTests(unittest.TestCase):
                     self.assertEqual("  git " in result.stdout, ignores_case, result.stdout)
                 old = [f"{folder}/{path}" for folder in folders for path in self.git_names(folder)
                        if path not in ("SKILL.md", "Notes.md", "Refs/more.md")]
+                self.assertNotIn("git show", result.stdout)   # Both names, if git has both, have the same content.
                 self.assertEqual(self.run_suggested_git_commands(result.stdout), old if ignores_case else [])
                 self.git("add", "-A")
                 for folder in folders:
@@ -1546,7 +1547,14 @@ class InstallTests(unittest.TestCase):
         for name in old:
             self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
         self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "both names")
-        self.assertEqual(self.run_suggested_git_commands(run(self.script, "check", cwd=self.project).stdout), old)
+        # A new clone may hold either content. `sync` writes the rendered file again, but nothing restores the source.
+        out = run(self.script, "check", cwd=self.project).stdout
+        for name in old:
+            other = f"{name.rpartition('/')[0]}/notes.md"
+            self.assertEqual(f'compare `git show ":./{name}"` with `git show ":./{other}"`' in out.partition("\n  git ")[0],
+                             name.startswith(".ai/"), out)
+            self.assertEqual([self.git("show", f":./{path}") for path in (name, other)], ["old\n", "one\n"])
+        self.assertEqual(self.run_suggested_git_commands(out), old)
         for folder in (".ai/project/skills/demo", ".claude/skills/demo"):
             self.assertEqual(self.git_names(folder), ["SKILL.md", "notes.md", "refs/more.md"])
             self.assertEqual(self.git("show", f":{folder}/notes.md"), "one\n")
