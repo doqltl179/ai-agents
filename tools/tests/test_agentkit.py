@@ -1650,7 +1650,8 @@ class InstallTests(unittest.TestCase):
         self.git("add", "-A")
         right = self.git_names(".ai/project")
         names = {"wiki/guide/README.md": "Readme.md", "wiki/README.md": "Readme.md", "wiki/rules": "Rules", "wiki": "Wiki",
-                 "skills": "Skills", "agents": "Agents", "lessons.md": "Lessons.md", "profile.toml": "Profile.toml"}
+                 "skills/demo/SKILL.md": "skill.md", "skills": "Skills", "agents": "Agents", "lessons.md": "Lessons.md",
+                 "profile.toml": "Profile.toml"}
         for path, name in names.items():
             (overlay / path).rename((overlay / path).with_name(name))
         notes = overlay / "Skills" / "demo" / "notes.md"
@@ -1672,6 +1673,79 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.git_names(".ai/project"), right)
         self.assertIn("(rules/api.md)", (overlay / "wiki" / "README.md").read_text(encoding="utf-8"))
         self.assertNotIn("warning: ", run(self.script, "check", cwd=self.project).stdout)
+
+    def test_a_skill_source_in_another_letter_case_than_skill_md_is_reported_and_never_renders_under_that_name(self) -> None:
+        self.install("claude")
+        ignores_case = (self.project / "agents.md").exists()
+        overlay = self.project / ".ai" / "project"
+        skill = self.add_demo_skill("demo")
+        with (overlay / "profile.toml").open("a", encoding="utf-8") as profile:
+            profile.write('\n[skills]\nenabled = ["*", "demo"]\n')
+        (skill / "SKILL.md").rename(skill / "skill.md")
+        (overlay / "lessons.md").rename(overlay / "Lessons.md")
+        rendered = self.project / ".claude" / "skills" / "demo"
+        for command in ("sync", "check"):
+            with self.subTest(command):
+                result = run(self.script, command, cwd=self.project)
+                # Where letter case counts, agentkit does not find the skill, and the profile names one that is unknown.
+                self.assertEqual(result.returncode, 0 if ignores_case else 1, result.stdout + result.stderr)
+                self.assertEqual("unknown name 'demo'" in result.stdout, not ignores_case, result.stdout)
+                self.assertEqual(result.stdout.count("warning: "), 2, result.stdout)
+                self.assertIn("warning: rename .ai/project/skills/demo/skill.md to SKILL.md ", result.stdout)
+                self.assertIn("warning: rename .ai/project/Lessons.md to lessons.md ", result.stdout)
+        before = {path.name: path.read_bytes() for path in rendered.glob("*.md")}
+        self.assertEqual(sorted(before), ["SKILL.md", "notes.md"] if ignores_case else [])
+        (skill / "skill.md").rename(skill / "SKILL.md")
+        (overlay / "Lessons.md").rename(overlay / "lessons.md")
+        for command in ("sync", "check"):
+            result = run(self.script, command, cwd=self.project)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("warning: ", result.stdout)
+        after = {path.name: path.read_bytes() for path in rendered.glob("*.md")}
+        self.assertEqual(sorted(after), ["SKILL.md", "notes.md"])
+        self.assertIn(agentkit.GEN_MARK.encode(), after["SKILL.md"])
+        if ignores_case:
+            self.assertEqual(after, before)   # The name on disk changes nothing in what a clone gets.
+        else:   # Beside SKILL.md, a file with the other name is a supporting file.
+            (skill / "skill.md").write_bytes(b"one\n")
+            self.assertNotIn("warning: ", run(self.script, "sync", cwd=self.project).stdout)
+            self.assertEqual((rendered / "skill.md").read_bytes(), b"one\n")
+        # A skill of the kit is reported too, and git, which has the right name, gets no command that replaces it.
+        self.git("add", "-A")
+        kit_skill = self.project / ".ai" / "kit" / "core" / "skills" / "translate" / "SKILL.md"
+        kit_skill.rename(kit_skill.with_name("skill.md"))
+        result = run(self.script, "sync", cwd=self.project)
+        self.assertIn("warning: rename .ai/kit/core/skills/translate/skill.md to SKILL.md ", result.stdout)
+        self.assertNotIn("  git ", result.stdout)
+
+    def test_sync_replaces_the_copy_of_a_skill_md_that_an_older_version_rendered_under_another_letter_case(self) -> None:
+        """Up to 3.0.0, `sync` took a source `skill.md` for a supporting file and copied it without the mark."""
+        self.install("claude")
+        skill = self.add_demo_skill("demo")
+        rendered = self.project / ".claude" / "skills" / "demo"
+        manifest = self.project / ".ai" / "generated" / "manifest.json"
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        now = {path.name: path.read_bytes() for path in rendered.glob("*.md")}
+
+        def render_as_before() -> None:
+            (rendered / "SKILL.md").unlink()
+            (rendered / "skill.md").write_bytes(b"# Old copy\n")
+            text = manifest.read_text(encoding="utf-8")
+            manifest.write_text(text.replace("demo/SKILL.md", "demo/skill.md"), encoding="utf-8")
+
+        render_as_before()
+        self.assertNotIn("hand-written", run(self.script, "check", cwd=self.project).stdout)
+        for command in ("sync", "check"):
+            result = run(self.script, command, cwd=self.project)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("hand-written", result.stdout)
+        self.assertEqual({path.name: path.read_bytes() for path in rendered.glob("*.md")}, now)
+        # Without the source, nothing tells such a copy from a SKILL.md that the user wrote in its place.
+        render_as_before()
+        shutil.rmtree(skill)
+        if (rendered / "SKILL.md").exists():
+            self.assertIn("kept hand-written file .claude/skills/demo/skill.md", run(self.script, "sync", cwd=self.project).stdout)
+            self.assertEqual((rendered / "skill.md").read_bytes(), b"# Old copy\n")
 
     def add_guide(self, *links: str) -> Path:
         """A folder in the project wiki with a page that holds these links, another page, and an image."""

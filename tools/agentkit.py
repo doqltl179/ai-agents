@@ -153,7 +153,8 @@ GITATTRIBUTES_LINES = [f"{glob} text=auto eol=lf" for glob in AGENT_FILE_GLOBS]
 # so a changed default never changes a project's branches, hosting, or doc paths («Profile» in project-overlay.md).
 EXPLICIT_SECTIONS = ("policy", "hosting", "docs")
 # Paths in the overlay whose last name agentkit itself looks for, in this spelling; the project chooses the other names.
-OVERLAY_NAMES = ["agents", "skills", "wiki", "wiki/**/README.md", "wiki/rules", "lessons.md", "profile.toml"]
+# The one of a skill's main file holds for the kit's own skills too.
+OVERLAY_NAMES = ["agents", "skills", "skills/*/SKILL.md", "wiki", "wiki/**/README.md", "wiki/rules", "lessons.md", "profile.toml"]
 GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; install never copies it (see overlay_templates).
 # `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
 # `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
@@ -435,6 +436,11 @@ def parse_table(path: Path, name: str) -> list[list[str]]:
     return rows[1:]  # drop header
 
 
+def skill_files(root: Path) -> Iterable[Path]:
+    """The main file of each skill in this folder. Always as SKILL.md: a search for it can also return the name on disk."""
+    return (folder / "SKILL.md" for folder in root.glob("*") if (folder / "SKILL.md").is_file())
+
+
 class Kit:
     """Everything loaded from the kit and one project overlay."""
 
@@ -458,7 +464,7 @@ class Kit:
         self.profile = self._load_profile()
         self.duplicates: list[tuple[str, Doc, Doc]] = []  # The kind, the doc left out, the doc that has the name
         self.agents = self._load_named("agent", (CORE / "agents").glob("*/*.md"), (self.overlay / "agents").glob("*.md"))
-        self.skills = self._load_named("skill", (CORE / "skills").glob("*/SKILL.md"), (self.overlay / "skills").glob("*/SKILL.md"))
+        self.skills = self._load_named("skill", skill_files(CORE / "skills"), skill_files(self.overlay / "skills"))
         self.stacks = self._load_named("stack", (CORE / "stacks").glob("*/*.md"))
         self.pages = [self._doc("page", p, "core") for p in [CORE / "START.md", *sorted((CORE / "wiki").rglob("*.md"))]] \
             + [self._doc("page", p, "project") for p in sorted((self.overlay / "wiki").rglob("*.md"))]
@@ -967,9 +973,12 @@ class Renderer:
         doc = self.kit.skills[name]
         src_dir = doc.path.parent
         dest_dir = self.p / root / name
+        misspelled = "SKILL.md" not in os.listdir(src_dir)   # Found all the same: the file system ignores letter case.
         for path in sorted(src_dir.rglob("*")):
             if not path.is_file() or LEFTOVER_RE.search(rel(path, src_dir)):
                 continue
+            if misspelled and rel(path, src_dir).casefold() == "skill.md":
+                path = doc.path
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
             if path.name == "SKILL.md":
                 fm = ["---", f"name: {name}", f"description: {yaml_str(doc.meta.get('description', ''))}", "---"]
@@ -1143,6 +1152,10 @@ def apply_regions(text: str, regions: dict[str, str]) -> str:
 
 def validate(kit: Kit, report: Report) -> None:
     load_manifest(kit, report)
+    # Here, since a name that is not found can also be the cause of an error below, such as an unknown skill.
+    for path, name in misspelled_names(kit).items():
+        report.warn(f"rename {path} to {name} and run sync: agentkit looks for that spelling, and finds this one only "
+                    "where the file system ignores letter case; elsewhere it is left out, and check can fail")
     for kind, doc, first in kit.duplicates:
         what = "stack pack id" if kind == "stack" else f"{kind} name"
         report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
@@ -1410,7 +1423,7 @@ def authored_markdown(kit: Kit) -> list[Path]:
 
 def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str]) -> str:
     """`link`, which leads from `page` to an existing file or folder, with each name in the letter case it has on disk.
-    A name that agentkit looks for stays when only the disk has it wrong: report_unmanaged says to rename that one."""
+    A name that agentkit looks for stays when only the disk has it wrong: `validate` says to rename that one."""
     folder, names = page.parent, []
     for name in link.split("/"):
         on_disk = name
@@ -1452,7 +1465,7 @@ def link_is_in_git(kit: Kit, page: Path, link: str, in_git: set[str]) -> bool:
 
 
 def check_links(kit: Kit, report: Report) -> None:
-    misspelled = misspelled_overlay_names(kit)
+    misspelled = misspelled_names(kit)
     in_git: set[str] = set()
     for path in authored_markdown(kit):
         fence = False
@@ -1575,13 +1588,14 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
     return sorted(found)
 
 
-def misspelled_overlay_names(kit: Kit) -> dict[str, str]:
-    """Each file or folder in the overlay that agentkit finds only because the file system ignores letter case, with the
-    name that it looks for."""
+def misspelled_names(kit: Kit) -> dict[str, str]:
+    """Each file or folder in the overlay, and each main file of a kit skill, whose name differs only in letter case from the
+    one that agentkit looks for, with that name. One that has the right name beside it is another file and is left out."""
     patterns = [(glob_re(path.lower()), path.rpartition("/")[2]) for path in OVERLAY_NAMES]
-    return {rel(path, kit.project): name for path in sorted(kit.overlay.rglob("*")) for pattern, name in patterns
-            if path.name != name and pattern.match(rel(path, kit.overlay).lower())
-            and names_one_file(kit, rel(path, kit.project), rel(path.with_name(name), kit.project))}
+    return {rel(path, kit.project): name
+            for root, paths in ((CORE, (CORE / "skills").glob("*/*")), (kit.overlay, kit.overlay.rglob("*")))
+            for path in sorted(paths) for pattern, name in patterns
+            if path.name != name and pattern.match(rel(path, root).lower()) and name not in os.listdir(path.parent)}
 
 
 def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], list[tuple[str, str]]]:
@@ -1609,13 +1623,9 @@ def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], lis
 
 
 def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
-    misspelled = misspelled_overlay_names(kit)
-    for path, name in misspelled.items():
-        report.warn(f"rename {path} to {name} and run sync: agentkit looks for that spelling, and finds this one only "
-                    "because the file system here ignores letter case; in a clone on another one, check can fail")
     commands, rivals = letter_case_fixes(kit, renderer)
     managed = set(renderer.files) | set(commands)
-    if misspelled:   # The commands take the names on disk as right, so they wait until these are.
+    if misspelled_names(kit):   # The commands take the names on disk as right, so they wait until these are.
         commands, rivals = {}, []
     for name, other in rivals:
         report.warn(f"git has different content under {name} and {other}, which are one file here, so that file may hold "
@@ -1725,7 +1735,7 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
         if not path.exists():
             report.error(f"generated file missing: {relpath} (run sync)")
             continue
-        if hand_written(kit, relpath, generated_before(kit, relpath, old), content):
+        if hand_written(kit, relpath, generated_name(kit, relpath, old), content):
             report.error(f"hand-written file at a generated path: {relpath} (sync refuses to overwrite it; move its "
                          "unique content into .ai/project/, delete it, and run sync)" + manifest_note(kit, relpath))
             continue
@@ -1734,7 +1744,7 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
             report.error(f"generated file out of date: {relpath} (run sync)")
     for relpath in old:
         if relpath not in renderer.files and (kit.project / relpath).exists():
-            if kept_when_stale(kit, relpath):
+            if kept_when_stale(kit, relpath, renderer.files):
                 report.error(f"hand-written file still listed as generated: {relpath} (run sync; it keeps the file)")
             else:
                 report.error(f"stale generated file: {relpath} (run sync)")
@@ -1993,21 +2003,22 @@ def names_one_file(kit: Kit, relpath: str, other: str) -> bool:
     return True
 
 
-def generated_before(kit: Kit, relpath: str, old: Iterable[str]) -> bool:
-    """Whether the last sync generated the file at this path; `old` is what its manifest lists. Where the file system ignores
-    letter case, that file also answers to a new name that differs from its old one only in case."""
-    return relpath in old or any(name.casefold() == relpath.casefold() and names_one_file(kit, name, relpath)
-                                 for name in old)
+def generated_name(kit: Kit, relpath: str, old: Iterable[str]) -> str | None:
+    """The name under which the last sync generated the file at this path, if it did; `old` is what its manifest lists. Where
+    the file system ignores letter case, that file also answers to a new name that differs from its old one only in case."""
+    return relpath if relpath in old else next(
+        (name for name in old if name.casefold() == relpath.casefold() and names_one_file(kit, name, relpath)), None)
 
 
-def hand_written(kit: Kit, relpath: str, managed: bool, content: str | bytes = b"") -> bool:
+def hand_written(kit: Kit, relpath: str, generated: str | None, content: str | bytes = b"") -> bool:
     """Whether the file at a generated path was written by someone else, so sync must not overwrite or delete it.
 
     A file that is rendered with the mark is hand-written when the mark is missing. One that is rendered without it is
-    hand-written when the last sync did not generate this path (`managed`) and it differs from `content`, which sync
-    would write there. An empty file holds nothing to protect."""
+    hand-written when the last sync did not generate this path and it differs from `content`, which sync would write
+    there. `generated` is the name from `generated_name`: up to 3.0.0, a skill's main file was rendered without the mark
+    when its source had another letter case, such as `skill.md`. An empty file holds nothing to protect."""
     path = kit.project / relpath
-    if not path.is_file() or (managed and not carries_mark(relpath)):
+    if not path.is_file() or (generated and not carries_mark(generated)):
         return False
     current = path.read_bytes()
     if not current.strip():
@@ -2022,9 +2033,11 @@ def skill_md(relpath: str) -> str:
     return "/".join([*relpath.split("/")[:3], "SKILL.md"])
 
 
-def kept_when_stale(kit: Kit, relpath: str) -> bool:
-    """Whether sync leaves an existing file it no longer generates: hand-written, or part of a skill whose SKILL.md is."""
-    return hand_written(kit, relpath if carries_mark(relpath) else skill_md(relpath), managed=True)
+def kept_when_stale(kit: Kit, relpath: str, files: Iterable[str]) -> bool:
+    """Whether sync leaves an existing file it no longer generates: hand-written, or part of a skill whose SKILL.md is. Not
+    when that SKILL.md is among the `files` it renders: sync does not get this far while it takes one for hand-written."""
+    marked = relpath if carries_mark(relpath) else skill_md(relpath)
+    return marked not in files and hand_written(kit, marked, None)
 
 
 def is_link(path: Path) -> bool:
@@ -2043,7 +2056,7 @@ def is_empty_folder(path: Path) -> bool:
 def manifest_note(kit: Kit, relpath: str) -> str:
     """What to add when a file is called hand-written: without a manifest, a skill's file may be one sync wrote before."""
     if (kit.generated / "manifest.json").exists() or carries_mark(relpath) or not (kit.project / skill_md(relpath)).is_file() \
-            or hand_written(kit, skill_md(relpath), managed=False):
+            or hand_written(kit, skill_md(relpath), None):
         return ""
     return ("; .ai/generated/manifest.json is missing and sync wrote this skill's SKILL.md, so this file may be sync's own "
             "too: then only delete it, or restore the manifest from git")
@@ -2087,7 +2100,7 @@ def cmd_sync(kit: Kit) -> int:
     renderer = Renderer(kit).render()
     old = set(load_manifest(kit))
     blocked = [relpath for relpath, content in renderer.files.items()
-               if hand_written(kit, relpath, generated_before(kit, relpath, old), content)]
+               if hand_written(kit, relpath, generated_name(kit, relpath, old), content)]
     if blocked:
         for relpath in blocked:
             print(f"error: refusing to overwrite hand-written file {relpath}; move its unique content into "
@@ -2101,7 +2114,7 @@ def cmd_sync(kit: Kit) -> int:
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
         try:
-            if path.exists() and kept_when_stale(kit, relpath):
+            if path.exists() and kept_when_stale(kit, relpath, renderer.files):
                 print(f"kept hand-written file {relpath}, which sync no longer generates")
                 continue
             if path.exists():
