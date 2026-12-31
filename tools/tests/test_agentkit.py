@@ -1342,6 +1342,24 @@ class InstallTests(unittest.TestCase):
         self.assertEqual({path.name: path.read_bytes() for path in rendered.iterdir() if path.name != "SKILL.md"},
                          {"notes.md": b"one\n", "Notes.md": b"mine\n"})
 
+    def test_sync_does_not_remove_a_folder_that_it_writes_to_again(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "scripts" / "run.py").write_bytes(b"x = 1\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (skill / "scripts" / "run.py").rename(skill / "scripts" / "start.py")
+        # Windows does not let anyone remove the current folder of a running process, such as an open terminal.
+        with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                              cwd=rendered / "scripts"):
+            sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+        self.assertEqual([path.name for path in (rendered / "scripts").iterdir()], ["start.py"])
+
     def test_leftovers_in_a_skill_folder_are_no_skill_files(self) -> None:
         self.install("claude")
         skill = self.project / ".ai" / "project" / "skills" / "demo"

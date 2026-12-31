@@ -1955,6 +1955,8 @@ def cmd_sync(kit: Kit) -> int:
         return 2
     # Before the writes: where the file system ignores letter case, the old name of a renamed file is also its new one.
     removed = 0
+    # Folders to write to stay, the project's own included. As text: a folder whose letter case changed has to go first.
+    used = {str(parent) for relpath in renderer.files for parent in (kit.project / relpath).parents}
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
         if path.exists() and kept_when_stale(kit, relpath):
@@ -1963,7 +1965,7 @@ def cmd_sync(kit: Kit) -> int:
             path.unlink()
             removed += 1
             parent = path.parent
-            while parent != kit.project and parent.exists() and not any(parent.iterdir()):
+            while str(parent) not in used and parent.exists() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
     written = 0
