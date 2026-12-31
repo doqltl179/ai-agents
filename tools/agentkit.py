@@ -1535,6 +1535,7 @@ def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], lis
     the command that corrects the index, and each pair of names under which git has different content for one source.
     Where the file system ignores letter case, `git add` keeps the name a file had before."""
     # Every file, not only Markdown: a page can link to an image, and a link to a name that git does not have is broken.
+    # Of the kit only the skills, whose supporting files keep their names when they are rendered.
     sources = {rel(path, kit.project) for folder in (CORE / "skills", kit.overlay) for path in folder.rglob("*") if path.is_file()}
     paths = sources | set(renderer.files)
     by_case = {path.casefold(): path for path in paths}

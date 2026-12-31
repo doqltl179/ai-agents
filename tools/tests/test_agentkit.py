@@ -1649,6 +1649,8 @@ class InstallTests(unittest.TestCase):
                  "skills": "Skills", "agents": "Agents", "lessons.md": "Lessons.md", "profile.toml": "Profile.toml"}
         for path, name in names.items():
             (overlay / path).rename((overlay / path).with_name(name))
+        notes = overlay / "Skills" / "demo" / "notes.md"
+        notes.rename(notes.with_name("Notes.md"))   # Its rendered file is not called unmanaged while the git command waits.
         for git_has in ("the right names", "the names on disk"):
             for command in ("sync", "check"):
                 with self.subTest(git_has, command=command):
@@ -1660,8 +1662,8 @@ class InstallTests(unittest.TestCase):
                 self.git("rm", "-r", "-q", "-f", "--cached", ".ai/project")
                 self.git("add", "-A")
         wrong = [f".ai/project/{name}" for name in self.git_names(".ai/project")]
-        for path in names:   # Any spelling of the path leads to the file.
-            (overlay / path).rename(overlay / path)
+        for path in (*names, "skills/demo/notes.md"):   # Any spelling of a path leads to the file.
+            (overlay / path).rename(overlay / "renamed").rename(overlay / path)
         self.assertEqual(self.run_suggested_git_commands(run(self.script, "sync", cwd=self.project).stdout), wrong)
         self.assertEqual(self.git_names(".ai/project"), right)
         self.assertIn("(rules/api.md)", (overlay / "wiki" / "README.md").read_text(encoding="utf-8"))
