@@ -1747,6 +1747,41 @@ class InstallTests(unittest.TestCase):
             self.assertIn("kept hand-written file .claude/skills/demo/skill.md", run(self.script, "sync", cwd=self.project).stdout)
             self.assertEqual((rendered / "skill.md").read_bytes(), b"# Old copy\n")
 
+    def test_a_skill_md_in_a_subfolder_whose_letter_case_changes_is_not_taken_for_hand_written(self) -> None:
+        self.install("claude")
+        templates = self.add_demo_skill("demo") / "templates"
+        templates.mkdir()
+        (templates / "SKILL.md").write_bytes(b"# Template\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        for old, new in (("SKILL.md", "skill.md"), ("skill.md", "SKILL.md")):
+            (templates / old).rename(templates / new)
+            for command in ("sync", "check"):
+                with self.subTest(new, command=command):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            rendered = self.project / ".claude" / "skills" / "demo" / "templates"
+            self.assertEqual([path.name for path in rendered.iterdir()], [new])
+
+    def test_a_name_to_correct_is_reported_also_when_sync_stops_at_a_file(self) -> None:
+        self.install("claude")
+        skill = self.add_demo_skill("demo")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        lessons = self.project / ".ai" / "project" / "lessons.md"
+        lessons.rename(lessons.with_name("Lessons.md"))
+        shutil.rmtree(skill)
+        blocker = self.project / ".claude" / "skills" / "demo" / "notes.md"   # A folder cannot be deleted as a file.
+        blocker.unlink()
+        blocker.mkdir()
+        (self.project / "CLAUDE.md").write_text("# Mine\n", encoding="utf-8")
+        for code, reason in ((2, "refusing to overwrite hand-written file CLAUDE.md"),
+                             (1, "cannot remove .claude/skills/demo/notes.md")):
+            with self.subTest(reason):
+                result = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn(reason, result.stdout)
+                self.assertIn("warning: rename .ai/project/Lessons.md to lessons.md ", result.stdout)
+            (self.project / "CLAUDE.md").unlink(missing_ok=True)
+
     def add_guide(self, *links: str) -> Path:
         """A folder in the project wiki with a page that holds these links, another page, and an image."""
         guide = self.project / ".ai" / "project" / "wiki" / "guide"

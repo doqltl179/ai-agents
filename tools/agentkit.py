@@ -395,9 +395,12 @@ class Report:
     def warn(self, msg: str) -> None:
         self.warnings.append(msg)
 
-    def emit(self) -> int:
+    def print_warnings(self) -> None:
         for msg in self.warnings:
             print(f"warning: {msg}")
+
+    def emit(self) -> int:
+        self.print_warnings()
         for msg in self.errors:
             print(f"error: {msg}")
         print(f"{len(self.errors)} error(s), {len(self.warnings)} warning(s)")
@@ -1154,8 +1157,8 @@ def validate(kit: Kit, report: Report) -> None:
     load_manifest(kit, report)
     # Here, since a name that is not found can also be the cause of an error below, such as an unknown skill.
     for path, name in misspelled_names(kit).items():
-        report.warn(f"rename {path} to {name} and run sync: agentkit looks for that spelling, and finds this one only "
-                    "where the file system ignores letter case; elsewhere it is left out, and check can fail")
+        report.warn(f"rename {path} to {name} and run sync: agentkit looks for that spelling, and takes this one for "
+                    "it only where the file system ignores letter case; elsewhere sync gives another result, and check can fail")
     for kind, doc, first in kit.duplicates:
         what = "stack pack id" if kind == "stack" else f"{kind} name"
         report.error(f"{rel(doc.path, kit.project)}: duplicate {what} '{doc.name}' (also {rel(first.path, kit.project)}); "
@@ -2015,15 +2018,16 @@ def hand_written(kit: Kit, relpath: str, generated: str | None, content: str | b
 
     A file that is rendered with the mark is hand-written when the mark is missing. One that is rendered without it is
     hand-written when the last sync did not generate this path and it differs from `content`, which sync would write
-    there. `generated` is the name from `generated_name`: up to 3.0.0, a skill's main file was rendered without the mark
-    when its source had another letter case, such as `skill.md`. An empty file holds nothing to protect."""
+    there. The name under which the last sync generated it, `generated` from `generated_name`, tells which of the two it
+    is: `skill.md` has no mark, and `SKILL.md` has one. An empty file holds nothing to protect."""
     path = kit.project / relpath
-    if not path.is_file() or (generated and not carries_mark(generated)):
+    marked = carries_mark(generated or relpath)
+    if not path.is_file() or (generated and not marked):
         return False
     current = path.read_bytes()
     if not current.strip():
         return False
-    if carries_mark(relpath):
+    if marked:
         return GEN_MARK.encode() not in current
     return plain(current) != plain(content if isinstance(content, bytes) else content.encode("utf-8"))
 
@@ -2102,6 +2106,7 @@ def cmd_sync(kit: Kit) -> int:
     blocked = [relpath for relpath, content in renderer.files.items()
                if hand_written(kit, relpath, generated_name(kit, relpath, old), content)]
     if blocked:
+        report.print_warnings()   # A name to correct can be the reason, here and below.
         for relpath in blocked:
             print(f"error: refusing to overwrite hand-written file {relpath}; move its unique content into "
                   ".ai/project/ (see the kit-install skill), delete it, and run sync again" + manifest_note(kit, relpath))
@@ -2131,6 +2136,7 @@ def cmd_sync(kit: Kit) -> int:
             # An error while reading a file that did open names no file.
             stuck[rel(Path(error.filename or path), kit.project)] = error.strerror
     if stuck:
+        report.print_warnings()
         for relpath, reason in stuck.items():
             print(f"error: cannot remove {relpath}, which sync no longer generates: {reason}")
         print("sync stopped before writing any file: if a program uses a path above, for example a terminal or an editor "
@@ -2156,8 +2162,7 @@ def cmd_sync(kit: Kit) -> int:
             written += 1
     print(f"sync: {len(renderer.files)} generated files, {written} written, {removed} removed")
     report_unmanaged(kit, renderer, report)
-    for msg in report.warnings:
-        print(f"warning: {msg}")
+    report.print_warnings()
     return 0
 
 
