@@ -2134,9 +2134,13 @@ def copy_payload(src_root: Path, dest: Path) -> dict[str, str]:
         for path in files:
             relpath = rel(path, src_root)
             target = dest / relpath
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
-            digests[relpath] = file_hash(target)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+                digests[relpath] = file_hash(target)
+            except OSError as error:   # One that comes after a file was opened, as on a full disk, can lack the name.
+                error.filename = error.filename or str(target)
+                raise
     manifest = {"_generated": f"{GEN_MARK}; kit integrity manifest, do not edit",
                 "version": read_text(src_root / "VERSION").strip(), "files": dict(sorted(digests.items()))}
     write_text(dest / "MANIFEST.json", json.dumps(manifest, indent=2) + "\n")
@@ -2407,36 +2411,70 @@ def kit_files() -> set[str]:
     return {name for path in KIT_ROOT.rglob("*") if path.is_file() and not LEFTOVER_RE.search(name := rel(path, KIT_ROOT))}
 
 
-def remove_empty_folders() -> dict[str, str]:
-    """Remove the empty folders in the installed kit; return each one that has to stay, with the system's reason."""
+def remove_empty_folders(root: Path) -> dict[str, str]:
+    """Remove the empty folders below `root`, a folder of the installed kit; return each one that has to stay, with the
+    system's reason. Links stay, and what they lead to is left alone."""
     stuck = {}
-    for path in sorted(KIT_ROOT.rglob("*"), reverse=True):
+    for path in [path for path in root.iterdir() if path.is_dir() and not is_link(path)]:
         try:
-            if is_empty_folder(path):
+            stuck.update(remove_empty_folders(path))
+            if not any(path.iterdir()):
                 path.rmdir()
         except OSError as error:   # On Windows, for example, the current folder of a running program cannot be removed.
             stuck[rel(path, KIT_ROOT)] = error.strerror
     return stuck
 
 
+def match_letter_case(names: Iterable[str]) -> None:
+    """Rename the folders of the installed kit that differ from those in `names`, paths of its files, in letter case only.
+
+    Where the file system ignores letter case, a file written to a folder that stayed goes in under the folder's old name.
+    """
+    for folder in sorted({posix(parent) for name in names for parent in Path(name).parents} - {"."}):   # Parents first
+        path = KIT_ROOT / folder
+        present = os.listdir(path.parent)
+        if path.name not in present:
+            for old in present:
+                if old.casefold() == path.name.casefold():
+                    path.with_name(old).rename(path)
+
+
 def put_back(before: dict[str, bytes]) -> list[str]:
-    """Give the installed kit the files it had before; return those where this failed."""
-    failed = []
-    for name in kit_files() - before.keys():
+    """Give the installed kit the files it had before; return the paths where this failed."""
+    failed = set()
+
+    def is_changed(name: str) -> bool:
         try:
-            (KIT_ROOT / name).unlink()
-        except OSError:
-            failed.append(name)
-    remove_empty_folders()   # A folder whose letter case changed gets its old name back.
-    for name, content in before.items():
+            return (KIT_ROOT / name).read_bytes() != before[name]
+        except OSError:   # Missing or unreadable
+            return True
+
+    def remove(names: Iterable[str]) -> None:
+        for name in names:
+            try:
+                (KIT_ROOT / name).unlink(missing_ok=True)
+            except OSError:
+                failed.add(name)
+
+    # All removals before the first write: on a full disk, the old files fit only once the new ones are gone. Added files
+    # first of all, because one whose name differs in letter case only can look like the old file it replaced.
+    remove(kit_files() - before.keys())
+    changed = [name for name in before if is_changed(name)]
+    remove(changed)
+    remove_empty_folders(KIT_ROOT)
+    for name in changed:
         path = KIT_ROOT / name
         try:
-            if not path.is_file() or path.read_bytes() != content:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(content)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(before[name])
+            failed.discard(name)
         except OSError:
-            failed.append(name)
-    return failed
+            failed.add(name)
+    try:
+        match_letter_case(before)
+    except OSError as error:
+        failed.add(rel(Path(error.filename), KIT_ROOT))
+    return sorted(failed)
 
 
 def replace_kit(kit: Kit, src_root: Path, old_files: dict[str, str]) -> bool:
@@ -2445,35 +2483,31 @@ def replace_kit(kit: Kit, src_root: Path, old_files: dict[str, str]) -> bool:
     All or nothing, because an outdated card or skill that stayed would be rendered with the new kit.
     """
     before = {name: (KIT_ROOT / name).read_bytes() for name in {*old_files, *kit_files()}}
-    blocked: dict[str, object] = {}   # Each path in the way, with the system's reason
-    failed: list[str] = []
-    replaced = False
+    replaced, failed, problem = False, [], OSError()
     try:
         for name in old_files:
             (KIT_ROOT / name).unlink()
-        blocked.update(remove_empty_folders())
-        new_files = copy_payload(src_root, KIT_ROOT)
-        # A folder that had to stay keeps its old letter case, and new files that go into it get that name too.
-        replaced = not blocked or new_files.keys() <= kit_files()
+        remove_empty_folders(KIT_ROOT)
+        match_letter_case(copy_payload(src_root, KIT_ROOT))
+        replaced = True
     except OSError as error:
-        blocked[rel(Path(error.filename or KIT_ROOT), KIT_ROOT)] = error.strerror or error
+        problem = error
     finally:   # Also after Ctrl+C.
         if not replaced:
             failed = put_back(before)
     if replaced:
-        used = {posix(parent) for name in new_files for parent in Path(name).parents}
-        for name in blocked.keys() - used:
-            print(f"warning: cannot remove the empty folder {rel(KIT_ROOT / name, kit.project)}, which the new kit does not "
-                  f"have: {blocked[name]}; it does no harm, and the next update removes it when nothing is in the way")
+        for name, reason in remove_empty_folders(KIT_ROOT).items():
+            print(f"warning: cannot remove the folder {rel(KIT_ROOT / name, kit.project)}, which the new kit does not have: "
+                  f"{reason}; it does no harm, and the next update removes it when nothing is in the way")
         return True
-    for name, reason in blocked.items():
-        print(f"error: cannot replace the kit because of {rel(KIT_ROOT / name, kit.project)}: {reason}")
+    print(f"error: cannot replace the kit because of {rel(Path(problem.filename or KIT_ROOT), kit.project)}: "
+          f"{problem.strerror or problem}")
     folder = rel(KIT_ROOT, kit.project)
-    state = (f"could not put back {', '.join(sorted(failed))} in {folder}/: restore that folder from git, or delete it and "
+    state = (f"could not undo the change to {', '.join(failed)} in {folder}/: delete that folder, then restore it from git or "
              f"install version {kit.version} again" if failed else f"put {folder}/ back as it was, at version {kit.version}")
-    print(f"update stopped and {state}. Before you run update again: if a program uses a path above, for example a terminal or "
-          "an editor opened there, close it; otherwise fix what the reason names, such as a read-only file or folder, or a "
-          "full disk")
+    print(f"update stopped and {state}. Before you run update again: if a program uses the path above or something in it, for "
+          "example a terminal or an editor opened there, close it; otherwise fix what the reason names, such as a read-only "
+          "file or folder, or a full disk")
     return False
 
 
