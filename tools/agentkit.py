@@ -1427,7 +1427,7 @@ def authored_markdown(kit: Kit) -> list[Path]:
 def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str]) -> str:
     """`link`, which leads from `page` to an existing file or folder here, in the form that leads there on every file system:
     `/` between the names, each name as it is on disk, and `..` only after a folder. A name that agentkit looks for stays
-    when only the disk has it wrong: `validate` says to rename that one."""
+    when only the disk has it wrong: `validate` says to rename that one. Empty when there is no such form."""
     folder, names = page.parent, []
     for name in link.replace(os.sep, "/").split("/"):
         if name == ".." and not folder.is_dir():   # Windows drops the name before `..` without a look at it.
@@ -1439,6 +1439,8 @@ def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str])
             except OSError:   # A folder that can be opened but not listed
                 listed = [name]
             if name not in listed:
+                if not name.strip("."):   # Windows drops `...`, which can be a placeholder, so no form is the right one.
+                    return ""
                 real = os.path.basename(os.path.realpath(folder / name))   # Windows takes `one.md.` for `one.md`.
                 on_disk = next((other for other in listed if other.casefold() == name.casefold()),
                                real if real in listed else name)
@@ -1478,8 +1480,12 @@ def link_is_in_git(page: Path, link: str, in_git: set[str]) -> bool:
 def relative_links(kit: Kit) -> Iterator[tuple[Path, int, str]]:
     """The page, the line number, and the target of each relative link in the authored pages, outside code blocks."""
     for path in authored_markdown(kit):
+        try:
+            text = read_text(path)
+        except (OSError, UnicodeDecodeError):   # For sync, which does not need this page; check stops at it elsewhere.
+            continue
         fence = False
-        for number, line in enumerate(read_text(path).split("\n"), 1):
+        for number, line in enumerate(text.split("\n"), 1):
             if line.lstrip().startswith("```"):
                 fence = not fence
             if fence:
@@ -1496,9 +1502,9 @@ def check_links(kit: Kit, report: Report) -> None:
     for path, number, target in relative_links(kit):
         link, hash_, anchor = target.partition("#")
         problem = f"{rel(path, kit.project)}:{number}: broken link '{target}'"
-        if not (path.parent / link).exists():
+        if not (path.parent / link).exists() or not (right := link_as_on_disk(kit, path, link, misspelled)):
             report.error(problem)
-        elif (right := link_as_on_disk(kit, path, link, misspelled)) != link:
+        elif right != link:
             # A link in the letter case that git has is right, and only the disk has another name. An error would then
             # also keep cmd_check from calling report_unmanaged, which says to correct that name.
             in_git = in_git or paths_in_git(kit, git_files(kit, "--", ":/") or [])
@@ -1632,7 +1638,8 @@ def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], lis
         # Git does not have this path when it is new, or when git has it, or a folder above it, under another name.
         if posix(os.path.normpath(linked)) not in in_git and linked.exists() and link_as_on_disk(kit, page, link, {}) == link:
             path = rel(linked, kit.project)
-            while path:
+            # Not a folder that git has: under another name of it, git can have files with right names.
+            while path and posix(os.path.normpath(kit.project / path)) not in in_git:
                 by_case.setdefault(path.casefold(), path)
                 path = path.rpartition("/")[0]
     kept: dict[str, str] = {}   # The name whose content git keeps for each path
@@ -1643,7 +1650,8 @@ def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], lis
             folder, _, last = folder.rpartition("/")
             rest = f"/{last}{rest}"
         path = by_case[folder.casefold()] + rest if folder else name
-        if path == name or not names_one_file(kit, name, path):
+        # A folder is a submodule, which git cannot rename so, and whose path is in .gitmodules too.
+        if path == name or (kit.project / path).is_dir() or not names_one_file(kit, name, path):
             continue
         other = kept.setdefault(path, path if path in index else name)
         # With another name in the index, `git mv` would put the content staged under this one in place of the other's.

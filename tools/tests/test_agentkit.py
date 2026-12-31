@@ -1851,6 +1851,12 @@ class InstallTests(unittest.TestCase):
             self.git("add", "-A")
         self.add_guide(*links.values(), "./two.md", "..//guide/two.md", "Img/", "Img/../two.md")
         self.assertEqual(run(self.script, "check", cwd=self.project).stdout, "0 error(s), 0 warning(s)\n")
+        placeholders = ("...", "../guide/...", ".../two.md")   # Windows drops such a name, and there is no right one.
+        self.add_guide(*placeholders)
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual(result.stdout.count("error: "), len(placeholders), result.stdout)
+        for link in placeholders:
+            self.assertIn(f"broken link '{link}'\n", result.stdout)
 
     def test_a_link_through_a_folder_that_cannot_be_listed_is_not_broken(self) -> None:
         kit, report = agentkit.Kit(agentkit.KIT_ROOT), agentkit.Report()
@@ -1949,6 +1955,43 @@ class InstallTests(unittest.TestCase):
         blob = self.git("hash-object", "docs/unlinked.md").strip()
         self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},demo/Docs/unlinked.md")
         self.assertEqual(run(self.script, "check", cwd=self.project).stdout, "0 error(s), 0 warning(s)\n")
+
+    def test_a_linked_file_does_not_change_the_names_of_the_others_when_git_has_two_names_of_their_folder(self) -> None:
+        self.install("claude")
+        if not (self.project / "agents.md").exists():
+            self.skipTest("this file system tells letter case apart, so git's two names are two folders")
+        docs, up = self.project / "Docs", "../../../.."
+        docs.mkdir()
+        for name in ("a", "b", "c", "new"):
+            (docs / f"{name}.md").write_text(f"{name}\n", encoding="utf-8")
+        blob = self.git("hash-object", "-w", "Docs/a.md").strip()
+        for name in ("Docs/a.md", "docs/b.md", "docs/c.md"):
+            self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+        self.add_guide(f"{up}/Docs/a.md", f"{up}/docs/b.md", f"{up}/docs/c.md", f"{up}/Docs/new.md")
+        self.assertEqual(run(self.script, "check", cwd=self.project).stdout, "0 error(s), 0 warning(s)\n")
+        self.add_guide(f"{up}/Docs/a.md", f"{up}/Docs/b.md", f"{up}/docs/c.md")
+        result = run(self.script, "check", cwd=self.project)
+        self.assertEqual(self.run_suggested_git_commands(result.stdout), ["docs/b.md"])
+        self.assertEqual(run(self.script, "check", cwd=self.project).stdout, "0 error(s), 0 warning(s)\n")
+
+    def test_no_git_command_is_suggested_for_a_linked_submodule(self) -> None:
+        self.install("claude")
+        module = self.project / "Libs" / "sub"
+        module.mkdir(parents=True)
+        (module / "setup.md").write_bytes(b"one\n")
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},libs/sub")
+        self.add_guide("../../../../Libs/sub/setup.md")
+        self.assertEqual(run(self.script, "check", cwd=self.project).stdout, "0 error(s), 0 warning(s)\n")
+
+    def test_sync_finishes_when_the_overlay_holds_a_page_that_cannot_be_read(self) -> None:
+        self.install("claude")
+        notes = self.project / ".ai" / "project" / "notes"
+        (notes / "folder.md").mkdir(parents=True)
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (notes / "old.md").write_bytes(b"caf\xe9\n")
+        result = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotEqual(run(self.script, "check", cwd=self.project).returncode, 0)
 
     def test_sync_does_not_take_the_name_in_a_broken_link_for_the_one_on_disk(self) -> None:
         self.install("claude")
