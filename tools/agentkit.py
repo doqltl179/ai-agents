@@ -1408,22 +1408,40 @@ def authored_markdown(kit: Kit) -> list[Path]:
     return sorted(set(files))
 
 
-def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str]) -> str:
-    """`link`, which leads from `page` to an existing file or folder, with each name in the letter case it has on disk.
-    A right name that agentkit looks for stays, because it is the one on disk that report_unmanaged says to rename."""
+def other_right_names(kit: Kit) -> dict[str, set[str]]:
+    """The names that a link can hold although the disk has them in another letter case, by their paths in casefold: those
+    in git's index, which a clone gets, and those agentkit looks for."""
+    names: dict[str, set[str]] = {}
+    for path in git_files(kit) or []:
+        while path:
+            folder, _, name = path.rpartition("/")
+            names.setdefault(path.casefold(), set()).add(name)
+            path = folder
+    for path, name in misspelled_overlay_names(kit).items():
+        names.setdefault(path.casefold(), set()).add(name)
+    return names
+
+
+def link_as_on_disk(kit: Kit, page: Path, link: str, others: dict[str, set[str]]) -> str:
+    """`link`, which leads from `page` to an existing file or folder, with each name in the letter case it has on disk,
+    except for a name that `others` has for that path."""
     folder, names = page.parent, []
     for name in link.split("/"):
-        if name not in ("", ".", "..") and name not in (listed := os.listdir(folder)):
-            on_disk = next((other for other in listed if other.casefold() == name.casefold()), name)
-            if misspelled.get(rel(folder / on_disk, kit.project)) != name:
-                name = on_disk
-        names.append(name)
-        folder /= name
+        on_disk = name
+        if name not in ("", ".", ".."):
+            try:
+                listed = os.listdir(folder)
+            except OSError:   # A folder that can be opened but not listed
+                listed = [name]
+            if name not in listed:
+                on_disk = next((other for other in listed if other.casefold() == name.casefold()), name)
+        folder /= on_disk
+        names.append(name if name in others.get(rel(folder, kit.project).casefold(), ()) else on_disk)
     return "/".join(names)
 
 
 def check_links(kit: Kit, report: Report) -> None:
-    misspelled = misspelled_overlay_names(kit)
+    others: dict[str, set[str]] = {}
     for path in authored_markdown(kit):
         fence = False
         for number, line in enumerate(read_text(path).split("\n"), 1):
@@ -1435,15 +1453,17 @@ def check_links(kit: Kit, report: Report) -> None:
                 target = match.group(2)
                 if target.startswith(("#", "/", "<")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
                     continue
-                link = target.split("#", 1)[0]
+                link, hash_, anchor = target.partition("#")
                 problem = f"{rel(path, kit.project)}:{number}: broken link '{target}'"
                 if not (path.parent / link).exists():
                     report.error(problem)
-                elif (right := link_as_on_disk(kit, path, link, misspelled)) != link \
-                        and not git_files(kit, "--", f":(literal){rel(path.parent / link, kit.project)}"):
-                    # A name that git has works in a clone; report_unmanaged tells about the other one on disk.
-                    report.error(f"{problem}: write {right}, as the name is on disk; the link works only where the file "
-                                 "system ignores letter case")
+                elif link_as_on_disk(kit, path, link, {}) != link:   # Only where the file system ignores letter case
+                    # When only the disk has another name, the link is right. An error would also keep cmd_check from
+                    # calling report_unmanaged, which says to correct the name.
+                    others = others or other_right_names(kit)
+                    if (right := link_as_on_disk(kit, path, link, others)) != link:
+                        report.error(f"{problem}: write {right}{hash_}{anchor}, as the name is on disk; the link works only "
+                                     "where the file system ignores letter case")
 
 
 def check_budgets(kit: Kit, report: Report, rendered: dict[str, str | bytes]) -> None:

@@ -1644,6 +1644,8 @@ class InstallTests(unittest.TestCase):
             (overlay / path).parent.mkdir(exist_ok=True)
             (overlay / path).write_text(f'---\nowns: "How to change the API?"\n{field}volatility: stable\nreviewed: 2026-10-01\n'
                                         "---\n\n# Api\n\n- See [the rule](../rules/api.md).\n", encoding="utf-8")
+        with (overlay / "lessons.md").open("a", encoding="utf-8") as lessons:
+            lessons.write("\n- See [the rule](wiki/rules/api.md).\n")
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         self.git("add", "-A")
         right = self.git_names(".ai/project")
@@ -1686,7 +1688,7 @@ class InstallTests(unittest.TestCase):
     def test_a_link_in_another_letter_case_than_the_name_is_broken_on_every_file_system(self) -> None:
         self.install("claude")
         ignores_case = (self.project / "agents.md").exists()
-        links = {"Two.md#step": "two.md", "../Guide/./two.md": "../guide/./two.md", "../GUIDE/": "../guide/",
+        links = {"Two.md#step": "two.md#step", "../Guide/./two.md": "../guide/./two.md", "../GUIDE/": "../guide/",
                  "img/Flow.png": "Img/flow.png", "../../WIKI/guide/two.md": "../../wiki/guide/two.md"}
         self.add_guide(*links)
         for in_git in (False, True):
@@ -1697,8 +1699,15 @@ class InstallTests(unittest.TestCase):
                 for link, right in links.items():
                     self.assertIn(f"broken link '{link}'" + (f": write {right}, " if ignores_case else "\n"), result.stdout)
             self.git("add", "-A")
-        self.add_guide(*links.values(), "two.md#step")
+        self.add_guide(*links.values())
         self.assertEqual(run(self.script, "check", cwd=self.project).stdout, "0 error(s), 0 warning(s)\n")
+
+    def test_a_link_through_a_folder_that_cannot_be_listed_is_not_broken(self) -> None:
+        kit, report = agentkit.Kit(agentkit.KIT_ROOT), agentkit.Report()
+        with mock.patch.object(agentkit.os, "listdir", side_effect=PermissionError) as listdir:
+            agentkit.check_links(kit, report)
+        listdir.assert_called()
+        self.assertEqual(report.errors, [])
 
     def test_a_link_with_the_name_that_git_has_is_not_broken_while_only_the_name_on_disk_differs(self) -> None:
         self.install("claude")
@@ -1706,12 +1715,12 @@ class InstallTests(unittest.TestCase):
             self.skipTest("this file system tells letter case apart, so the link leads nowhere here")
         guide = self.add_guide("two.md", "Img/flow.png")
         self.git("add", "-A")
-        (guide / "two.md").rename(guide / "Two.md")
-        (guide / "Img").rename(guide / "img")
+        for path, name in ((guide / "two.md", "Two.md"), (guide / "Img", "img"), (guide, "Guide")):
+            path.rename(path.with_name(name))
         self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
         result = run(self.script, "check", cwd=self.project)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len(self.run_suggested_git_commands(result.stdout)), 2)   # Takes the names on disk as right.
+        self.assertEqual(len(self.run_suggested_git_commands(result.stdout)), 3)   # Takes the names on disk as right.
         result = run(self.script, "check", cwd=self.project)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("broken link 'two.md': write Two.md, ", result.stdout)
