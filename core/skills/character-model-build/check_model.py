@@ -1,15 +1,22 @@
 """Count the faults of a character model that a render hides. Runs on the CPU and saves nothing.
 
     blender -b --factory-startup -P check_model.py -- MODEL.blend [--max-vertices 70000]
-        [--apart "Face:Hair_*" ...] [--json REPORT.json]
+        [--apart "Face:Hair_*" ...] [--hide "Coat_*" ...] [--show "Outfit2_*" ...] [--json REPORT.json]
 
 It reads every mesh, hidden ones included, with its modifiers as a render applies them. It counts neither objects that
 are no mesh, such as a curve, nor instances, and warns when the file has them. --apart names two objects, or patterns,
 whose surfaces must not cut through each other; it can be given more than once. An ERROR has to be fixed. A WARNING can
 be intended, for example layered hair, so look at the place it names. A CUTS line counts, per object, the pairs of faces
 that cut through another object; name the pairs that must stay clear with --apart. Faces with a corner at the same place,
-as at the border of two parts, are not compared, and faces that lie exactly on each other are not found. The exit code
-is 0 without an ERROR, 1 with one, and 2 when the check itself failed.
+as at the border of two parts, are not compared, and faces that lie exactly on each other are not found.
+
+It also looks at the model from 16 directions, level and from above, and warns about a material that shows its back, as
+the outer layer of a turned-down collar does when its faces still look inwards. A render does not tell: Blender turns the
+shading of a back towards the camera, and many game shaders do not. It does not look from below, where every hem shows
+its inside, so look at the soles of shoes yourself. It sees what a render shows; --hide and --show name objects, or
+patterns, to leave out or to add for this alone, so that an outfit is also seen without its coat. A back that the
+material leaves out or treats by itself is looked through, as with an outline. The exit code is 0 without an ERROR, 1
+with one or when --hide or --show fits no object, and 2 when the check itself failed.
 """
 from __future__ import annotations
 
@@ -19,9 +26,13 @@ import json
 import math
 import sys
 import traceback
+from collections.abc import Sequence
 
 UV_SAMPLES = 512   # per side of the texture
 UV_OVERLAP = 0.005   # share of the used texture area that may be used twice
+BACK_VIEWS = [(side, up) for up in (0, 35) for side in range(0, 360, 45)]   # degrees around the model and up
+BACK_RAYS = 300   # along the diagonal of the model
+BACK_SHARE = 0.003   # share of what a view shows that may be the back of one material: the insides of hems and cuffs stayed below, a turned-down collar that came out dark had 0.006
 WARNED = (("self_cuts", "pairs of faces of one object that cut through each other"),
           ("edges_with_3_faces", "edges that join three or more faces"), ("loose_vertices", "vertices without a face"),
           ("flat_faces", "faces without an area"), ("ngons", "faces with more than four sides"),
@@ -34,6 +45,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("model")
     parser.add_argument("--max-vertices", type=int, default=70000)
     parser.add_argument("--apart", action="append", default=[], metavar="A:B", type=pair)
+    parser.add_argument("--hide", action="append", default=[], metavar="PATTERN")
+    parser.add_argument("--show", action="append", default=[], metavar="PATTERN")
     parser.add_argument("--json", dest="report")
     return parser.parse_args(argv)
 
@@ -90,6 +103,10 @@ def judge(report: dict, max_vertices: int, apart: list[tuple[str, str]]) -> tupl
             warnings.append(f"material {uv['material']}: {uv['overlap']:.1%} of the used texture area lies under two faces that are not mirror copies, in {uv['objects']}")
         if uv["stacked"]:
             warnings.append(f"material {uv['material']}: {uv['stacked']} faces have the same place on the texture as two others or more, as after unwrapping was forgotten, in {uv['stacked_in']}")
+    backs = sorted((b for b in report["backs"] if b["share"] > BACK_SHARE), key=lambda b: -b["share"])
+    if backs:
+        places = "; ".join(f"{b['name']} {b['share']:.1%} of the view from {b['side']}:{b['up']} near {b['at']}" for b in backs)
+        warnings.append(f"materials that show their back, which a game may shade the wrong way round although a render looks right; turn the faces where it is the outside: {places}")
     for name in report["missing_libraries"]:
         errors.append(f"linked file not found, so its objects are missing: {name}")
     for what, found in (("not counted, since they are no mesh", report["not_meshes"]), ("draw instances, which are not counted", report["instancers"])):
@@ -111,7 +128,17 @@ def judge(report: dict, max_vertices: int, apart: list[tuple[str, str]]) -> tupl
     return errors, warnings
 
 
-def collect(path: str) -> dict:
+def chosen(names: list[str], rendered: set[str], hide: Sequence[str], show: Sequence[str]) -> set[str]:
+    """What is looked at from outside: what a render shows, and what --show names, without what --hide names."""
+    def fits(name: str, patterns: Sequence[str]) -> bool:
+        return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+    wrong = [pattern for pattern in (*hide, *show) if not any(fits(name, [pattern]) for name in names)]
+    if wrong:
+        raise SystemExit(f"ERROR no object fits {', '.join(wrong)}")
+    return {name for name in names if (name in rendered or fits(name, show)) and not fits(name, hide)}
+
+
+def collect(path: str, hide: Sequence[str] = (), show: Sequence[str] = ()) -> dict:
     """Open the model in Blender and count."""
     import os
 
@@ -124,9 +151,12 @@ def collect(path: str) -> dict:
     materials = {s.material.name_full: s.material for o in meshes for s in o.material_slots if s.material}
     nodes = {name: used_nodes(m) for name, m in sorted(materials.items())}
     maps = {name: uv_maps(used) for name, used in nodes.items()}
-    objects, trees, uv_faces = [], {}, {}
+    looked_at, backless = chosen([o.name_full for o in meshes], rendered, hide, show), {name for name, used in nodes.items() if leaves_out_backs(materials[name], used)}
+    objects, trees, uv_faces, outside = [], {}, {}, ([], [], [])
     for obj in meshes:
         mesh = obj.evaluated_get(depsgraph).to_mesh()
+        if obj.name_full in looked_at:
+            add_surface(outside, obj, mesh, backless)
         info, trees[obj.name_full] = measure(obj, mesh)
         slots = {i: obj.material_slots[i].material.name_full for i in {p.material_index for p in mesh.polygons}
                  if i < len(obj.material_slots) and obj.material_slots[i].material}   # the materials that a face has
@@ -143,7 +173,7 @@ def collect(path: str) -> dict:
     kinds = {name: shading({n.type for n in used}) for name, used in nodes.items()}
     painted = {n.image for used in nodes.values() for n in used if n.type == "TEX_IMAGE" and n.image}
     return {
-        "model": os.path.basename(path), "blender": bpy.app.version_string, "objects": objects, "cuts": cuts,
+        "model": os.path.basename(path), "blender": bpy.app.version_string, "objects": objects, "cuts": cuts, "backs": measure_backs(*outside),
         "uv": [{"material": f"{name}, UV map {uv_map}" if uv_map else name, **overlap([face for face, _ in faces.values()]), **stacked(faces.values())}
                for (name, uv_map), faces in sorted(uv_faces.items())],
         "images": [image_info(i) for i in bpy.data.images if i.users and (i.source in {"FILE", "TILED"} or i in painted)],
@@ -227,6 +257,58 @@ def measure(obj, mesh) -> tuple[dict, tuple | None]:
 def crossing(first: tuple, second: tuple) -> list[tuple[int, int]]:
     """The pairs of faces that cut through each other, without those that have a corner at the same place."""
     return [(a, b) for a, b in first[0].overlap(second[0]) if not first[2][a] & second[2][b]]
+
+
+def leaves_out_backs(material, used: list) -> bool:
+    """Whether the material does not draw its back, or draws it in a way of its own, such as an outline made from an enlarged shell."""
+    return material.use_backface_culling or any(n.type == "NEW_GEOMETRY" and n.outputs["Backfacing"].is_linked for n in used)
+
+
+def add_surface(outside: tuple[list, list, list], obj, mesh, backless: set[str]) -> None:
+    """Add the points of an object, its faces, and for each face its name and whether its back is looked through."""
+    points, faces, marks = outside
+    first, slots = len(points), [s.material.name_full if s.material else "" for s in obj.material_slots]
+    points += [obj.matrix_world @ v.co for v in mesh.vertices]
+    for polygon in mesh.polygons:
+        corners = [first + v for v in polygon.vertices]
+        faces.append(corners[::-1] if obj.matrix_world.is_negative else corners)   # a mirrored object keeps its outside
+        material = slots[polygon.material_index] if polygon.material_index < len(slots) else ""
+        marks.append((f"{obj.name_full}, {material}" if material else obj.name_full, material in backless))
+
+
+def measure_backs(points: list, faces: list, marks: list) -> list[dict]:
+    """For each material whose back shows, the view that shows most of it, as a share of all that this view shows."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    if not faces:
+        return []
+    # Two trees, since a shell can lie exactly on the skin, and a ray that starts again behind the shell would miss the skin.
+    sorts = [[i for i, (_, through) in enumerate(marks) if through == wanted] for wanted in (False, True)]
+    trees = [BVHTree.FromPolygons(points, [faces[i] for i in sort]) if sort else None for sort in sorts]
+    box = [[pick(p[i] for p in points) for pick in (min, max)] for i in range(3)]
+    middle, corners = Vector([sum(side) / 2 for side in box]), [Vector((x, y, z)) for x in box[0] for y in box[1] for z in box[2]]
+    reach = max((corners[0] - middle).length, 1e-6)
+    step, worst = 2 * reach / BACK_RAYS, {}
+    for side, up in BACK_VIEWS:
+        a, e = math.radians(side), math.radians(up)
+        towards, right = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e))), Vector((math.cos(a), math.sin(a), 0))
+        above, seen, found = right.cross(-towards), 0, {}
+        columns, rows = (int(max((c - middle).dot(axis) for c in corners) / step) + 1 for axis in (right, above))
+        for column in range(-columns, columns):
+            for row in range(-rows, rows):
+                start = middle + towards * reach * 1.01 + right * (column + .5) * step + above * (row + .5) * step
+                solid, shell = (tree.ray_cast(start, -towards) if tree else (None,) * 4 for tree in trees)
+                while shell[0] is not None and shell[1].dot(towards) < 0:
+                    shell = trees[1].ray_cast(shell[0] - towards * reach * 1e-5, -towards)
+                if solid[0] is None and shell[0] is None:
+                    continue
+                seen += 1
+                if solid[0] is not None and solid[1].dot(towards) < 0 and (shell[0] is None or solid[3] < (shell[0] - start).length):
+                    found.setdefault(marks[sorts[0][solid[2]]][0], []).append(solid[0])
+        for name, places in found.items():
+            if len(places) / seen > worst.get(name, {"share": 0})["share"]:
+                worst[name] = {"name": name, "share": len(places) / seen, "side": side, "up": up, "at": tuple(round(c, 3) for c in places[len(places) // 2])}
+    return list(worst.values())
 
 
 def used_nodes(material) -> list:
@@ -386,7 +468,7 @@ def image_info(image) -> dict:
 
 def main() -> int:
     args = parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    report = collect(args.model)
+    report = collect(args.model, args.hide, args.show)
     errors, warnings = judge(report, args.max_vertices, args.apart)
     hidden = sum(o["vertices"] for o in report["objects"] if o["hidden"])
     print(f"CHECK {report['model']}: {len(report['objects'])} meshes, {sum(o['vertices'] for o in report['objects'])} vertices"

@@ -32,7 +32,7 @@ def mesh(name: str, **changes) -> dict:
 
 
 def report(*objects: dict, **changes) -> dict:
-    return {"model": "a.blend", "objects": list(objects) or [mesh("Head")], "cuts": [], "uv": [], "images": [], "shading": {},
+    return {"model": "a.blend", "objects": list(objects) or [mesh("Head")], "cuts": [], "backs": [], "uv": [], "images": [], "shading": {},
             "not_meshes": {}, "instancers": {}, "missing_libraries": [], **changes}
 
 
@@ -154,6 +154,31 @@ class CheckModelTest(unittest.TestCase):
         _, warnings = self.judge(report(shading={"BSDF": ["Wool"], "SHADERTORGB": ["Skin"], "EMISSION": []}))
         self.assertEqual(warnings, ["more than one shading style in one model: lit by the scene: Wool; toon steps made from the scene's light: Skin"])
 
+    def test_backs_that_show_are_a_warning_with_the_largest_first(self) -> None:
+        def back(name: str, share: float) -> dict:
+            return {"name": name, "share": share, "side": 45, "up": 35, "at": (0, 0, 1)}
+        limit = check_model.BACK_SHARE
+        self.assertEqual(self.judge(report(backs=[back("Trousers, Wool", limit)])), ([], []))
+        errors, warnings = self.judge(report(backs=[back("Trousers, Wool", limit), back("Cuff, Knit", 2 * limit), back("Top, Knit", .02)]))
+        self.assertEqual((errors, len(warnings)), ([], 1))
+        self.assertRegex(warnings[0], r"^materials that show their back.*: Top, Knit 2\.0% of the view from 45:35 near \(0, 0, 1\); Cuff, Knit [^;]*$")
+
+    def test_what_is_looked_at_from_outside(self) -> None:
+        names, rendered = ["Body", "Coat_Wool", "Coat_Trim", "Outfit2_Top"], {"Body", "Coat_Wool", "Coat_Trim"}
+        for hide, show, expected in (([], [], rendered), (["Coat_*"], ["Outfit2_*"], {"Body", "Outfit2_Top"}), (["Coat_*"], ["Coat_Trim"], {"Body"})):
+            with self.subTest(hide=hide, show=show):
+                self.assertEqual(check_model.chosen(names, rendered, hide, show), expected)
+        for wrong in ("Hat*", "coat_*"):   # a name in the wrong letter case would hide nothing and say nothing
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(SystemExit, "no object fits"):
+                check_model.chosen(names, rendered, [wrong], [])
+
+    def test_materials_whose_back_is_looked_through(self) -> None:
+        def geometry(linked: bool) -> SimpleNamespace:
+            return SimpleNamespace(type="NEW_GEOMETRY", outputs={"Backfacing": SimpleNamespace(is_linked=linked)})
+        for culled, used, expected in ((True, [], True), (False, [geometry(True)], True), (False, [geometry(False), SimpleNamespace(type="EMISSION")], False)):
+            with self.subTest(culled=culled, expected=expected):
+                self.assertEqual(check_model.leaves_out_backs(SimpleNamespace(use_backface_culling=culled), used), expected)
+
     def test_a_failure_of_the_script_itself_ends_with_2(self) -> None:
         for script in (check_model, compare_proportions, render_views):
             for effect, code in (([1], 1), (ValueError("broken"), 2)):
@@ -174,7 +199,9 @@ class CheckModelTest(unittest.TestCase):
 
     def test_arguments(self) -> None:
         args = check_model.parse_args(["a.blend", "--apart", "A:B", "--apart", "C:D_*"])
-        self.assertEqual((args.model, args.max_vertices, args.apart), ("a.blend", 70000, [("A", "B"), ("C", "D_*")]))
+        self.assertEqual((args.model, args.max_vertices, args.apart, args.hide, args.show), ("a.blend", 70000, [("A", "B"), ("C", "D_*")], [], []))
+        args = check_model.parse_args(["a.blend", "--hide", "Coat", "--hide", "Hat", "--show", "Outfit2_*"])
+        self.assertEqual((args.hide, args.show), (["Coat", "Hat"], ["Outfit2_*"]))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             check_model.parse_args(["a.blend", "--apart", "A"])
 

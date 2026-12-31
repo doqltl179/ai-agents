@@ -28,6 +28,7 @@ With the coat on or off, the same top has to be seen. Never put a second or shor
 - Give the outfit a waist. Compare waist and widest hem with the references; a straight outline makes the figure a tube.
 - Lay pockets, straps, and belts on the finished surface of the cloth, not on a smoothed copy of it, or the cloth comes through them.
 - Fasten small things such as stitches, buttons, and stripes to the triangle of cloth below them, so that they follow when the cloth moves. Measure thin bands between their points and at both ends, where they sink in.
+- Where cloth is turned over, as on a folded collar, a cuff, or a hem, the layer that shows has to look outwards. One sheet that is folded shows its back there. Turn the faces of the folded layer together with their normals, and hide the line where the direction changes inside the fold.
 - Widen a trouser hem only where the shoe needs the room, and let the shaft of the shoe end inside the trousers.
 
 ## Ribs And Stripes
@@ -39,4 +40,5 @@ With the coat on or off, the same top has to be seen. Never put a second or shor
 ## Check
 - After each change, look for skin or an inner layer that shows through, from many directions, not only from the front. To count such points, send a horizontal ray outwards from each: when it crosses the outer layer of the garment an odd number of times, the point is covered. A measured distance is misled by linings and folded hems.
 - Look at the outline from the side and at 45 degrees too, above all from the collarbone over the breast and at the seat of the trousers.
+- Run [check_model.py](check_model.py) after each piece, and again with `--hide` for the coat. It names materials whose back shows. No render of Blender shows this fault, since Blender turns the shading of a back towards the camera. In the game the light on a turned-down collar was reversed, and the user saw a collar of another color. The inside of an open coat may show its back when its material is made for that.
 - Hide what will not be worn together before baking shadow, or its shadow stays on the cloth. The same goes for a coat that comes off and for a strap that swings.
