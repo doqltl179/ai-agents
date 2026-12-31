@@ -32,5 +32,7 @@ A band that follows the head, soft on its upper side and broken into points on i
 ## Making The Textures
 - Unwrap before painting. When stains or steps appear, count overlapping UVs first ([check_model.py](check_model.py)), then look at the paint. Fingers, the area behind the ears, and strand ends overlap most often. Torn stripes come from a row of faces that spans two UV islands: look for faces far longer in the texture than their neighbors.
 - Bake on the CPU, and hide the body below clothes for it, or its shadow ends up on the cloth.
+- Correct the direction of the faces before baking shade: a folded collar was measured from inside the fold and painted black. Bake again after turning them.
+- Compare two places of the same cloth in numbers. The collar had 20 of 255 where the rest of the top had 50. Do not only brighten such a place: when its faces look inwards, it is wrong again as soon as the light comes from another side.
 - A mask by position needs a limit for the back too, or blush also lands behind the head. Render the bald, bare body to find such spots.
 - Painting the hair makes shape faults visible that gray did not show. Move those edges a few millimeters at most.

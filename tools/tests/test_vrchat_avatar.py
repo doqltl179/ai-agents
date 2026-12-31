@@ -33,7 +33,7 @@ def mesh(name: str, **changes) -> dict:
 def report(*objects: dict, **changes) -> dict:
     face = mesh("Face", keys=[key(name) for name in check_rig.VISEMES])
     return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [], "halfway": halfway(),
-            "legs": {"missing": [], "stretched": []}, "scaled": {}, "not_meshes": [], "missing_libraries": [], **changes}
+            "legs": {"missing": [], "stretched": []}, "nods": {"missing": [], "through": []}, "scaled": {}, "not_meshes": [], "missing_libraries": [], **changes}
 
 
 class JudgeTest(unittest.TestCase):
@@ -152,6 +152,22 @@ class JudgeTest(unittest.TestCase):
         self.assertTrue(warnings[0].startswith("Outfit, Jeans: 90 square centimeters"), warnings[0])
         self.assertIn('"legs 45 apart"', warnings[0])
 
+    def test_a_head_that_was_not_moved_is_a_warning_and_wrong_names_an_error(self) -> None:
+        errors, warnings = self.judge(report(nods=None))
+        self.assertEqual((errors, len(warnings)), ([], 1))
+        self.assertIn("--head", warnings[0])
+        self.assertEqual(self.judge(report(nods={"missing": ["Neck"], "through": []})), (["--head: no such bone in the one armature: Neck"], []))
+
+    def test_skin_that_comes_through_is_a_warning_with_its_worst_pose_for_each_cloth(self) -> None:
+        def skin(name: str, pose: str, area: float) -> dict:
+            return {"name": name, "pose": pose, "area": area, "at": (0, 0, 1.3)}
+        limit = check_rig.THROUGH_AREA
+        found = [skin("Top, Knit", "nod 25", limit + 1), skin("Top, Knit", "nod 45", 14), skin("Shirt, Cotton", "turn 70", 20), skin("Scarf, Wool", "nod 45", limit)]
+        errors, warnings = self.judge(report(nods={"missing": [], "through": found}))
+        self.assertEqual((errors, len(warnings)), ([], 2))
+        self.assertTrue(warnings[0].startswith("Shirt, Cotton: 20 square centimeters"), warnings[0])
+        self.assertIn('Top, Knit: 14 square centimeters of skin come through it in the pose "nod 45"', warnings[1])
+
 
 @unittest.skipUnless(importlib.util.find_spec("numpy"), "needs numpy, which Blender brings along")
 class StretchTest(unittest.TestCase):
@@ -164,6 +180,21 @@ class StretchTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertAlmostEqual(check_rig.stretch(rest, moved, corners)[0], times)
         self.assertEqual(check_rig.stretch(rest * (1, 0, 0), rest, corners)[0], 1)
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy"), "needs numpy, which Blender brings along")
+class NeckSkinTest(unittest.TestCase):
+    def test_the_skin_is_the_piece_that_holds_both_bones(self) -> None:
+        import numpy as np
+
+        def sheet(x: float, low: float, high: float) -> list:
+            return [(x, 0, low), (x + 1, 0, low), (x, 0, high), (x + 1, 0, high)]
+        # The neck and the face are cut from one mesh and only share the places of their border. The hair is the largest piece.
+        points = np.array(sheet(0, 0, 1) + sheet(0, 1, 2) + sheet(5, 0, 1) + sheet(9, 0, 9), float)
+        triangles = np.array([(i, i + 1, i + 2) for i in range(0, 16, 4)] + [(i + 1, i + 3, i + 2) for i in range(0, 16, 4)])
+        neck = np.array([1] * 4 + [0] * 4 + [.9] * 4 + [0] * 4, float)
+        head = np.array([0] * 4 + [1] * 4 + [.1] * 4 + [1] * 4, float)
+        self.assertEqual(check_rig.neck_skin(points, triangles, neck, head).tolist(), [True] * 8 + [False] * 8)
 
 
 class PiecesTest(unittest.TestCase):
@@ -207,7 +238,8 @@ class RunTest(unittest.TestCase):
     def test_arguments(self) -> None:
         args = check_rig.parse_args(["a.blend", "--key", "Blink", "--key", "Mouth*"])
         self.assertEqual((args.model, args.max_triangles, args.keys, args.report, args.thighs), ("a.blend", 70000, ["Blink", "Mouth*"], None, None))
-        self.assertEqual(check_rig.parse_args(["a.blend", "--thighs", "Leg.L", "Leg.R"]).thighs, ["Leg.L", "Leg.R"])
+        args = check_rig.parse_args(["a.blend", "--thighs", "Leg.L", "Leg.R", "--head", "Neck", "Head"])
+        self.assertEqual((args.thighs, args.head), (["Leg.L", "Leg.R"], ["Neck", "Head"]))
 
     def test_open_vertices_are_those_of_edges_with_one_face(self) -> None:
         square, corner = SimpleNamespace(edge_keys=[(0, 1), (1, 2), (0, 2)]), SimpleNamespace(edge_keys=[(1, 2), (2, 3), (1, 3)])
