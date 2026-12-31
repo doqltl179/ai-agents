@@ -1296,6 +1296,70 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertRegex(result.stdout, r"demo/run\.sh.*; \.ai/generated/manifest\.json is missing")
 
+    def test_sync_follows_a_skill_file_whose_name_changed_only_in_letter_case(self) -> None:
+        self.install("claude")
+        for name, content in (("same-content", b"one\n"), ("new-content", b"two\n")):
+            with self.subTest(name):
+                skill = self.project / ".ai" / "project" / "skills" / name
+                rendered = self.project / ".claude" / "skills" / name
+                (skill / "refs").mkdir(parents=True)
+                (skill / "SKILL.md").write_text(
+                    f'---\nname: {name}\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+                    encoding="utf-8")
+                for path in ("notes.md", "run.sh", "refs/more.md"):
+                    (skill / path).write_bytes(b"one\n")
+                self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+                for old, new in (("notes.md", "Notes.md"), ("run.sh", "Run.sh"), ("refs", "Refs")):
+                    (skill / old).rename(skill / new)
+                for path in ("Notes.md", "Run.sh", "Refs/more.md"):
+                    (skill / path).write_bytes(content)
+                self.assertNotIn("hand-written", run(self.script, "check", cwd=self.project).stdout)
+                sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+                self.assertEqual({path.relative_to(rendered).as_posix(): path.read_bytes() for path in rendered.rglob("*")
+                                  if path.is_file() and path.name != "SKILL.md"},
+                                 {"Notes.md": content, "Run.sh": content, "Refs/more.md": content})
+                check = run(self.script, "check", cwd=self.project)
+                self.assertEqual(check.returncode, 0, check.stdout)
+
+    def test_sync_refuses_to_overwrite_a_hand_written_file_beside_one_that_differs_in_letter_case(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "notes.md").write_bytes(b"one\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        if (rendered / "Notes.md").exists():
+            self.skipTest("this file system ignores letter case, so the two names are one file")
+        (rendered / "Notes.md").write_bytes(b"mine\n")
+        (skill / "notes.md").rename(skill / "Notes.md")
+        sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 2, sync.stdout + sync.stderr)
+        self.assertIn("refusing to overwrite hand-written file .claude/skills/demo/Notes.md", sync.stdout)
+        self.assertEqual({path.name: path.read_bytes() for path in rendered.iterdir() if path.name != "SKILL.md"},
+                         {"notes.md": b"one\n", "Notes.md": b"mine\n"})
+
+    def test_sync_does_not_remove_a_folder_that_it_writes_to_again(self) -> None:
+        self.install("claude")
+        skill = self.project / ".ai" / "project" / "skills" / "demo"
+        rendered = self.project / ".claude" / "skills" / "demo"
+        (skill / "scripts").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            '---\nname: demo\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        (skill / "scripts" / "run.py").write_bytes(b"x = 1\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (skill / "scripts" / "run.py").rename(skill / "scripts" / "start.py")
+        # Windows does not let anyone remove the current folder of a running process, such as an open terminal.
+        with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                              cwd=rendered / "scripts"):
+            sync = run(self.script, "sync", cwd=self.project)
+        self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+        self.assertEqual([path.name for path in (rendered / "scripts").iterdir()], ["start.py"])
+
     def test_leftovers_in_a_skill_folder_are_no_skill_files(self) -> None:
         self.install("claude")
         skill = self.project / ".ai" / "project" / "skills" / "demo"

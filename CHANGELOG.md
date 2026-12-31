@@ -7,6 +7,9 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 ### Changed
 - «Severity» in `review.md` rates a finding by what happens to whoever uses the change, and a finding that fits several levels gets the highest of them. Wrong behavior in supported use that the change adds, worsens, newly exposes, or set out to fix and leaves is at least `major`; that the exit code still reports a failure, undoing it is easy, nothing has triggered it yet, or the fix is small does not lower it. A failure reported as success is a `blocker`. Any other defect that is older than the change gets no level and is listed apart as a follow-up. Before, the table called wrong behavior a `blocker` and a likely defect `major`, but reviewers gave most confirmed defects `minor` for the reasons above and approved the change. Expect more `rework` on changes with a real defect. (minor)
 
+### Fixed
+- `sync` renders a skill's supporting file under its new name when only the letter case of the name changed, for example from `notes.md` to `Notes.md`, also where the file system ignores letter case (Windows, and macOS by default). Before, `sync` there deleted the rendered file and still exited with code 0, and `check` then failed until the next `sync`; when the content had changed too, `sync` and `check` called the file, which `sync` had written itself, hand-written, and `sync` refused to run. `sync` now removes the files it no longer generates before it writes the new ones. (patch)
+
 ## [3.0.0] - 2026-12-30
 
 ### Added
