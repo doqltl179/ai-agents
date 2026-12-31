@@ -1475,6 +1475,67 @@ class InstallTests(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8") + '\n[tools]\nkeep_unmanaged = [".claude/commands/**"]\n', encoding="utf-8")
         self.assertNotIn(".claude/commands/legacy.md", run(self.script, "check", cwd=self.project).stdout)
 
+    def git_names(self, folder: str) -> list[str]:
+        """The names git has in its index below this folder of the project."""
+        listed = subprocess.run(["git", "ls-files", "--", folder], cwd=self.project, capture_output=True, text=True, check=True)
+        return [name.removeprefix(folder + "/") for name in listed.stdout.splitlines()]
+
+    def add_demo_skill(self, name: str) -> Path:
+        """A project skill with the supporting files `notes.md` and `refs/more.md`."""
+        skill = self.project / ".ai" / "project" / "skills" / name
+        (skill / "refs").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            f'---\nname: {name}\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        for path in ("notes.md", "refs/more.md"):
+            (skill / path).write_bytes(b"one\n")
+        return skill
+
+    def test_names_that_git_keeps_in_their_old_letter_case_are_reported_with_the_command_for_them(self) -> None:
+        self.install("claude")
+        ignores_case = (self.project / "agents.md").exists()
+        for name in ("git-default", "ignorecase-off"):
+            with self.subTest(name):
+                if name == "ignorecase-off":   # `git add` then adds the new names, and may keep the old ones beside them.
+                    subprocess.run(["git", "config", "core.ignorecase", "false"], cwd=self.project, check=True)
+                skill = self.add_demo_skill(name)
+                folders = (f".ai/project/skills/{name}", f".claude/skills/{name}")
+                self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+                subprocess.run(["git", "add", "-A"], cwd=self.project, capture_output=True, check=True)
+                (skill / "notes.md").rename(skill / "Notes.md")
+                (skill / "refs").rename(skill / "Refs")
+                self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+                subprocess.run(["git", "add", "-A"], cwd=self.project, capture_output=True, check=True)
+                for command in ("sync", "check"):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertNotIn("unmanaged instruction file", result.stdout)
+                    commands = re.findall(r'git mv -f "([^"]+)" "([^"]+)"', result.stdout)
+                    old = [f"{folder}/{path}" for folder in folders for path in self.git_names(folder)
+                           if path not in ("SKILL.md", "Notes.md", "Refs/more.md")]
+                    self.assertEqual([names[0] for names in commands], old)
+                    self.assertEqual(bool(old), ignores_case)
+                for names in commands:
+                    subprocess.run(["git", "mv", "-f", *names], cwd=self.project, capture_output=True, check=True)
+                for folder in folders:
+                    self.assertEqual(self.git_names(folder), ["Notes.md", "Refs/more.md", "SKILL.md"])
+                    self.assertEqual((self.project / folder / "Notes.md").read_bytes(), b"one\n")
+                self.assertNotIn("git mv", run(self.script, "check", cwd=self.project).stdout)
+
+    def test_a_separate_file_whose_name_differs_only_in_letter_case_is_reported_as_unmanaged(self) -> None:
+        self.install("claude")
+        if (self.project / "agents.md").exists():
+            self.skipTest("this file system ignores letter case, so the two names are one file")
+        self.add_demo_skill("demo")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        (self.project / ".claude" / "skills" / "demo" / "Notes.md").write_bytes(b"one\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.project, capture_output=True, check=True)
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                out = run(self.script, command, cwd=self.project).stdout
+                self.assertIn("unmanaged instruction file .claude/skills/demo/Notes.md:", out)
+                self.assertNotIn("git mv", out)
+
     def test_folders_that_only_other_tools_read_are_scanned(self) -> None:
         self.install()
         relpaths = [".codex/skills/x/SKILL.md", ".copilot/skills/x/SKILL.md", ".cursor/agents/x.md", ".cursor/skills/x/SKILL.md",
