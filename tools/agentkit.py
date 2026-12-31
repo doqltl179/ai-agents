@@ -1900,8 +1900,17 @@ def kept_when_stale(kit: Kit, relpath: str) -> bool:
     return hand_written(kit, relpath if carries_mark(relpath) else skill_md(relpath), managed=True)
 
 
+def is_link(path: Path) -> bool:
+    """Whether the path is a symbolic link or a junction, which `is_symlink` leaves out and `is_junction` needs 3.12 for."""
+    try:
+        os.readlink(path)
+    except (OSError, ValueError):   # ValueError: a Windows reparse point of another kind, such as a cloud folder
+        return False
+    return True
+
+
 def is_empty_folder(path: Path) -> bool:
-    return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
+    return path.is_dir() and not is_link(path) and not any(path.iterdir())
 
 
 def manifest_note(kit: Kit, relpath: str) -> str:
@@ -1964,26 +1973,28 @@ def cmd_sync(kit: Kit) -> int:
     used = {str(parent) for relpath in renderer.files for parent in (kit.project / relpath).parents}
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
-        if path.exists() and kept_when_stale(kit, relpath):
-            print(f"kept hand-written file {relpath}, which sync no longer generates")
-            continue
         try:
+            if path.exists() and kept_when_stale(kit, relpath):
+                print(f"kept hand-written file {relpath}, which sync no longer generates")
+                continue
             if path.exists():
                 path.unlink()
                 removed += 1
             # Also when the file is gone: a sync that had to stop below deleted it and left its folders.
             path = path.parent
-            while str(path) not in used and (is_empty_folder(path) or not os.path.lexists(path)):
+            while kit.project in path.parents and str(path) not in used \
+                    and (is_empty_folder(path) or not os.path.lexists(path)):
                 if path.exists():
                     path.rmdir()
                 path = path.parent
         except OSError as error:   # On Windows, for example, the current folder of a running program cannot be removed.
-            stuck[rel(path, kit.project)] = error.strerror
+            stuck[rel(Path(error.filename), kit.project)] = error.strerror
     if stuck:
         for relpath, reason in stuck.items():
             print(f"error: cannot remove {relpath}, which sync no longer generates: {reason}")
-        print("sync stopped before writing any file: close the program that uses each path above, for example a terminal or "
-              "an editor opened there, and run sync again")
+        print("sync stopped before writing any file: if a program uses a path above, for example a terminal or an editor "
+              "opened there, close it; otherwise delete the path yourself, after saving anything of yours in it. "
+              "Then run sync again")
         return 1
     written = 0
     for relpath, content in renderer.files.items():
