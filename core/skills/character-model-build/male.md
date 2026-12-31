@@ -8,8 +8,8 @@ For a new male character, and for the male version of a finished female one. The
 - Agree on height, shoulders, hairstyle, and make-up before modeling.
 
 ## Order
-1. Start from an approved man when there is one. For the male version of a finished female character, copy her; the original stays as it is.
-2. Build the base per steps 3 and 4 of [SKILL.md](SKILL.md), and show it bare, with at most unfinished hair. Do not only push the old body into a new shape: what was hidden under clothes, such as chest, back, belly, and feet, is still a woman's. Compare it per «Compare Woman And Man» in female.md.
+1. Start from an approved man when there is one, per «Choose The Base First» in [female.md](female.md), which holds for a man as well. For the male version of a finished female character, take from her the design and what has no sex, such as hair color and the cut of the clothes; the original stays as it is.
+2. Build the base per steps 3 and 4 of [SKILL.md](SKILL.md), and show it bare, with at most unfinished hair. Do not only push the old body into a new shape: what was hidden under clothes, such as chest, back, belly, and feet, is still a woman's. Compare it per «Compare Woman And Man» in [female.md](female.md).
 3. Go on with expressions, hair, and clothes only after the user approved the base. Make the expressions new per `expressions.md` of the skill `vrchat-avatar-build`, if the catalog lists it.
 4. For a version of a finished character, run [compare_proportions.py](compare_proportions.py) for its numbers. Its WARNINGs about a flattened body, the neck, and the outline expect the same build; ignore them here.
 
@@ -30,7 +30,7 @@ Distances are in the unit of [head-and-face.md](head-and-face.md), which also ho
 - The nose is higher than on the female version, by its root as much as by its tip; see «Faults To Look For» in head-and-face.md.
 
 ## Body
-- Shoulders carry the look. With clothes on, their outline was about 3 times as wide as the face; the female original had 2. The shoulder joints are 18% of the height apart; 16% still looked narrow, and the woman had 12%.
+- Shoulders carry the look. With clothes on, their outline was about 3 times as wide as the face; the female original had 2. The shoulder joints are 18% of the height apart; 16% still looked narrow, and the woman had 12.6%.
 - The head does not grow with the body: 7.7 heads, counted by compare_proportions.py, beside 6.6 of the woman.
 - The neck may be longer than hers: 6.5% of the height from the chin to the shoulder joints. Its front runs down in one direction from the chin to the collarbone. An Adam's apple and neck muscles modeled as bumps looked wrong at 32 degrees.
 - Muscles are broad, shallow forms that run into each other. A belly stamped with squares and legs like tubes were rejected.
