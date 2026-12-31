@@ -5,6 +5,7 @@ import atexit
 import contextlib
 import datetime as dt
 import io
+import json
 import os
 import re
 import shlex
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent.parent
@@ -1834,6 +1836,165 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.project / ".gitattributes").exists())
         self.assertNotIn("profile:", result.stdout)
         self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+
+    def kit_files(self) -> dict[str, bytes]:
+        kit = self.project / ".ai" / "kit"
+        return {path.relative_to(kit).as_posix(): path.read_bytes() for path in kit.rglob("*") if path.is_file()}
+
+    def change_kit(self, renames: dict[str, str], added: tuple[str, ...] = ()) -> None:
+        """Make the installed kit one of a version in which files or folders have other names, or that has more files."""
+        kit = self.project / ".ai" / "kit"
+        manifest = json.loads((kit / "MANIFEST.json").read_text(encoding="utf-8"))
+        for name in added:
+            (kit / name).parent.mkdir(parents=True, exist_ok=True)
+            (kit / name).write_bytes(b"old\n")
+            manifest["files"][name] = agentkit.file_hash(kit / name)
+        for old, new in renames.items():
+            (kit / old).rename(kit / new)
+            manifest["files"] = {re.sub(rf"^{re.escape(old)}(?=/|$)", new, name): digest
+                                 for name, digest in manifest["files"].items()}
+        (kit / "MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def update(self, *in_use: str) -> subprocess.CompletedProcess[str]:
+        """Update from this checkout while a program runs in each of the folders of the installed kit."""
+        with contextlib.ExitStack() as programs:
+            for folder in in_use:
+                programs.enter_context(subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                                        stdin=subprocess.PIPE, cwd=self.project / ".ai" / "kit" / folder))
+            result = run(self.script, "update", "--from", str(agentkit.KIT_ROOT), cwd=self.project)
+        self.assertNotIn("Traceback", result.stderr)
+        return result
+
+    def test_update_replaces_a_kit_with_a_folder_in_use(self) -> None:
+        self.install("claude")
+        wanted = self.kit_files()
+        self.change_kit({}, added=("core/old/page.md",))
+        # The user's own link. Windows makes a junction without special rights, but no symbolic link.
+        link, target = self.project / ".ai" / "kit" / "core" / "mine", self.project / "mine"
+        (target / "empty").mkdir(parents=True)
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+        else:
+            link.symlink_to(target, target_is_directory=True)
+        result = self.update("core/wiki", "core/old")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.kit_files(), wanted)
+        # Other systems remove the current folder of a running process.
+        self.assertEqual(re.findall(r"cannot remove the folder (\S+),", result.stdout),
+                         [".ai/kit/core/old"] if os.name == "nt" else [])
+        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+        result = self.update()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.project / ".ai" / "kit" / "core" / "old").exists())
+        self.assertTrue((link / "empty").exists())
+
+    def test_update_gives_folders_their_new_letter_case_or_puts_the_kit_back(self) -> None:
+        self.install("claude")
+        wanted = self.kit_files()
+        self.change_kit({"core/templates/skill": "core/templates/Skill", "core/wiki/principles": "core/wiki/Principles"},
+                        added=("core/templates/skill/old/page.md", "core/wiki/principles/old/page.md"))
+        # A file that no version of the kit has keeps the folder from being removed.
+        leftovers = {f"core/{folder}/.DS_Store": b"" for folder in ("templates/Skill", "wiki/Principles")}
+        for name, content in leftovers.items():
+            (self.project / ".ai" / "kit" / name).write_bytes(content)
+        before = self.kit_files()
+        # The folder in use is the last one to be renamed, so the first one has its new name by then.
+        result = self.update("core/wiki/Principles/old")
+        ignores_case = (self.project / ".ai" / "KIT").exists()
+        # Other systems rename a folder in use, and where letter case counts, the old folder does no harm.
+        if os.name == "nt" and ignores_case:
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn("error: cannot replace the kit because of .ai/kit/core/wiki/Principles: ", result.stdout)
+            self.assertIn("put .ai/kit/ back as it was", result.stdout)
+            self.assertEqual(self.kit_files(), before)
+            result = self.update()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        if ignores_case:
+            leftovers = {re.sub("S|P", lambda m: m[0].lower(), name, count=1): content for name, content in leftovers.items()}
+        self.assertEqual(self.kit_files(), {**wanted, **leftovers})
+        self.assertEqual(run(self.script, "check", cwd=self.project).returncode, 0)
+
+    def test_update_puts_the_kit_back_when_a_file_cannot_be_written(self) -> None:
+        self.install("claude")
+        wanted = self.kit_files()
+        self.change_kit({"core/templates/plan.md": "core/templates/Plan.md", "core/templates/skill": "core/templates/Skill",
+                         "core/templates/project/wiki": "core/templates/project/pages", "LICENSE": "core/old/license"},
+                        added=("core/old/page.md",))
+        # No system writes a file over a folder, and no program is there to close. LICENSE is the last file to be copied.
+        blocker = self.project / ".ai" / "kit" / "LICENSE"
+        blocker.mkdir()
+        (blocker / ".DS_Store").write_bytes(b"")
+        before = self.kit_files()
+        result = self.update("core/wiki")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(re.findall(r"because of (\S+): ", result.stdout), [".ai/kit/LICENSE"])   # Not the folder in use.
+        self.assertIn("put .ai/kit/ back as it was", result.stdout)
+        self.assertIn("otherwise fix what the reason names", result.stdout)
+        self.assertNotIn("kit updated", result.stdout)
+        self.assertEqual(self.kit_files(), before)
+        self.assertFalse((blocker.parent / "core" / "templates" / "project" / "wiki").exists())   # A folder of the new kit.
+        shutil.rmtree(blocker)
+        result = self.update()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.kit_files(), wanted)
+
+    def test_a_stopped_update_puts_back_what_it_can(self) -> None:
+        self.install("claude")
+        root = self.project / ".ai" / "kit"
+        before = self.kit_files()
+        old_files = json.loads(before["MANIFEST.json"])["files"]
+        copied = [root / "core" / name for name in ("wiki/README.md", "START.md")]
+        locked = ""
+        full = OSError(28, "No space left on device")
+        read_bytes, write_bytes = Path.read_bytes, Path.write_bytes
+
+        def fill_the_disk(*_: object) -> None:
+            for path in copied:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                write_bytes(path, b"new\n")
+            raise full
+
+        def is_full() -> bool:
+            return copied[0].is_file() and read_bytes(copied[0]) == b"new\n"
+
+        def read(path: Path) -> bytes:
+            if path.name == locked and is_full():
+                raise PermissionError(13, "Permission denied", str(path))
+            return read_bytes(path)
+
+        def write(path: Path, content: bytes) -> int:
+            if is_full():
+                raise full
+            if path.name == locked:
+                raise PermissionError(13, "Permission denied", str(path))
+            return write_bytes(path, content)
+
+        def replace(stop: object) -> str:
+            out = io.StringIO()
+            with mock.patch.object(agentkit, "KIT_ROOT", root), mock.patch.object(agentkit, "copy_payload", side_effect=stop), \
+                    mock.patch.object(Path, "read_bytes", read), mock.patch.object(Path, "write_bytes", write), \
+                    contextlib.redirect_stdout(out):
+                self.assertFalse(agentkit.replace_kit(SimpleNamespace(project=self.project, version="1.2.3"), TOOLS.parent, old_files))
+            return out.getvalue()
+
+        with self.assertRaises(KeyboardInterrupt):
+            replace(KeyboardInterrupt)
+        self.assertEqual(self.kit_files(), before)
+        # The old files fit on the disk again only when the new ones are gone.
+        self.assertIn("put .ai/kit/ back as it was, at version 1.2.3", replace(fill_the_disk))
+        self.assertEqual(self.kit_files(), before)
+        locked = "START.md"
+        out = replace(fill_the_disk)
+        self.assertIn("error: cannot replace the kit because of .ai/kit: No space left on device", out)
+        self.assertIn("could not undo the change to core/START.md in .ai/kit/: delete that folder", out)
+        del before["core/START.md"]
+        self.assertEqual(self.kit_files(), before)
+
+    def test_a_copy_that_fails_names_the_file(self) -> None:
+        with mock.patch.object(shutil, "copyfile", side_effect=OSError(28, "No space left on device")), \
+                self.assertRaises(OSError) as raised:
+            agentkit.copy_payload(TOOLS.parent, self.project / "kit")
+        self.assertTrue(Path(raised.exception.filename).is_relative_to(self.project / "kit" / "core"))
 
     def test_converting_checkout_does_not_list_agent_files_as_modified(self) -> None:
         def git(*args: str) -> str:
