@@ -1408,7 +1408,22 @@ def authored_markdown(kit: Kit) -> list[Path]:
     return sorted(set(files))
 
 
+def link_as_on_disk(kit: Kit, page: Path, link: str, misspelled: dict[str, str]) -> str:
+    """`link`, which leads from `page` to an existing file or folder, with each name in the letter case it has on disk.
+    A right name that agentkit looks for stays, because it is the one on disk that report_unmanaged says to rename."""
+    folder, names = page.parent, []
+    for name in link.split("/"):
+        if name not in ("", ".", "..") and name not in (listed := os.listdir(folder)):
+            on_disk = next((other for other in listed if other.casefold() == name.casefold()), name)
+            if misspelled.get(rel(folder / on_disk, kit.project)) != name:
+                name = on_disk
+        names.append(name)
+        folder /= name
+    return "/".join(names)
+
+
 def check_links(kit: Kit, report: Report) -> None:
+    misspelled = misspelled_overlay_names(kit)
     for path in authored_markdown(kit):
         fence = False
         for number, line in enumerate(read_text(path).split("\n"), 1):
@@ -1420,8 +1435,15 @@ def check_links(kit: Kit, report: Report) -> None:
                 target = match.group(2)
                 if target.startswith(("#", "/", "<")) or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
                     continue
-                if not (path.parent / target.split("#", 1)[0]).exists():
-                    report.error(f"{rel(path, kit.project)}:{number}: broken link '{target}'")
+                link = target.split("#", 1)[0]
+                problem = f"{rel(path, kit.project)}:{number}: broken link '{target}'"
+                if not (path.parent / link).exists():
+                    report.error(problem)
+                elif (right := link_as_on_disk(kit, path, link, misspelled)) != link \
+                        and not git_files(kit, "--", f":(literal){rel(path.parent / link, kit.project)}"):
+                    # A name that git has works in a clone; report_unmanaged tells about the other one on disk.
+                    report.error(f"{problem}: write {right}, as the name is on disk; the link works only where the file "
+                                 "system ignores letter case")
 
 
 def check_budgets(kit: Kit, report: Report, rendered: dict[str, str | bytes]) -> None:
