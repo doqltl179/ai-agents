@@ -7,6 +7,8 @@
 - The neck belongs to the body. From below the chin to the shoulder joints it takes about 5.5% of the height; much less looks like raised shoulders. The arm starts at the shoulder joint, and the tip of the shoulder lies clearly lower than the base of the neck.
 - Each joint needs edge loops for its bend: at least three across the outer side that stretches, and loops that come together on the inner side that folds. Test with a throwaway armature: bend elbow and knee to 90 degrees, shoulder and hip to 80, each finger into a fist. The volume must hold and no fold may cut through.
 - Hands: measure fingers from the web to the tip and compare them with the palm; a wide palm or webs far forward make them look short. Then pull the webs towards the wrist rather than stretching the fingers. Compare the finger widths joint by joint, keep the last joint slim, and spread a bend over several loops. Look at them from the little finger's side and the palm, relaxed and as a fist.
+- Feet, although shoes will cover them: the user finds a flat foot as soon as they see the bare model. At 27 cm of length, a ball 3.9 cm thick was accepted and 1.7 cm was not. Round the heel, give each toe its own height, and let the instep run slowly into the ankle. Show hands and feet in gray from the front, 38 degrees, the side, and behind before the base is approved.
+- Between the heights of a table of widths, interpolate with a smooth curve. Straight steps show as rings around the back and the legs.
 
 ## Clothes
 - Take the theme from the brief into the cut: seams, hems, closures, and one accent. Detail comes from tailoring, not from more accessories.

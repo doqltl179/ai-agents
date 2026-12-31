@@ -405,10 +405,11 @@ class RenderViewsTest(unittest.TestCase):
         self.assertEqual(args.light, (-39, 37))   # from the front, above the character's right shoulder
         self.assertEqual(args.views, [(0, 0), (35, 0), (65, 0), (90, 0), (180, 0), (-65, 0), (0, 20), (0, -20)])
 
-    def test_gray_and_stripes_exclude_each_other(self) -> None:
+    def test_gray_stripes_and_silhouette_exclude_each_other(self) -> None:
         self.assertEqual(render_views.parse_args(["a.blend", "out.png", "--clay", "--light", "-150:30"]).light, (-150, 30))
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            render_views.parse_args(["a.blend", "out.png", "--clay", "--stripes"])
+        for pair in (["--clay", "--stripes"], ["--clay", "--silhouette"], ["--stripes", "--silhouette"]):
+            with self.subTest(pair=pair), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                render_views.parse_args(["a.blend", "out.png", *pair])
 
     def test_a_pattern_that_fits_no_object_is_found(self) -> None:
         self.assertEqual(render_views.unknown(["Hair_*", "Hiar_*"], ["Hair_Bangs", "Head"]), ["Hiar_*"])

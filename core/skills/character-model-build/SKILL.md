@@ -1,10 +1,10 @@
 ---
 name: character-model-build
-description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment or hairstyle before it is rigged, repairs one part, or makes the same character in other proportions, such as a chibi. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
+description: "Build a stylized 3D character in Blender, from a design to a painted model split into parts: gray head and body first, then hair, clothes, parts, paint, and checks from all sides, with the user's verdict after each stage. Also adds a garment or hairstyle before it is rigged, repairs one part, or remakes a character in other proportions (chibi) or as a man. Rigging, expressions, export, and code that draws or loads a model are not included. Use when the user asks for a 3D character, avatar, or virtual streamer model, or says that the face, hair, body, clothes, or texture of one looks off."
 category: art
 scope: opt-in
 volatility: evolving
-reviewed: 2026-12-30
+reviewed: 2026-12-31
 ---
 
 # Build A Character Model
@@ -14,6 +14,7 @@ reviewed: 2026-12-30
 - The user judges a part or the whole of such a model: then start at «Repair».
 - A finished model gets another garment or hairstyle: then start at step 6, or at step 5 for hair, and go on with steps 8 to 10 for the new part only. For a model that is already rigged for VRChat, `vrchat-avatar-build` leads this work, if the catalog lists it, and calls these steps.
 - A finished character, rigged or not, shall also exist with other proportions, such as a chibi of two heads: then follow [proportions.md](proportions.md), which says where these steps apply.
+- The character is a man, or a finished female one shall also exist as a man: then read [male.md](male.md) with these steps.
 
 ## Do Not Use When
 - The work is code that draws or loads a model, such as a shader or an importer → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.
@@ -31,7 +32,7 @@ reviewed: 2026-12-30
 - The numbers in the supporting pages are starting values. The user's references and verdicts replace them.
 - Judge shape in gray (`--clay`), without paint: color hides a wrong shape, and gray hides a wrong color. Light it from the front, from behind (`--light 150:30`), and from below, and look once with `--stripes`: a surface can be uneven in one light and look smooth in another.
 - Run one render at a time, small (about 400 pixels a view, 8 samples), and only when a picture answers a question. Measure with the CPU instead where a number answers it. Why: the user is working on the same computer.
-- Look at every change from all default views of render_views.py: 0, 35, 65, 90, and 180 degrees, the other side, above, and below. First the part close up, then the whole body, each with the same `--frame` as before the change. Why: a part that is right alone can still not fit the rest, and a front view hides most faults.
+- Look at every change from all default views of render_views.py: 0, 35, 65, 90, and 180 degrees, the other side, above, and below. First the part close up, then the whole body, each with the same `--frame` as before the change. Why: a part that is right alone can still not fit the rest, and a front view hides most faults. For the outline of hair and clothes, look once with `--silhouette`; paint draws the eye away from it.
 - Show the user the whole face and the whole figure; enlarged parts are for your own check. Beauty comes from how the parts go together: when a part is fine alone but stands apart from the rest, change the part, or propose the change when the part is already approved.
 - Model the body under the clothes like a mannequin, without sexual detail. A figure that looks like a child is never bare: from step 4 on, its body mesh is a plain sleeveless top and shorts, with no skin under them, and that is what «bare» and «without clothes» mean for it in every step.
 
@@ -52,8 +53,8 @@ After steps 2 to 9, show the user the views of the stage and what changed, and w
 ## Repair
 1. Render the part and the whole from the angles where the user sees the fault, and repeat their words as one checkable statement ("the jaw line breaks behind the ear at 90 degrees").
 2. Find the cause before changing anything: measure, or hide objects one by one (`--hide`). For a dark or odd spot, cast a ray from that pixel and read which face, UV position, and color it hits.
-3. When the user cannot say what is wrong, or the same part was rejected twice, stop adjusting. Put the model next to a reference in the same gray, frame, and light, name the differences by size, and switch each one on alone in a copy. Show that test picture and let the user choose.
-4. Fix it in a new stage. Prefer moving points over new faces, so that UVs and paint stay valid. Check that the objects you did not mean to change are identical.
+3. When the user cannot say what is wrong, or the same part was rejected twice, stop adjusting. Put the model next to a reference in the same gray, frame, and light, name the differences by size, and switch each one on alone in a copy. Show that test picture, or two or three versions that differ in this one thing, and let the user choose.
+4. Fix it in a new stage. Prefer moving points over new faces, so that UVs and paint stay valid. Check that the objects you did not mean to change are identical. "A little" means at most about half a centimeter at human size; show it beside the version before. When the user sees no change, find out first whether the new file was saved and shown.
 5. When the user also rejects the version made after step 3, rebuild the part with another method instead of adjusting it again.
 
 ## Output
