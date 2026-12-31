@@ -1,0 +1,39 @@
+# Clothes
+
+For step 6 of [SKILL.md](SKILL.md). Centimeters are for an adult body; they come from two outfits, each with a coat that comes off.
+
+## Order
+1. Who wears it: start on the approved bare body. A fault of the body shows through every garment. Shoulders squared for an old jacket made a knitted top stand up, and a dip between collarbone and breast showed in the side view of the top. Repair that in the body, after the user agreed, and not in each garment.
+2. Agree on the design, then on the list of pieces: top, bottom, and shoes; when they fit the design, socks, gloves, coat, and hat; and as accents something at the wrist, ear, or hair, a tattoo, nails, or make-up.
+3. Make one piece at a time in the order in which it is put on: top, bottom, coat, shoes, accents. Each piece is a whole garment, including what a later piece will cover, and an object of its own that can be switched on and off. Fit it to the body and to the finished pieces below it.
+4. Show each piece in gray and wait for the verdict before the next one.
+5. Keep the whole pieces, also after they are painted, in a file of their own. Covered parts are cut away only when an outfit is joined for a lighter version, which the skill `vrchat-avatar-build` does if the catalog lists it.
+
+With the coat on or off, the same top has to be seen. Never put a second or shortened top below a coat: its ribs and folds differ, and the user saw it at once. When only the coat was approved, make a whole top first and fit the coat to it.
+
+## Shape
+| Cloth | How it gets its shape |
+|---|---|
+| Knitwear, tight or loose | Take over the flow of the faces of the body and lift it off. Around each height the outline is convex, so that it spans the gap between the breasts and the spine. Below the widest place it falls nearly straight. Draw only a few wide folds |
+| Trousers | The same from the hips, measured over the body together with the top that is tucked in, but without the folded inside of its hem |
+| Jackets and coats | Flat pieces placed around the body, dropped onto it by a cloth simulation, then frozen and cleaned |
+| Cloth that gathers at a band, such as cargo trousers at the ankle | Hold the waistband and the hem band, and let a simulation pile up the extra length between them. Put a rounded collider right above the hem band and start with the cloth more than 1 cm outside it, or the cloth slips into the band and leaves a hole. Rings of folds drawn by hand looked like a balloon |
+
+- Knitwear from a simulation came out crinkled and clung to the breasts. Cloth that is only pushed outwards from the body, without the convex outline, keeps the shape of the body and hangs from nothing.
+- Take the theme from the brief into the cut: seams, hems, closures, and one accent. Detail comes from tailoring, not from more accessories.
+- Draw folds as lines and turn them into displacement: ridges with one steep and one soft side, where cloth is pulled (elbow, waist, crotch, knee) and where it piles up (sleeve end, trouser hem). Evenly spaced folds look artificial. Widen a fold that shows steps.
+- Give the outfit a waist. Compare waist and widest hem with the references; a straight outline makes the figure a tube.
+- Lay pockets, straps, and belts on the finished surface of the cloth, not on a smoothed copy of it, or the cloth comes through them.
+- Fasten small things such as stitches, buttons, and stripes to the triangle of cloth below them, so that they follow when the cloth moves. Measure thin bands between their points and at both ends, where they sink in.
+- Widen a trouser hem only where the shoe needs the room, and let the shaft of the shoe end inside the trousers.
+
+## Ribs And Stripes
+- Lay each panel flat like a paper pattern, and draw ribs, stripes, and folds in these coordinates, with the middle of front and back as straight upright lines. Ribs that divide the width at each height evenly wave over shoulder and side.
+- Look enlarged at every line where two panels meet, the shoulder first. Ribs of the body that ran over the shoulder bumped into those of the sleeve. It looked right when the ribs of the sleeve ran on over the shoulder to the neck and met those of the body in one slanted seam from the armpit to the neck.
+- A kink in the ribs comes from the panel, not from the picture: look for points of its border that folded inwards when it was laid flat.
+- Let a pleat open only as far as the hips get wider. Otherwise the stripes bend into an S.
+
+## Check
+- After each change, look for skin or an inner layer that shows through, from many directions, not only from the front. To count such points, send a horizontal ray outwards from each: when it crosses the outer layer of the garment an odd number of times, the point is covered. A measured distance is misled by linings and folded hems.
+- Look at the outline from the side and at 45 degrees too, above all from the collarbone over the breast and at the seat of the trousers.
+- Hide what will not be worn together before baking shadow, or its shadow stays on the cloth. The same goes for a coat that comes off and for a strap that swings.

@@ -33,7 +33,7 @@ def mesh(name: str, **changes) -> dict:
 def report(*objects: dict, **changes) -> dict:
     face = mesh("Face", keys=[key(name) for name in check_rig.VISEMES])
     return {"model": "a.blend", "armatures": ["Rig"], "bones": 60, "posed": [], "objects": list(objects) or [face], "seams": [], "halfway": halfway(),
-            "scaled": {}, "not_meshes": [], "missing_libraries": [], **changes}
+            "legs": {"missing": [], "stretched": []}, "scaled": {}, "not_meshes": [], "missing_libraries": [], **changes}
 
 
 class JudgeTest(unittest.TestCase):
@@ -135,6 +135,37 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.judge(report(mesh("Body"), halfway=halfway(tested=0)))[1], ["the file holds no shape keys, so expressions were not checked"])
 
 
+    def test_legs_that_were_not_moved_are_a_warning_and_wrong_names_an_error(self) -> None:
+        errors, warnings = self.judge(report(legs=None))
+        self.assertEqual((errors, len(warnings)), ([], 1))
+        self.assertIn("--thighs", warnings[0])
+        self.assertEqual(self.judge(report(legs={"missing": ["Thigh.L"], "stretched": []})), (["--thighs: no such bone in the one armature: Thigh.L"], []))
+
+    def test_cloth_that_stretches_is_a_warning_with_its_worst_pose(self) -> None:
+        def cloth(name: str, pose: str, area: float) -> dict:
+            return {"name": name, "pose": pose, "area": area, "times": 12.0, "at": (0, 0, .7)}
+        limit = check_rig.STRETCHED_AREA
+        self.assertEqual(self.judge(report(legs={"missing": [], "stretched": [cloth("Outfit, Jeans", "walk", limit)]})), ([], []))
+        found = [cloth("Outfit, Jeans", "walk", 30), cloth("Outfit, Jeans", "legs 45 apart", 90), cloth("Outfit, Jeans", "run", 60), cloth("Outfit, Coat", "run", limit - 1)]
+        errors, warnings = self.judge(report(legs={"missing": [], "stretched": found}))
+        self.assertEqual((errors, len(warnings)), ([], 1))
+        self.assertTrue(warnings[0].startswith("Outfit, Jeans: 90 square centimeters"), warnings[0])
+        self.assertIn('"legs 45 apart"', warnings[0])
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy"), "needs numpy, which Blender brings along")
+class StretchTest(unittest.TestCase):
+    def test_the_longest_direction_counts_and_turning_does_not(self) -> None:
+        import numpy as np
+        rest = np.array([(0, 0, 0), (1, 0, 0), (0, 1, 0)], float)
+        corners = np.array([(0, 1, 2)])
+        for name, moved, times in (("pulled in its plane", rest * (1, 4, 1), 4), ("pressed together", rest * (1, .2, 1), 1), ("turned upright", rest[:, [2, 0, 1]], 1),
+                                   ("pulled at a slant", rest @ np.array([(2.5, 1.5, 0), (1.5, 2.5, 0), (0, 0, 1)]), 4)):
+            with self.subTest(name=name):
+                self.assertAlmostEqual(check_rig.stretch(rest, moved, corners)[0], times)
+        self.assertEqual(check_rig.stretch(rest * (1, 0, 0), rest, corners)[0], 1)
+
+
 class PiecesTest(unittest.TestCase):
     def test_connected_vertices_share_one_piece(self) -> None:
         found = check_rig.pieces(6, [(0, 1), (3, 4), (1, 2)])
@@ -175,7 +206,8 @@ class RunTest(unittest.TestCase):
 
     def test_arguments(self) -> None:
         args = check_rig.parse_args(["a.blend", "--key", "Blink", "--key", "Mouth*"])
-        self.assertEqual((args.model, args.max_triangles, args.keys, args.report), ("a.blend", 70000, ["Blink", "Mouth*"], None))
+        self.assertEqual((args.model, args.max_triangles, args.keys, args.report, args.thighs), ("a.blend", 70000, ["Blink", "Mouth*"], None, None))
+        self.assertEqual(check_rig.parse_args(["a.blend", "--thighs", "Leg.L", "Leg.R"]).thighs, ["Leg.L", "Leg.R"])
 
     def test_open_vertices_are_those_of_edges_with_one_face(self) -> None:
         square, corner = SimpleNamespace(edge_keys=[(0, 1), (1, 2), (0, 2)]), SimpleNamespace(edge_keys=[(1, 2), (2, 3), (1, 3)])

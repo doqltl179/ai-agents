@@ -35,11 +35,11 @@ For a smaller version of a finished character, such as a chibi of two heads or a
 - The neck follows the body, not the head. From the chin to the shoulder joints it takes the same share of the whole height as on the original: 5.6% there, 5.4 to 5.8% accepted, 4.4% and less looked like raised shoulders, 6.6% and more like a long neck. Its width stays about the same share of the shoulders.
 - After "too long" or "too short", go to a value between the two versions, not past it. Then look at the underside of the chin, the ears, the shoulders, and the collar again: they all move with the neck.
 - When the head juts forward like a turtle's at 45 degrees, move the head back above the neck and the axis of the neck forward.
-- For raised shoulders, see also «Body» in [body-and-clothes.md](body-and-clothes.md).
+- For raised shoulders, see also «Shape» in [body.md](body.md).
 
 ## Body
 - Reduce widths together with the height. Shoulders kept at 97% on a body of 62% of the height looked pressed flat; 64% was accepted there.
-- A small body turns into a row of tubes first. Give it the sections of «Body» in body-and-clothes.md. At four heads the legs must come together: ankle joints at 0.7 to 0.8 of the distance of the hip joints were accepted, 1.07 was not. At two heads, parallel legs were accepted.
+- A small body turns into a row of tubes first. Give it the sections of «Shape» in body.md. At four heads the legs must come together: ankle joints at 0.7 to 0.8 of the distance of the hip joints were accepted, 1.07 was not. At two heads, parallel legs were accepted.
 
 ## Outfit
 - The outline of the clothes makes the character recognizable. Compare sleeves, waist, hem, and thighs as shares of the shoulders: sleeves 20% wider with a hem 16% narrower looked like another character, a waist 13% narrower looked pinched. For more shape, widen the cut at the pelvis and leave the waist.
