@@ -25,8 +25,8 @@ Done when the user approved the stage. Only their own words are a verdict: anoth
   - a trial of a part nobody has approved yet, per «First Time» in [design-picture.md](design-picture.md),
   - measuring the design, and scripts that build faster,
   - the same stage of another character, which may have to be made again when the verdict on the first one holds for it too.
-- When you hand this work over, name the stage at which it stops and what will be there for the user to judge, and pass on the base, the finished files of the approved models, and `verdicts.md`. Do not write "go on to the end". The other agent returns its comparison picture and stops.
-- Go through to the end only when the user was told this and then answers that they still want the whole model in one go. No answer means stop. Then «Compare» is the gate of every stage, each stage stays as a file of its own, and the report says that no stage has a verdict and which one is the weakest.
+- When you hand this work over, name the stage at which it stops and what will be there for the user to judge, and pass on the base, the finished files of the approved models, and `verdicts.md`. Do not write "go on to the end" unless you quote the answer of the user to the next point. Without it, the other agent returns its comparison picture and stops.
+- Go through to the end only when the user was told this and then answers that they still want the whole model in one go. No answer means stop. Then this answer stands in for the verdicts: a stage goes on when «Compare» finds nothing worse, or when one change of method did not help; write that fault down. Each stage stays as a file of its own, and the report says that no stage has a verdict, which faults went on, and which stage is the weakest.
 
 ## Several Characters
 Take all of them through one stage before any of them starts the next, and begin with one: what the user says about its base usually holds for the others too.

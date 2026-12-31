@@ -10,7 +10,7 @@ For step 2 of [SKILL.md](SKILL.md), when the user brings a finished design as a 
 
 ## What It Does Not Show
 1. List it: side and back of the face, the hair, and each garment, what lies under the top layer, the soles.
-2. Before modeling, draw these outlines as lines over gray renders of the base, or of a plain figure with the measured shares when there is no base, from the side, at 45 degrees, and from behind, and show them to the user, with two versions where the picture leaves it open. Why: most views from which the user judges are not in the picture. A run that matched the front only got a flat curtain of hair behind and a hood that stood off the neck.
+2. Before modeling, draw these outlines as lines over gray renders of the base, or of a plain figure with the measured shares when there is no base, from the side, at 45 degrees, and from behind, and show them to the user, with two versions where the picture leaves it open; when the user is away, build the rough figure from them and show both. Why: most views from which the user judges are not in the picture. A run that matched the front only got a flat curtain of hair behind and a hood that stood off the neck.
 3. Look at an approved model or a reference to see how such a part runs there, and measure it; copy nothing.
 
 ## Two Questions
@@ -20,6 +20,6 @@ For step 2 of [SKILL.md](SKILL.md), when the user brings a finished design as a 
 The first can be yes while the second is no.
 
 ## First Time
-- Hold the parts of the design against the approved models. For a kind of part that no approved model has, the numbers of this skill are guesses, and its pages say so.
+- Hold the parts of the design against the approved models. For a kind of part that no approved model has, the numbers of this skill are guesses, also where its pages do not say so. With no approved model at all, try only the parts that the pages call unapproved.
 - Make a trial of each such part alone, in gray, on the base or on the new bare figure once that is approved, and show it before other parts rest on it. Try two ways of building it when you do not know which one works.
 - Plan more rounds for these than for the rest, and say so to the user.
