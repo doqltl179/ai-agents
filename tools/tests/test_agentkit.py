@@ -1360,6 +1360,34 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
         self.assertEqual([path.name for path in (rendered / "scripts").iterdir()], ["start.py"])
 
+    def test_sync_names_a_folder_in_use_and_removes_it_once_it_is_free(self) -> None:
+        self.install("claude")
+        skills = self.project / ".ai" / "project" / "skills"
+        changes = {"removed": shutil.rmtree, "renamed": lambda skill: (skill / "refs").rename(skill / "Refs")}
+        for name in changes:
+            (skills / name / "refs").mkdir(parents=True)
+            (skills / name / "SKILL.md").write_text(
+                f'---\nname: {name}\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+                encoding="utf-8")
+            (skills / name / "refs" / "more.md").write_bytes(b"one\n")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        for name, change in changes.items():
+            with self.subTest(name):
+                rendered = self.project / ".claude" / "skills" / name
+                change(skills / name)
+                with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                                      cwd=rendered / "refs"):
+                    sync = run(self.script, "sync", cwd=self.project)
+                self.assertNotIn("Traceback", sync.stderr)
+                if os.name == "nt":   # Other systems remove the current folder of a running process.
+                    self.assertEqual(sync.returncode, 1, sync.stdout)
+                    self.assertIn(f"error: cannot remove .claude/skills/{name}/refs,", sync.stdout)
+                    self.assertIn("run sync again", sync.stdout)
+                    sync = run(self.script, "sync", cwd=self.project)
+                self.assertEqual(sync.returncode, 0, sync.stdout + sync.stderr)
+                self.assertEqual(sorted(os.listdir(rendered)) if rendered.exists() else [],
+                                 ["Refs", "SKILL.md"] if name == "renamed" else [])
+
     def test_leftovers_in_a_skill_folder_are_no_skill_files(self) -> None:
         self.install("claude")
         skill = self.project / ".ai" / "project" / "skills" / "demo"

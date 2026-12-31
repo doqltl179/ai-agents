@@ -1900,6 +1900,10 @@ def kept_when_stale(kit: Kit, relpath: str) -> bool:
     return hand_written(kit, relpath if carries_mark(relpath) else skill_md(relpath), managed=True)
 
 
+def is_empty_folder(path: Path) -> bool:
+    return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
+
+
 def manifest_note(kit: Kit, relpath: str) -> str:
     """What to add when a file is called hand-written: without a manifest, a skill's file may be one sync wrote before."""
     if (kit.generated / "manifest.json").exists() or carries_mark(relpath) or not (kit.project / skill_md(relpath)).is_file() \
@@ -1955,19 +1959,32 @@ def cmd_sync(kit: Kit) -> int:
         return 2
     # Before the writes: where the file system ignores letter case, the old name of a renamed file is also its new one.
     removed = 0
+    stuck: dict[str, str] = {}   # Each path that could not be removed, with the system's reason
     # Folders to write to stay, the project's own included. As text: a folder whose letter case changed has to go first.
     used = {str(parent) for relpath in renderer.files for parent in (kit.project / relpath).parents}
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
         if path.exists() and kept_when_stale(kit, relpath):
             print(f"kept hand-written file {relpath}, which sync no longer generates")
-        elif path.exists():
-            path.unlink()
-            removed += 1
-            parent = path.parent
-            while str(parent) not in used and parent.exists() and not any(parent.iterdir()):
-                parent.rmdir()
-                parent = parent.parent
+            continue
+        try:
+            if path.exists():
+                path.unlink()
+                removed += 1
+            # Also when the file is gone: a sync that had to stop below deleted it and left its folders.
+            path = path.parent
+            while str(path) not in used and (is_empty_folder(path) or not os.path.lexists(path)):
+                if path.exists():
+                    path.rmdir()
+                path = path.parent
+        except OSError as error:   # On Windows, for example, the current folder of a running program cannot be removed.
+            stuck[rel(path, kit.project)] = error.strerror
+    if stuck:
+        for relpath, reason in stuck.items():
+            print(f"error: cannot remove {relpath}, which sync no longer generates: {reason}")
+        print("sync stopped before writing any file: close the program that uses each path above, for example a terminal or "
+              "an editor opened there, and run sync again")
+        return 1
     written = 0
     for relpath, content in renderer.files.items():
         path = kit.project / relpath
