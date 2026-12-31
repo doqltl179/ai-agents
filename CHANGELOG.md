@@ -9,6 +9,7 @@ All notable changes to the kit. Format: [Keep a Changelog](https://keepachangelo
 
 ### Fixed
 - `sync` renders a skill's supporting file under its new name when only the letter case of the name changed, for example from `notes.md` to `Notes.md`, also where the file system ignores letter case (Windows, and macOS by default). Before, `sync` there deleted the rendered file and still exited with code 0, and `check` then failed until the next `sync`; when the content had changed too, `sync` and `check` called the file, which `sync` had written itself, hand-written, and `sync` refused to run. `sync` now removes the files it no longer generates before it writes the new ones. (patch)
+- When `sync` cannot remove a file or folder that it no longer generates, it says which one, why, and what to do, and exits with code 1 before it writes any file. On Windows this happens, for example, when a terminal is open in the folder of a removed skill. Before, it stopped with a traceback, and the next `sync` left the empty folder behind, under its old name when only the letter case of the name had changed. (patch)
 
 ## [3.0.0] - 2026-12-30
 
