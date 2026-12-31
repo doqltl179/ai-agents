@@ -152,6 +152,8 @@ GITATTRIBUTES_LINES = [f"{glob} text=auto eol=lf" for glob in AGENT_FILE_GLOBS]
 # Profile sections that hold the project's own policy: values there stay explicit even when they equal a kit default,
 # so a changed default never changes a project's branches, hosting, or doc paths («Profile» in project-overlay.md).
 EXPLICIT_SECTIONS = ("policy", "hosting", "docs")
+# Paths in the overlay whose last name agentkit itself looks for, in this spelling; the project chooses the other names.
+OVERLAY_NAMES = ["agents", "skills", "wiki", "wiki/**/README.md", "wiki/rules", "lessons.md", "profile.toml"]
 GLOSSARY_TEMPLATE = "wiki/glossary.md"   # Under core/templates/project/; install never copies it (see overlay_templates).
 # `tools`: the only ones a read-only agent gets. Claude's list also leaves out MCP and app-injected tools, `Skill`, and
 # `ToolSearch`, whose definitions an inheriting agent carries into every dispatch; the role opens a skill's `SKILL.md`
@@ -1519,12 +1521,21 @@ def unmanaged_instruction_files(kit: Kit, managed: set[str]) -> list[str]:
     return sorted(found)
 
 
+def misspelled_overlay_names(kit: Kit) -> dict[str, str]:
+    """Each file or folder in the overlay that agentkit finds only because the file system ignores letter case, with the
+    name that it looks for."""
+    patterns = [(glob_re(path.lower()), path.rpartition("/")[2]) for path in OVERLAY_NAMES]
+    return {rel(path, kit.project): name for path in sorted(kit.overlay.rglob("*")) for pattern, name in patterns
+            if path.name != name and pattern.match(rel(path, kit.overlay).lower())
+            and names_one_file(kit, rel(path, kit.project), rel(path.with_name(name), kit.project))}
+
+
 def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], list[tuple[str, str]]]:
     """Each name in git's index that leads to a rendered or a source file but differs from that path in letter case, with
     the command that corrects the index, and each pair of names under which git has different content for one source.
     Where the file system ignores letter case, `git add` keeps the name a file had before."""
     # Every file, not only Markdown: a page can link to an image, and a link to a name that git does not have is broken.
-    sources = {rel(path, kit.project) for folder in (CORE, kit.overlay) for path in folder.rglob("*") if path.is_file()}
+    sources = {rel(path, kit.project) for folder in (CORE / "skills", kit.overlay) for path in folder.rglob("*") if path.is_file()}
     paths = sources | set(renderer.files)
     by_case = {path.casefold(): path for path in paths}
     index = {name: entry.split()[1] for entry, _, name in (line.partition("\t") for line in git_files(kit, "-s") or [])}
@@ -1543,7 +1554,14 @@ def letter_case_fixes(kit: Kit, renderer: Renderer) -> tuple[dict[str, str], lis
 
 
 def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
+    misspelled = misspelled_overlay_names(kit)
+    for path, name in misspelled.items():
+        report.warn(f"rename {path} to {name} and run sync: agentkit looks for that spelling, and finds this one only "
+                    "because the file system here ignores letter case; in a clone on another one, check can fail")
     commands, rivals = letter_case_fixes(kit, renderer)
+    managed = set(renderer.files) | set(commands)
+    if misspelled:   # The commands take the names on disk as right, so they wait until these are.
+        commands, rivals = {}, []
     for name, other in rivals:
         report.warn(f"git has different content under {name} and {other}, which are one file here, so that file may hold "
                     f'either of them. Before you follow the next warning, compare `git show ":./{name}"` with '
@@ -1555,7 +1573,7 @@ def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
                     "name, and check can fail there. If git's names are right, rename the source files or folders to "
                     "them and run sync. If the names here are right, run this in the project root, then `git add` the "
                     "files and commit:" + "".join(f"\n  {command}" for command in commands.values()))
-    for relpath in unmanaged_instruction_files(kit, set(renderer.files) | set(commands)):
+    for relpath in unmanaged_instruction_files(kit, managed):
         effect = "tools load it alongside the kit's files"
         if relpath == "AGENTS.override.md":
             effect = "Codex reads it instead of the kit's AGENTS.md"

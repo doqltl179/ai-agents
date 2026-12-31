@@ -1610,7 +1610,7 @@ class InstallTests(unittest.TestCase):
             '---\nowns: "How to change the API?"\napplies_to: ["src/**"]\nvolatility: stable\nreviewed: 2026-10-01\n---\n\n'
             "# Api\n\n- See ![the flow](../img/flow.png).\n", encoding="utf-8")
         renamed = [(self.project / path, self.project / old) for path, old in (
-            (".ai/kit/core/START.md", ".ai/kit/core/Start.md"),
+            (".ai/kit/core/skills/translate/SKILL.md", ".ai/kit/core/skills/translate/Skill.md"),
             (".ai/project/wiki/img/flow.png", ".ai/project/wiki/img/Flow.png"),
             (".ai/project/wiki/rules/api.md", ".ai/project/wiki/rules/Api.md"))]
         for path, old in renamed:
@@ -1631,6 +1631,41 @@ class InstallTests(unittest.TestCase):
         for path, _ in renamed:
             self.assertIn(path.relative_to(self.project / ".ai").as_posix(), self.git_names(".ai"))
         self.assertNotIn("  git ", run(self.script, "check", cwd=self.project).stdout)
+
+    def test_a_name_that_agentkit_looks_for_is_corrected_on_disk_before_git_gets_its_command(self) -> None:
+        self.install("claude")
+        if not (self.project / "agents.md").exists():
+            self.skipTest("this file system tells letter case apart, so agentkit does not find a file under another name")
+        overlay = self.project / ".ai" / "project"
+        self.add_demo_skill("demo")
+        for path, field in (("agents/draft.txt", ""), ("wiki/guide/README.md", ""), ("wiki/rules/api.md", 'applies_to: ["src/**"]\n')):
+            (overlay / path).parent.mkdir(exist_ok=True)
+            (overlay / path).write_text(f'---\nowns: "How to change the API?"\n{field}volatility: stable\nreviewed: 2026-10-01\n'
+                                        "---\n\n# Api\n", encoding="utf-8")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.git("add", "-A")
+        right = self.git_names(".ai/project")
+        names = {"wiki/guide/README.md": "Readme.md", "wiki/README.md": "Readme.md", "wiki/rules": "Rules", "wiki": "Wiki",
+                 "skills": "Skills", "agents": "Agents", "lessons.md": "Lessons.md", "profile.toml": "Profile.toml"}
+        for path, name in names.items():
+            (overlay / path).rename((overlay / path).with_name(name))
+        for git_has in ("the right names", "the names on disk"):
+            for command in ("sync", "check"):
+                with self.subTest(git_has, command=command):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(result.stdout.count("warning: "), len(names), result.stdout)
+                    self.assertIn("warning: rename .ai/project/Wiki/Rules to rules ", result.stdout)
+            if git_has == "the right names":
+                self.git("rm", "-r", "-q", "-f", "--cached", ".ai/project")
+                self.git("add", "-A")
+        wrong = [f".ai/project/{name}" for name in self.git_names(".ai/project")]
+        for path in names:   # Any spelling of the path leads to the file.
+            (overlay / path).rename(overlay / path)
+        self.assertEqual(self.run_suggested_git_commands(run(self.script, "sync", cwd=self.project).stdout), wrong)
+        self.assertEqual(self.git_names(".ai/project"), right)
+        self.assertIn("(rules/api.md)", (overlay / "wiki" / "README.md").read_text(encoding="utf-8"))
+        self.assertNotIn("warning: ", run(self.script, "check", cwd=self.project).stdout)
 
     def test_the_command_for_an_old_name_beside_the_new_one_in_git_keeps_the_content_of_the_new_one(self) -> None:
         self.install("claude")
