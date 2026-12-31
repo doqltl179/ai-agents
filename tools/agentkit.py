@@ -2402,6 +2402,81 @@ def profile_update_notices(user: dict, old_defaults: dict, new_defaults: dict) -
     return messages
 
 
+def kit_files() -> set[str]:
+    """The files in the installed kit by their names on disk, without those LEFTOVER_RE matches."""
+    return {name for path in KIT_ROOT.rglob("*") if path.is_file() and not LEFTOVER_RE.search(name := rel(path, KIT_ROOT))}
+
+
+def remove_empty_folders() -> dict[str, str]:
+    """Remove the empty folders in the installed kit; return each one that has to stay, with the system's reason."""
+    stuck = {}
+    for path in sorted(KIT_ROOT.rglob("*"), reverse=True):
+        try:
+            if is_empty_folder(path):
+                path.rmdir()
+        except OSError as error:   # On Windows, for example, the current folder of a running program cannot be removed.
+            stuck[rel(path, KIT_ROOT)] = error.strerror
+    return stuck
+
+
+def put_back(before: dict[str, bytes]) -> list[str]:
+    """Give the installed kit the files it had before; return those where this failed."""
+    failed = []
+    for name in kit_files() - before.keys():
+        try:
+            (KIT_ROOT / name).unlink()
+        except OSError:
+            failed.append(name)
+    remove_empty_folders()   # A folder whose letter case changed gets its old name back.
+    for name, content in before.items():
+        path = KIT_ROOT / name
+        try:
+            if not path.is_file() or path.read_bytes() != content:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+        except OSError:
+            failed.append(name)
+    return failed
+
+
+def replace_kit(kit: Kit, src_root: Path, old_files: dict[str, str]) -> bool:
+    """Replace the installed kit with the one in a checkout, or put it back as it was and say what is in the way.
+
+    All or nothing, because an outdated card or skill that stayed would be rendered with the new kit.
+    """
+    before = {name: (KIT_ROOT / name).read_bytes() for name in {*old_files, *kit_files()}}
+    blocked: dict[str, object] = {}   # Each path in the way, with the system's reason
+    failed: list[str] = []
+    replaced = False
+    try:
+        for name in old_files:
+            (KIT_ROOT / name).unlink()
+        blocked.update(remove_empty_folders())
+        new_files = copy_payload(src_root, KIT_ROOT)
+        # A folder that had to stay keeps its old letter case, and new files that go into it get that name too.
+        replaced = not blocked or new_files.keys() <= kit_files()
+    except OSError as error:
+        blocked[rel(Path(error.filename or KIT_ROOT), KIT_ROOT)] = error.strerror or error
+    finally:   # Also after Ctrl+C.
+        if not replaced:
+            failed = put_back(before)
+    if replaced:
+        used = {posix(parent) for name in new_files for parent in Path(name).parents}
+        for name in blocked.keys() - used:
+            print(f"warning: cannot remove the empty folder {rel(KIT_ROOT / name, kit.project)}, which the new kit does not "
+                  f"have: {blocked[name]}; it does no harm, and the next update removes it when nothing is in the way")
+        return True
+    for name, reason in blocked.items():
+        print(f"error: cannot replace the kit because of {rel(KIT_ROOT / name, kit.project)}: {reason}")
+    folder = rel(KIT_ROOT, kit.project)
+    state = (f"could not put back {', '.join(sorted(failed))} in {folder}/: restore that folder from git, or delete it and "
+             f"install version {kit.version} again" if failed else f"put {folder}/ back as it was, at version {kit.version}")
+    print(f"update stopped and {state}. Before you run update again: if a program uses a path above, for example a terminal or "
+          "an editor opened there, close it; otherwise fix what the reason names, such as a read-only file or folder, or a "
+          "full disk")
+    return False
+
+
 def cmd_update(kit: Kit, source: str | None, ref: str | None) -> int:
     if kit.kit_repo:
         print("error: update runs in an installed project, not in the kit repository")
@@ -2447,14 +2522,8 @@ def cmd_update(kit: Kit, source: str | None, ref: str | None) -> int:
         old_defaults = kit.default_profile
         new_defaults = tomllib.loads(read_text(src / "core" / "templates" / "project" / "profile.toml"))
         manifest = json.loads(read_text(KIT_ROOT / "MANIFEST.json")) if (KIT_ROOT / "MANIFEST.json").exists() else {"files": {}}
-        for relpath in manifest.get("files", {}):
-            path = KIT_ROOT / relpath
-            if path.exists():
-                path.unlink()
-        for path in sorted(KIT_ROOT.rglob("*"), reverse=True):
-            if path.is_dir() and not any(path.iterdir()):
-                path.rmdir()
-        copy_payload(src, KIT_ROOT)
+        if not replace_kit(kit, src, manifest.get("files", {})):
+            return 1
         notes = changelog_between(src / "CHANGELOG.md", old_version, new_version)
     print(f"kit updated {old_version} -> {new_version}")
     report_gitattributes(kit.project)
