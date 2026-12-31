@@ -1609,7 +1609,7 @@ def check_drift(kit: Kit, renderer: Renderer, report: Report) -> None:
         if not path.exists():
             report.error(f"generated file missing: {relpath} (run sync)")
             continue
-        if hand_written(kit, relpath, relpath in old, content):
+        if hand_written(kit, relpath, generated_before(kit, relpath, old), content):
             report.error(f"hand-written file at a generated path: {relpath} (sync refuses to overwrite it; move its "
                          "unique content into .ai/project/, delete it, and run sync)" + manifest_note(kit, relpath))
             continue
@@ -1864,6 +1864,15 @@ def carries_mark(relpath: str) -> bool:
     return path.suffix in MARKED_SUFFIXES and (path.name == "SKILL.md" or not in_skill)
 
 
+def generated_before(kit: Kit, relpath: str, old: Iterable[str]) -> bool:
+    """Whether the last sync generated the file at this path; `old` is what its manifest lists. Where the file system ignores
+    letter case, that file also answers to a new name that differs from its old one only in case."""
+    path = kit.project / relpath
+    return relpath in old or any(
+        name.casefold() == relpath.casefold() and path.exists() and (kit.project / name).exists()
+        and path.samefile(kit.project / name) for name in old)
+
+
 def hand_written(kit: Kit, relpath: str, managed: bool, content: str | bytes = b"") -> bool:
     """Whether the file at a generated path was written by someone else, so sync must not overwrite or delete it.
 
@@ -1937,23 +1946,14 @@ def cmd_sync(kit: Kit) -> int:
         return report.emit()
     renderer = Renderer(kit).render()
     old = set(load_manifest(kit))
-    blocked = [relpath for relpath, content in renderer.files.items() if hand_written(kit, relpath, relpath in old, content)]
+    blocked = [relpath for relpath, content in renderer.files.items()
+               if hand_written(kit, relpath, generated_before(kit, relpath, old), content)]
     if blocked:
         for relpath in blocked:
             print(f"error: refusing to overwrite hand-written file {relpath}; move its unique content into "
                   ".ai/project/ (see the kit-install skill), delete it, and run sync again" + manifest_note(kit, relpath))
         return 2
-    written = 0
-    for relpath, content in renderer.files.items():
-        path = kit.project / relpath
-        if isinstance(content, bytes):
-            if not path.exists() or path.read_bytes() != content:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(content)
-                written += 1
-        elif not path.exists() or read_text(path) != content:
-            write_text(path, content)
-            written += 1
+    # Before the writes: where the file system ignores letter case, the old name of a renamed file is also its new one.
     removed = 0
     for relpath in sorted(old - set(renderer.files)):
         path = kit.project / relpath
@@ -1966,6 +1966,17 @@ def cmd_sync(kit: Kit) -> int:
             while parent != kit.project and parent.exists() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
+    written = 0
+    for relpath, content in renderer.files.items():
+        path = kit.project / relpath
+        if isinstance(content, bytes):
+            if not path.exists() or path.read_bytes() != content:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+                written += 1
+        elif not path.exists() or read_text(path) != content:
+            write_text(path, content)
+            written += 1
     for path, regions in renderer.regions.items():
         text = read_text(path)
         new = apply_regions(text, regions)
