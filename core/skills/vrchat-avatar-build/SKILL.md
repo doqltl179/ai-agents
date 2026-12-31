@@ -15,7 +15,7 @@ reviewed: 2026-12-31
 - The user reports a fault that shows when a rigged character moves, makes a face or gesture, or is in VRChat: then start at «Repair».
 
 ## Do Not Use When
-- There is no finished model yet, the fault also shows in the unrigged model at rest, or the same character, rigged or not, shall also exist with other proportions, such as a chibi, or as a man → `character-model-build`. Another outfit or hairstyle for an avatar that is already rigged stays here.
+- There is no finished model yet, the fault also shows in the unrigged model at rest, or the same character, rigged or not, shall also exist with other proportions, such as a chibi, or as the other sex → `character-model-build`. Another outfit or hairstyle for an avatar that is already rigged stays here.
 - The user wants a thumbnail or profile picture, or poses for one, and the character already has its rig and expressions → `character-thumbnail-make`.
 - The target is another format or platform, such as VRM, a game, or VRChat on a phone → «No Owner Fits» in [routing.md](../../wiki/operating-model/routing.md).
 - The user wants code for a Unity game or tool, not an avatar → the owner that «Selection Procedure» in [routing.md](../../wiki/operating-model/routing.md) finds.

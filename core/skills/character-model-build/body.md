@@ -1,6 +1,6 @@
 # Body
 
-Clothes have a page of their own: [clothes.md](clothes.md).
+Clothes have a page of their own: [clothes.md](clothes.md). The proportions here are those of a woman unless a line says otherwise; for a man, [male.md](male.md) replaces heads, shoulders, and neck.
 
 ## Shape
 - Start with proportions. Measure in fifths of the chin height, not in total height, since hair and shoes differ. For a stylized adult: 5.5 to 6 heads tall, shoulders about 1.55 times the height of the head, a high waist. Change head, neck, shoulders, torso, pelvis, arms, and legs together; correcting only the head or only the shoulders fails.
