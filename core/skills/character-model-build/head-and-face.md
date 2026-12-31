@@ -1,6 +1,6 @@
 # Head And Face
 
-The numbers were measured on popular stylized avatars. The unit is the distance between the two pupils, so that heads of any size compare.
+The numbers were measured on popular stylized avatars. The unit is the distance between the two pupils, so that heads of any size compare. The values of «Proportions» led to the approved woman; a man differs per [male.md](male.md), and [female.md](female.md) shows both next to each other.
 
 ## Order
 1. Draw lines first, in 3D: the profile from the forehead to the neck, the line where the front of the face turns to the side, the jaw line from the chin to behind the ear, and the outlines of eyes and mouth.
@@ -30,7 +30,7 @@ After any change to the size of the head, compare the whole body again («Shape�
 | Where | Check |
 |---|---|
 | 25 to 65 degrees, far side | The outline goes in at the eye, out at the cheek beside the mouth, and turns below it. This is the view that front and side views miss |
-| 90 degrees | Below the lower lip the outline goes in before the chin; the tip of the nose stands clear of the forehead line; the chin ends 1 to 2 mm behind the lower lip. Further in, the mouth seems to stick out. When a chin looks too strong, raise and round its flat underside and leave its front |
+| 90 degrees | Below the lower lip the outline goes in before the chin; the tip of the nose stands clear of the forehead line; the chin ends behind the lower lip: 1 to 2 mm on a man, about 1 cm on the approved woman, whose line runs back from the lip. Further in, the mouth seems to stick out. When a chin looks too strong, raise and round its flat underside and leave its front |
 | 90 degrees, nose | Forehead, then in between the eyes, then out to the tip, with a slightly hollow bridge. For a higher nose, move the root in as well (0.6 cm behind the forehead was right); a bridge pushed forward as a whole ended up in front of the forehead and was rejected, and a straight one lets the tip droop |
 | 90 degrees, eyes | Each lid line is one curve. An S-bend from a few straight pieces shows only here |
 | Mouth, close up in gray | No raised plate around the lips, no gap between them, and level corners on a neutral face |

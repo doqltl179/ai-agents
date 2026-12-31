@@ -1,6 +1,6 @@
 # The Same Character In Other Proportions
 
-For a smaller version of a finished character, such as a chibi of two heads or a figure of four. The numbers come from one character, approved at 6.7 heads and then, after many rejected versions, at 4.2 and 2.2. One head is the height from below the chin to the top of the hair, as [compare_proportions.py](compare_proportions.py) counts it.
+For a smaller version of a finished character, such as a chibi of two heads or a figure of four. The numbers come from one female character, approved at 6.7 heads and then, after many rejected versions, at 4.2 and 2.2. One head is the height from below the chin to the top of the hair, as [compare_proportions.py](compare_proportions.py) counts it.
 
 ## Age Before Proportion
 - Decide with the user how old the figure shall look, and change everything that carries age. A small body under an adult face reads as an adult with bad proportions.
