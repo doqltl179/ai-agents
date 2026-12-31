@@ -4,7 +4,7 @@ description: "Turn a finished 3D character model into a VRChat avatar for PC: sk
 category: art
 scope: opt-in
 volatility: evolving
-reviewed: 2026-12-31
+reviewed: 2027-01-01
 ---
 
 # Build A VRChat Avatar
@@ -22,8 +22,7 @@ reviewed: 2026-12-31
 
 ## Inputs
 - The approved model file, which stays as it is, and its build scripts when they exist.
-- The target. When the user did not name one, ask whether the rig is for VRChat on PC.
-- The limit: performance rank Good on PC, at most 70,000 triangles, unless the user names another.
+- The target and the limit. When the user did not name a target, ask whether the rig is for VRChat on PC. The limit is performance rank Good on PC, at most 70,000 triangles, unless the user names another.
 - What should move by itself (hair, hems, straps), which expressions the user wants, and who may see the avatar: private unless they say otherwise.
 - Blender, run without a window as `blender -b --factory-startup -P <script> -- <arguments>`, and from step 5 on Unity with the VRChat SDK. The scripts here were run with Blender 5.3, Unity 2022.3.22f1, and SDK 3.10.
 - A VRChat account that may upload. The user signs in; see «Upload» in [unity.md](unity.md).
@@ -38,9 +37,9 @@ reviewed: 2026-12-31
 After steps 2 to 6, show the user the result and what changed, and wait. Write their verdict into `verdicts.md` in their own words, and go on when they approve.
 
 1. Write the brief down with the user. Done when each input has an answer.
-2. Skeleton, weights, and hands per [rig.md](rig.md). Done when no test pose shows skin or an inner layer through the clothes, `check_rig.py` with `--thighs` finds no cloth that stretches, and each gesture has been looked at from the thumb's side and from the back of the hand.
+2. Skeleton, weights, and hands per [rig.md](rig.md). Done when no test pose shows skin or an inner layer through the clothes, `check_rig.py` with `--thighs` and `--head` finds no cloth that stretches and no neck that comes through a collar, and each gesture has been looked at from the thumb's side and from the back of the hand.
 3. Expressions per [expressions.md](expressions.md). Done when the table of all shape keys has no fault at 45 degrees and from the side, and the keys that move the lids or the mouth have none on the way there either.
-4. Lighter version per «Light Version» in rig.md. Done when [check_rig.py](check_rig.py), with `--thighs`, reports no ERROR and each WARNING is fixed or explained, the full and the light version look the same side by side, at rest and bent, and the exported file has passed «Export» in rig.md.
+4. Lighter version per «Light Version» in rig.md. Done when [check_rig.py](check_rig.py), with `--thighs` and `--head`, reports no ERROR and each WARNING is fixed or explained, the full and the light version look the same side by side, at rest and bent, and the exported file has passed «Export» in rig.md.
 5. Unity project per «Project» and «Avatar» in [unity.md](unity.md). Done when the scripts build the avatar from the exported file without a manual step.
 6. Copy the project, put [AvatarProbe.cs](AvatarProbe.cs) into the copy, and run `Check`, `View`, `Crouch`, `Sit`, and `Walk` as its header says. Then go through «Checks» in unity.md. Done when none of the five reports an ERROR, no WARNING is left unexplained, the red line in `eyes.png` crosses the middle of the pupils, and every state of the controllers has been played, for each outfit with and without its coat, and with each hairstyle.
 7. Ask for approval of the upload, then follow «Upload» in unity.md. Done when the values on the server match the brief.
@@ -59,6 +58,8 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
    | A strap or hair vanishes into the chest or the clothes while walking or running | The row above, or no collider at a height that it passes | `Walk`, the percent buried |
    | On a chair the hips cave in at the front, or the trousers fold like a wedge | Weights of the thigh that reach far above the hip joint | `Sit`; then «Weights» in rig.md |
    | With the legs apart, the trousers become a flat band between them, or a walking thigh looks thin above a bulging knee at 45 degrees | Weights at the crotch: they change legs within a few centimeters, or they hold the front of the thigh back | `check_rig.py --thighs` for the band, pictures for the thigh; then «Between The Legs» in rig.md |
+   | When the head nods or turns, the collar moves apart from the neck, or skin comes through it | Weights of the collar that differ from those of the skin below it | `check_rig.py --head`; then «Weights» in rig.md |
+   | A collar or cuff has another color than the rest of the same cloth, although it looked right in Blender | Faces that look inwards, so that the game shows their back; then also shade that was baked inside the fold | `check_model.py` of the skill `character-model-build`; then «Checks» in unity.md |
    | A ponytail bends over the shoulder, or a short lock does not move at all | A PhysBone on the wrong joint, or one without an endpoint | «Avatar» in unity.md |
    | Dark patches flicker in the hair while running or turning | An inner layer of hair swings through the outer one | «Another Hairstyle» in wardrobe.md |
    | Trousers come through the coat, or an inner layer through the outer one | The layers do not follow the same bone, or a collider is missing | `Walk` with `-out` |
@@ -75,5 +76,4 @@ After steps 2 to 6, show the user the result and what changed, and wait. Write t
 
 ## Output
 - The rigged file, the light file, the exported FBX, the Unity project, and the scripts with the order to run them in.
-- `verdicts.md`, the results of `check_rig.py` and of the probe, and the performance rank.
-- The avatar's name, who can see it, and what was not checked, such as full-body tracking.
+- `verdicts.md`, the results of `check_rig.py` and of the probe, the performance rank, the avatar's name, who can see it, and what was not checked, such as full-body tracking.

@@ -1,6 +1,7 @@
 """Count the faults of a rigged character that show only when it moves, or only after the export. Runs on the CPU and saves nothing.
 
-    blender -b --factory-startup -P check_rig.py -- MODEL.blend [--thighs LEFT RIGHT] [--max-triangles 70000] [--key NAME ...] [--json REPORT.json]
+    blender -b --factory-startup -P check_rig.py -- MODEL.blend [--thighs LEFT RIGHT] [--head NECK HEAD] [--max-triangles 70000]
+        [--key NAME ...] [--json REPORT.json]
 
 It reads every mesh of the open scene, hidden ones included, as it is stored, without its modifiers. So run it on the file
 that is exported, with all modifiers but the armature applied. --key names a shape key that the avatar needs, such as the
@@ -16,6 +17,11 @@ extruded from the lid are not.
 constraints of helper bones, and the area is measured that stretches to more than 3 times its length. Trousers whose
 weights jump from one leg to the other become a flat band between the legs. The figure has to stand upright and look
 towards -Y. The check does not see cloth that is pressed together, folds, or caves in, so look at these poses as well.
+
+--head names the bones of the neck and the head. The head then nods, looks up, turns, and tilts, and the skin is measured
+that cloth covers at rest and that comes through it in a pose, for each material alone, so that a file can hold several
+outfits. A collar whose weights differ from those of the neck sinks into it. The check leaves out what hangs on the head,
+such as hair, and does not see a collar that moves away from the neck, so look at these poses as well.
 
 An ERROR has to be fixed. A WARNING can be intended, so look at the place it names. The exit code is 0 without an ERROR, 1
 with one, and 2 when the check itself failed.
@@ -44,6 +50,10 @@ SUNK = 5   # points of one shape key that may go under the skin halfway
 LEGS = {"legs 20 apart": ((0, 20), (0, 20)), "legs 45 apart": ((0, 45), (0, 45)), "one leg 45 out": ((0, 45), (0, 5)), "walk": ((28, 0), (-32, 0)),
         "run": ((70, 0), (-20, 0)), "chair": ((86, 0), (86, 0)), "chair, legs apart": ((86, 32), (86, 32))}   # degrees that each thigh turns forward and outwards
 STRETCHED = 3   # times the length at rest, from which on cloth counts as stretched
+NODS = {"nod 25": (25, 0, 0), "nod 45": (45, 0, 0), "look up 30": (-30, 0, 0), "turn 70": (0, 70, 0), "tilt 30": (0, 0, 30), "nod 35, turn 45": (35, 45, 0)}   # degrees that the head turns forward, to the side, and towards a shoulder
+NECK = .4   # share of these turns that the neck takes; the head takes the rest
+WORN = .025   # meters from the skin in which cloth counts as covering it
+THROUGH_AREA = 3   # square centimeters of skin that may come through one material: collars that looked right had less than 1, rejected ones 14
 STRETCHED_AREA = 10   # square centimeters at rest of one material that may be stretched: trousers that looked right had 3 and less, rejected ones 61 and more
 
 
@@ -51,6 +61,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="check_rig.py")
     parser.add_argument("model")
     parser.add_argument("--thighs", nargs=2, metavar=("LEFT", "RIGHT"))
+    parser.add_argument("--head", nargs=2, metavar=("NECK", "HEAD"))
     parser.add_argument("--max-triangles", type=int, default=70000)
     parser.add_argument("--key", action="append", default=[], metavar="NAME", dest="keys")
     parser.add_argument("--json", dest="report")
@@ -118,18 +129,31 @@ def judge(report: dict, max_triangles: int, keys: list[str]) -> tuple[list[str],
     elif legs["missing"]:
         errors.append(f"--thighs: no such bone in the one armature: {', '.join(legs['missing'])}")
     else:
-        worst = {}
-        for s in sorted(legs["stretched"], key=lambda s: s["area"]):
-            worst[s["name"]] = s
-        for s in (s for s in reversed(worst.values()) if s["area"] > STRETCHED_AREA):
+        for s in worst_poses(legs["stretched"], STRETCHED_AREA):
             warnings.append(f"{s['name']}: {s['area']:.0f} square centimeters stretch to more than {STRETCHED} times their length in the pose \"{s['pose']}\", {s['times']:.0f} times near {s['at']}; see «Between The Legs» in rig.md")
+    nods = report["nods"]
+    if nods is None:
+        warnings.append("the head was not moved; name the bones of neck and head with --head to see whether the neck comes through a collar")
+    elif nods["missing"]:
+        errors.append(f"--head: no such bone in the one armature: {', '.join(nods['missing'])}")
+    else:
+        for s in worst_poses(nods["through"], THROUGH_AREA):
+            warnings.append(f"{s['name']}: {s['area']:.0f} square centimeters of skin come through it in the pose \"{s['pose']}\", near {s['at']}; see «Weights» in rig.md")
     left_on = [f"{o['name']} {k['name']} {k['value']}" for o in objects for k in o["keys"] if k["value"]]
     if left_on:
         warnings.append(f"shape keys that are left switched on: {', '.join(left_on)}")
     return errors, warnings
 
 
-def collect(path: str, thighs: list[str] | None = None) -> dict:
+def worst_poses(found: list[dict], allowed: float) -> list[dict]:
+    """For each name, the pose with the largest area, when it is larger than allowed; the largest first."""
+    worst = {}
+    for s in sorted(found, key=lambda s: s["area"]):
+        worst[s["name"]] = s
+    return sorted((s for s in worst.values() if s["area"] > allowed), key=lambda s: -s["area"])
+
+
+def collect(path: str, thighs: list[str] | None = None, head: list[str] | None = None) -> dict:
     """Open the model in Blender and count."""
     import os
 
@@ -140,7 +164,7 @@ def collect(path: str, thighs: list[str] | None = None) -> dict:
     borders = []
     return {"model": os.path.basename(path), "armatures": [a.name_full for a in armatures], "bones": sum(len(a.data.bones) for a in armatures),
             "posed": [a.name_full for a in armatures if posed(a)], "objects": [measure(o, borders) for o in meshes], "seams": seams(borders), "halfway": measure_halfway(meshes),
-            "legs": measure_legs(meshes, armatures, thighs) if thighs else None,
+            "legs": measure_legs(meshes, armatures, thighs) if thighs else None, "nods": measure_nods(meshes, armatures, head) if head else None,
             "scaled": {o.name_full: scale for o in armatures + meshes if (scale := unapplied_scale(o))},
             "not_meshes": [o.name_full for o in scene if o.type in SHAPES or o.instance_type != "NONE"],
             "missing_libraries": [library.filepath for library in bpy.data.libraries if library.is_missing]}
@@ -340,60 +364,168 @@ def stretch(rest, moved, triangles):
     return found
 
 
+class Skinned:
+    """The meshes that one armature moves, as arrays, so that a pose needs no modifier."""
+
+    def __init__(self, objects: list, armature):
+        import numpy as np
+        armature.data.pose_position, armature.hide_viewport = "POSE", False
+        self.armature, self.bones, self.parts = armature, [b for b in armature.pose.bones if b.bone.use_deform], []
+        number = {b.name: i for i, b in enumerate(self.bones)}
+        for obj in (o for o in objects if carrier(o) == (armature, True)):
+            mesh, own = obj.data, np.array(obj.matrix_world)
+            mesh.calc_loop_triangles()
+            points, triangles, slots = np.empty(3 * len(mesh.vertices)), np.empty(3 * len(mesh.loop_triangles), int), np.empty(len(mesh.loop_triangles), int)
+            mesh.vertices.foreach_get("co", points)
+            mesh.loop_triangles.foreach_get("vertices", triangles)
+            mesh.loop_triangles.foreach_get("material_index", slots)
+            names = {g.index: number[g.name] for g in obj.vertex_groups if g.name in number}
+            shares = np.array([(v.index, names[g.group], g.weight) for v in mesh.vertices for g in v.groups if g.group in names and g.weight > 0]).reshape(-1, 3)
+            self.parts.append((obj, points.reshape(-1, 3) @ own[:3, :3].T + own[:3, 3], triangles.reshape(-1, 3), slots, shares))
+
+    def rest(self) -> None:
+        from mathutils import Matrix
+        for bone in self.armature.pose.bones:
+            bone.matrix_basis = Matrix()
+
+    def turn(self, name: str, rotation) -> None:
+        """Turn a bone where it is now, around its joint and in the directions of the scene."""
+        import bpy
+        from mathutils import Matrix
+        bpy.context.view_layer.update()
+        bone, world = self.armature.pose.bones[name], self.armature.matrix_world
+        joint = (world @ bone.matrix).translation
+        bone.matrix = world.inverted() @ Matrix.Translation(joint) @ rotation @ Matrix.Translation(-joint) @ world @ bone.matrix
+
+    def moved(self) -> list:
+        """The points of each part in the pose that the bones have now, with the constraints of helper bones."""
+        import bpy
+        import numpy as np
+        bpy.context.view_layer.update()
+        world, found = np.array(self.armature.matrix_world), []
+        moves = np.array([world @ np.array(b.matrix @ b.bone.matrix_local.inverted()) @ np.linalg.inv(world) for b in self.bones])
+        for _, points, _, _, shares in self.parts:
+            vertex, bone, share = shares[:, 0].astype(int), shares[:, 1].astype(int), shares[:, 2:]
+            moved, total = np.zeros_like(points), np.full((len(points), 1), 1e-9)
+            np.add.at(moved, vertex, share * (np.einsum("nij,nj->ni", moves[bone][:, :3, :3], points[vertex]) + moves[bone][:, :3, 3]))
+            np.add.at(total, vertex, share)
+            found.append(np.where(total > 1e-6, moved / total, points))   # a vertex without a bone stays; judge() reports it
+        return found
+
+
+def part_name(obj, slot: int) -> str:
+    material = obj.material_slots[slot].name if slot < len(obj.material_slots) else ""
+    return f"{obj.name_full}, {material}" if material else obj.name_full
+
+
+def sizes(points, triangles):
+    """The area of each triangle in square centimeters."""
+    import numpy as np
+    return np.linalg.norm(np.cross(points[triangles[:, 1]] - points[triangles[:, 0]], points[triangles[:, 2]] - points[triangles[:, 0]]), axis=1) / 2 * 1e4
+
+
 def measure_legs(objects: list, armatures: list, thighs: list[str]) -> dict:
     """For each pose of LEGS and each material, the area that stretches to more than STRETCHED times its length."""
     from math import radians
 
-    import bpy
     import numpy as np
     from mathutils import Matrix
     armature = armatures[0] if len(armatures) == 1 else None
     missing = [name for name in thighs if not armature or name not in armature.pose.bones]
     if missing or not objects:
         return {"missing": missing, "stretched": []}
-    armature.data.pose_position, armature.hide_viewport = "POSE", False
-    bones, world, parts = [b for b in armature.pose.bones if b.bone.use_deform], np.array(armature.matrix_world), []
-    number = {b.name: i for i, b in enumerate(bones)}
-    for obj in (o for o in objects if carrier(o) == (armature, True)):
-        mesh, own = obj.data, np.array(obj.matrix_world)
-        mesh.calc_loop_triangles()
-        points, triangles, slots = np.empty(3 * len(mesh.vertices)), np.empty(3 * len(mesh.loop_triangles), int), np.empty(len(mesh.loop_triangles), int)
-        mesh.vertices.foreach_get("co", points)
-        mesh.loop_triangles.foreach_get("vertices", triangles)
-        mesh.loop_triangles.foreach_get("material_index", slots)
-        names = {g.index: number[g.name] for g in obj.vertex_groups if g.name in number}
-        shares = np.array([(v.index, names[g.group], g.weight) for v in mesh.vertices for g in v.groups if g.group in names and g.weight > 0]).reshape(-1, 3)
-        points = points.reshape(-1, 3) @ own[:3, :3].T + own[:3, 3]
-        triangles = triangles.reshape(-1, 3)
-        sides = points[triangles[:, 1]] - points[triangles[:, 0]], points[triangles[:, 2]] - points[triangles[:, 0]]
-        parts.append((obj, points, triangles, slots, shares, np.linalg.norm(np.cross(*sides), axis=1) / 2 * 1e4))
-    found = []
+    skinned, found = Skinned(objects, armature), []
     for pose, turns in LEGS.items():
-        for bone in armature.pose.bones:
-            bone.matrix_basis = Matrix()
+        skinned.rest()
         for name, (forward, out) in zip(thighs, turns):
-            bone = armature.pose.bones[name]
-            joint = armature.matrix_world @ bone.bone.head_local
-            side = 1 if joint.x > 0 else -1
+            side = 1 if (armature.matrix_world @ armature.data.bones[name].head_local).x > 0 else -1
             # With the thigh lifted, going out is a turn around the upright axis.
-            turn = (Matrix.Rotation(radians(out * side), 4, "Z") if forward > 45 else Matrix.Rotation(radians(-out * side), 4, "Y")) @ Matrix.Rotation(radians(-forward), 4, "X")
-            bpy.context.view_layer.update()
-            bone.matrix = armature.matrix_world.inverted() @ Matrix.Translation(joint) @ turn @ Matrix.Translation(-joint) @ armature.matrix_world @ bone.bone.matrix_local
-        bpy.context.view_layer.update()
-        moves = np.array([world @ np.array(b.matrix @ b.bone.matrix_local.inverted()) @ np.linalg.inv(world) for b in bones])
-        for obj, points, triangles, slots, shares, area in parts:
-            vertex, bone, share = shares[:, 0].astype(int), shares[:, 1].astype(int), shares[:, 2:]
-            moved, total = np.zeros_like(points), np.full((len(points), 1), 1e-9)
-            np.add.at(moved, vertex, share * (np.einsum("nij,nj->ni", moves[bone][:, :3, :3], points[vertex]) + moves[bone][:, :3, 3]))
-            np.add.at(total, vertex, share)
-            longer = stretch(points, np.where(total > 1e-6, moved / total, points), triangles)   # a vertex without a bone stays; judge() reports it
+            skinned.turn(name, (Matrix.Rotation(radians(out * side), 4, "Z") if forward > 45 else Matrix.Rotation(radians(-out * side), 4, "Y")) @ Matrix.Rotation(radians(-forward), 4, "X"))
+        for (obj, points, triangles, slots, _), moved in zip(skinned.parts, skinned.moved()):
+            area, longer = sizes(points, triangles), stretch(points, moved, triangles)
             for slot in np.unique(slots[longer > STRETCHED]):
                 faces = np.nonzero((slots == slot) & (longer > STRETCHED))[0]
-                material = obj.material_slots[slot].name if slot < len(obj.material_slots) else ""
                 worst = faces[(area[faces] * longer[faces]).argmax()]   # not the longest: a tiny face at a buckle can be drawn out 50 times unseen
-                found.append({"name": f"{obj.name_full}, {material}" if material else obj.name_full, "pose": pose, "area": round(float(area[faces].sum()), 1),
+                found.append({"name": part_name(obj, slot), "pose": pose, "area": round(float(area[faces].sum()), 1),
                               "times": round(float(longer[worst]), 1), "at": place(points[triangles[worst]].mean(axis=0).tolist())})
     return {"missing": [], "stretched": found}
+
+
+def neck_skin(points, triangles, neck, head):
+    """Which points belong to the skin of the neck. `neck` and `head` hold the share that each of the two bones has of a point.
+
+    It is the connected piece that holds the most of both: hair hangs on the head alone, and a collar mostly on the neck.
+    Parts that were cut from one mesh share the places of their borders, so they count as connected.
+    """
+    import numpy as np
+    _, place_of = np.unique(np.round(points / SAME_PLACE).astype(np.int64), axis=0, return_inverse=True)
+    corners = place_of.reshape(-1)[triangles]
+    leader = np.array(pieces(int(corners.max()) + 1, corners[:, [0, 1, 1, 2]].reshape(-1, 2).tolist()))[corners[:, 0]]
+    area = sizes(points, triangles)
+    held = [np.bincount(leader, area * share[triangles].mean(axis=1)) for share in (neck, head)]
+    skin = np.zeros(len(points), bool)
+    skin[triangles[leader == np.minimum(*held).argmax()]] = True
+    return skin
+
+
+def measure_nods(objects: list, armatures: list, names: list[str]) -> dict:
+    """For each pose of NODS and each material, the area of the skin that it covers at rest and that comes through it."""
+    from math import radians
+
+    import numpy as np
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
+    armature = armatures[0] if len(armatures) == 1 else None
+    missing = [name for name in names if not armature or name not in armature.pose.bones]
+    if missing or not objects:
+        return {"missing": missing, "through": []}
+    skinned = Skinned(objects, armature)
+    starts = np.cumsum([0] + [len(part[1]) for part in skinned.parts])
+    if not starts[-1]:
+        return {"missing": [], "through": []}
+    rest = np.concatenate([part[1] for part in skinned.parts])
+    triangles = np.concatenate([part[2] + start for part, start in zip(skinned.parts, starts)])
+    hanging = {bone.name for bone in armature.data.bones[names[1]].children_recursive} | {names[1]}
+    share = {what: np.zeros(len(rest)) for what in ("neck", "head", "hanging")}
+    for (_, _, _, _, shares), start in zip(skinned.parts, starts):
+        for what, bones in (("neck", {names[0]}), ("head", {names[1]}), ("hanging", hanging)):
+            mine = np.isin(shares[:, 1], [i for i, bone in enumerate(skinned.bones) if bone.name in bones])
+            np.add.at(share[what], shares[mine, 0].astype(int) + start, shares[mine, 2])
+    skin = neck_skin(rest, triangles, share["neck"], share["head"])
+    faces, area = triangles[skin[triangles[:, 0]]], np.zeros(len(rest))
+    np.add.at(area, faces.reshape(-1), np.repeat(sizes(rest, faces) / 3, 3))
+    points = np.nonzero(skin & (share["neck"] + share["head"] > 0) & (area > 0))[0]
+
+    def meets(at, chosen, cloth, sign: int):
+        """Whether the cloth lies within WORN of each chosen point of the skin, outwards (1) or inwards (-1)."""
+        across = np.cross(at[faces[:, 1]] - at[faces[:, 0]], at[faces[:, 2]] - at[faces[:, 0]])
+        normal = np.zeros_like(at)
+        for corner in range(3):
+            np.add.at(normal, faces[:, corner], across)
+        tree = BVHTree.FromPolygons(at.tolist(), cloth.tolist())
+        found = [tree.ray_cast(Vector(at[p]) + Vector(normal[p]).normalized() * sign * 1e-5, Vector(normal[p]) * sign, WORN)[0] is not None for p in chosen]
+        return np.array(found, bool)
+    worn = []
+    for (obj, _, own, slots, _), start in zip(skinned.parts, starts):
+        for slot in np.unique(slots):
+            cloth = own[slots == slot] + start
+            cloth = cloth[~skin[cloth[:, 0]]]
+            if len(cloth) and share["hanging"][np.unique(cloth)].mean() < .5:
+                covered = points[meets(rest, points, cloth, 1)]
+                if len(covered):
+                    worn.append((part_name(obj, slot), cloth, covered))
+    found = []
+    for pose, (forward, side, down) in NODS.items():
+        skinned.rest()
+        for name, part in zip(names, (NECK, 1 - NECK)):
+            skinned.turn(name, Matrix.Rotation(radians(side * part), 4, "Z") @ Matrix.Rotation(radians(forward * part), 4, "X") @ Matrix.Rotation(radians(down * part), 4, "Y"))
+        at = np.concatenate(skinned.moved())
+        for name, cloth, covered in worn:
+            out = covered[~meets(at, covered, cloth, 1)]
+            through = out[meets(at, out, cloth, -1)]
+            if len(through):
+                found.append({"name": name, "pose": pose, "area": round(float(area[through].sum()), 1), "at": place(rest[through[area[through].argmax()]].tolist())})
+    return {"missing": [], "through": found}
 
 
 def seams(borders: list) -> list[dict]:
@@ -422,7 +554,7 @@ def place(co) -> tuple[float, ...]:
 
 def main() -> int:
     args = parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    report = collect(args.model, args.thighs)
+    report = collect(args.model, args.thighs, args.head)
     errors, warnings = judge(report, args.max_triangles, args.keys)
     objects = report["objects"]
     print(f"CHECK {report['model']}: {len(objects)} meshes, {sum(o['triangles'] for o in objects)} triangles, limit {args.max_triangles}, "

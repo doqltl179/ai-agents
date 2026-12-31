@@ -24,6 +24,7 @@ VRChat changes its versions and limits. Before relying on a number here, read it
 - Add a menu to choose an expression, and a switch that turns off expressions by gesture.
 
 ## Checks
+- Compare places of the same cloth with each other in the shader of the game, such as the collar with the rest of the top, with light from the front, the side, and behind. Blender turns the shading of a back towards the camera; many game shaders draw both sides and do not. A place that is dark only here shows its back: turn its faces and bake its shade again, instead of brightening the texture.
 - Run [AvatarProbe.cs](AvatarProbe.cs) in a copy, so that it is never part of the uploaded project.
 - Test loose parts on an avatar that really moves forward, as `Walk` does. In place, everything seems to swing. The walking clips of the SDK hold a single frame, so they do not show it either.
 - `Walk` takes one avatar, so compare a few settings with one prefab and one run each. To compare many side by side with a script of your own, make each copy from the prefab before play mode starts, or put its bones back into the pose of the prefab first. A copy of an avatar that already moves takes its swung bones as the rest pose, and the same settings then give other results. Afterwards measure the built avatar with the same script, and go on only when its numbers match the chosen copy.
