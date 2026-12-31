@@ -983,7 +983,7 @@ class Renderer:
             if misspelled and rel(path, src_dir).casefold() == "skill.md":
                 path = doc.path
             relpath = f"{root}/{name}/{rel(path, src_dir)}"
-            if path.name == "SKILL.md":
+            if relpath == skill_md(relpath):   # One in a subfolder, such as a template, is a supporting file.
                 fm = ["---", f"name: {name}", f"description: {yaml_str(doc.meta.get('description', ''))}", "---"]
                 body = rewrite_links(without_arrows(doc.body, absent).strip("\n"), src_dir, self.p, dest_dir, src_dir)
                 self.add(relpath, "\n".join(fm + [md_marker(self.kit, [self.src(doc.path)]), "", body]) + "\n")
@@ -1987,10 +1987,9 @@ SKILL_ROOTS = (".claude/skills", ".agents/skills", ".github/skills")
 
 
 def carries_mark(relpath: str) -> bool:
-    """Whether the renderer writes GEN_MARK into this file: a skill's files other than SKILL.md are copied without it."""
-    path = Path(relpath)
+    """Whether the renderer writes GEN_MARK into this file: a skill's files other than its SKILL.md are copied without it."""
     in_skill = relpath.startswith(tuple(f"{root}/" for root in SKILL_ROOTS))
-    return path.suffix in MARKED_SUFFIXES and (path.name == "SKILL.md" or not in_skill)
+    return Path(relpath).suffix in MARKED_SUFFIXES and (relpath == skill_md(relpath) or not in_skill)
 
 
 def names_one_file(kit: Kit, relpath: str, other: str) -> bool:
