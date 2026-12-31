@@ -1547,7 +1547,7 @@ def report_unmanaged(kit: Kit, renderer: Renderer, report: Report) -> None:
     for name, other in rivals:
         report.warn(f"git has different content under {name} and {other}, which are one file here, so that file may hold "
                     f'either of them. Before you follow the next warning, compare `git show ":./{name}"` with '
-                    f'`git show ":./{other}"` in the project root and save the right content in the file')
+                    f'`git show ":./{other}"` in the project root, save the right content in the file, and run sync')
     if commands:
         # Which name is right only the user knows: a pull can also leave a folder under the name it had before.
         report.warn(f"git lists {len(commands)} file(s) under a name that differs from the one here in letter case, and "
