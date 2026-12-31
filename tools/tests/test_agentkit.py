@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1541,6 +1542,106 @@ class InstallTests(unittest.TestCase):
         path = self.project / ".ai" / "project" / "profile.toml"
         path.write_text(path.read_text(encoding="utf-8") + '\n[tools]\nkeep_unmanaged = [".claude/commands/**"]\n', encoding="utf-8")
         self.assertNotIn(".claude/commands/legacy.md", run(self.script, "check", cwd=self.project).stdout)
+
+    def git_names(self, folder: str) -> list[str]:
+        """The names git has in its index below this folder of the project."""
+        return [name.removeprefix(folder + "/") for name in self.git("ls-files", "--", folder).splitlines()]
+
+    def add_demo_skill(self, name: str) -> Path:
+        """A project skill with the supporting files `notes.md` and `refs/more.md`."""
+        skill = self.project / ".ai" / "project" / "skills" / name
+        (skill / "refs").mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            f'---\nname: {name}\ndescription: "Runs the demo. Use when a demo is due."\ncategory: docs\n---\n\n# Demo\n',
+            encoding="utf-8")
+        for path in ("notes.md", "refs/more.md"):
+            (skill / path).write_bytes(b"one\n")
+        return skill
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=self.project, capture_output=True, text=True, check=True).stdout
+
+    def run_suggested_git_commands(self, output: str) -> list[str]:
+        """Run the git commands a warning prints, and return the names they correct."""
+        commands = [shlex.split(line) for line in output.splitlines() if line.startswith("  git ")]
+        for command in commands:
+            self.git(*command[1:])
+        return [command[3] for command in commands]
+
+    def test_names_that_git_keeps_in_their_old_letter_case_are_reported_with_the_command_for_them(self) -> None:
+        self.install("claude")
+        ignores_case = (self.project / "agents.md").exists()
+        for name in ("git-default", "ignorecase-off"):
+            with self.subTest(name):
+                skill = self.add_demo_skill(name)
+                folders = (f".ai/project/skills/{name}", f".claude/skills/{name}")
+                self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+                self.git("add", "-A")
+                (skill / "notes.md").rename(skill / "Notes.md")
+                (skill / "refs").rename(skill / "Refs")
+                for path in ("Notes.md", "Refs/more.md"):
+                    (skill / path).write_bytes(b"two\n")
+                if name == "ignorecase-off":   # `git add` then adds new names, and may keep the old ones beside them.
+                    self.git("config", "core.ignorecase", "false")
+                    self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+                    self.git("add", "-A")
+                for command in ("sync", "check"):
+                    result = run(self.script, command, cwd=self.project)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertNotIn("unmanaged instruction file", result.stdout)
+                    self.assertEqual("  git " in result.stdout, ignores_case, result.stdout)
+                old = [f"{folder}/{path}" for folder in folders for path in self.git_names(folder)
+                       if path not in ("SKILL.md", "Notes.md", "Refs/more.md")]
+                self.assertNotIn("git show", result.stdout)   # Both names, if git has both, have the same content.
+                self.assertEqual(self.run_suggested_git_commands(result.stdout), old if ignores_case else [])
+                self.git("add", "-A")
+                for folder in folders:
+                    self.assertEqual(self.git_names(folder), ["Notes.md", "Refs/more.md", "SKILL.md"])
+                    self.assertEqual([self.git("show", f":{folder}/{path}") for path in ("Notes.md", "Refs/more.md")],
+                                     ["two\n", "two\n"])
+                self.assertNotIn("  git ", run(self.script, "check", cwd=self.project).stdout)
+
+    def test_the_command_for_an_old_name_beside_the_new_one_in_git_keeps_the_content_of_the_new_one(self) -> None:
+        self.install("claude")
+        if not (self.project / "agents.md").exists():
+            self.skipTest("this file system tells letter case apart, so git's two names are two files")
+        self.add_demo_skill("demo")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        self.git("add", "-A")
+        (self.project / "old.md").write_bytes(b"old\n")
+        blob = self.git("hash-object", "-w", "old.md").strip()
+        old = [f"{folder}/demo/{name}" for folder in (".ai/project/skills", ".claude/skills") for name in ("NOTES.md", "Notes.md")]
+        for name in old:
+            self.git("update-index", "--add", "--cacheinfo", f"100644,{blob},{name}")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "both names")
+        # A new clone may hold either content. `sync` writes the rendered file again, but nothing restores the source.
+        out = run(self.script, "check", cwd=self.project).stdout
+        for name in old:
+            other = f"{name.rpartition('/')[0]}/notes.md"
+            self.assertEqual(f'compare `git show ":./{name}"` with `git show ":./{other}"`' in out.partition("\n  git ")[0],
+                             name.startswith(".ai/"), out)
+            self.assertEqual([self.git("show", f":./{path}") for path in (name, other)], ["old\n", "one\n"])
+        self.assertEqual(self.run_suggested_git_commands(out), old)
+        for folder in (".ai/project/skills/demo", ".claude/skills/demo"):
+            self.assertEqual(self.git_names(folder), ["SKILL.md", "notes.md", "refs/more.md"])
+            self.assertEqual(self.git("show", f":{folder}/notes.md"), "one\n")
+
+    def test_a_separate_file_whose_name_differs_only_in_letter_case_is_reported_as_unmanaged(self) -> None:
+        self.install("claude")
+        if (self.project / "agents.md").exists():
+            self.skipTest("this file system ignores letter case, so the two names are one file")
+        self.add_demo_skill("demo")
+        self.assertEqual(run(self.script, "sync", cwd=self.project).returncode, 0)
+        rendered = self.project / ".claude" / "skills" / "demo"
+        (rendered / "Notes.md").write_bytes(b"one\n")
+        os.link(rendered / "notes.md", rendered / "NOTES.md")   # Two names of one file, but the file system lists both.
+        self.git("add", "-A")
+        for command in ("sync", "check"):
+            with self.subTest(command=command):
+                out = run(self.script, command, cwd=self.project).stdout
+                self.assertIn("unmanaged instruction file .claude/skills/demo/Notes.md:", out)
+                self.assertIn("unmanaged instruction file .claude/skills/demo/NOTES.md:", out)
+                self.assertNotIn("  git ", out)
 
     def test_folders_that_only_other_tools_read_are_scanned(self) -> None:
         self.install()
