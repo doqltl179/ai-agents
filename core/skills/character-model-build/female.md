@@ -16,7 +16,7 @@ All figures were measured in the same way, bald, and heights without hair. Dista
 
 | Measure | Woman, approved | Man, approved | Woman from a man's face, rejected |
 |---|---|---|---|
-| Eyes to chin | 1.01 | 1.24 | 1.15 |
+| Eyes to chin | 1.00 | 1.21 | Between the two |
 | Width of the skull, as a share of its depth | 0.94 | 0.77 | 0.78 |
 | Front of the chin, at 90 degrees | About 1 cm behind the lower lip, on a line that runs back from the lip | 1 to 2 mm behind it | 1 to 2 mm behind it |
 | Neck just below the chin, width and depth as shares of the face width at the eyes | 0.42 and 0.42 | 0.62 and 0.68 | 0.46 and 0.62 |

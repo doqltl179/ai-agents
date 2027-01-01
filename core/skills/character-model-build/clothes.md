@@ -1,6 +1,6 @@
 # Clothes
 
-For step 6 of [SKILL.md](SKILL.md). Centimeters are for an adult body; they come from two outfits, each with a coat that comes off. No hood, loose sweatshirt, or pleated skirt has been approved yet: what is said about them comes from rejected ones, so make a trial first, per «First Time» in [design-picture.md](design-picture.md).
+For step 6 of [SKILL.md](SKILL.md). Centimeters are for an adult body; they come from two outfits, each with a coat that comes off. No hood, loose sweatshirt, or pleated skirt has been approved yet: what is said about them comes from rejected ones, so make a trial first, per «First Time» in [design-picture.md](design-picture.md). When a man gets the clothes of a woman, add «Clothes Taken From A Female Version» in [male.md](male.md).
 
 ## Order
 1. Who wears it: start on the approved bare body. A fault of the body shows through every garment. Shoulders squared for an old jacket made a knitted top stand up, and a dip between collarbone and breast showed in the side view of the top. Repair that in the body, after the user agreed, and not in each garment.

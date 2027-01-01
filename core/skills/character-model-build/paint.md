@@ -1,5 +1,7 @@
 # Paint
 
+A man has other lashes, brows, and make-up: «Face» in [male.md](male.md). Skin comes from a base of the same sex, per «Choose The Base First» in [female.md](female.md).
+
 ## One Style
 - Decide once how light works and use it for every object: either painted light with materials that ignore lamps, or lit materials for all. A toon face over realistic cloth is the most common reason why good parts look wrong together. `check_model.py` names the materials when the model mixes painted light, toon steps, and materials lit by the scene.
 - The style also decides how much is drawn. A stylized face with a realistically shaded nose, brow, and eye area looks half finished: keep the middle of the face nearly empty.
