@@ -1,6 +1,6 @@
 # Hair
 
-Hair is judged by its large shape first. Strands, color, and gloss on a rejected shape are lost work.
+Hair is judged by its large shape first. Strands, color, and gloss on a rejected shape are lost work. On a man, «Hair» in [male.md](male.md) holds as well.
 
 ## Order
 1. Ask for a photo or a named style. Do not carry over the last style without asking.

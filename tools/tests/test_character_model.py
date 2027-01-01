@@ -655,8 +655,26 @@ class StageTest(unittest.TestCase):
         code, text = self.call("begin", "head")
         self.assertEqual(code, 0)
         self.assertIn("male.md", text)
-        self.assertNotIn("######## female.md", text)
+        self.assertNotIn("######## female.md «Measures»", text)
         self.assertIn("/measure_base.py", text)
+
+    def test_every_rule_for_one_sex_is_printed_at_a_stage(self) -> None:
+        for kind, page in (("woman", "female.md"), ("man", "male.md")):
+            titles = re.findall(r"^## (.+)$", (FOLDER / page).read_text(encoding="utf-8"), re.MULTILINE)
+            printed = {title for name in stage.STAGES for where, title in stage.pages(name, kind) if where == page}
+            self.assertEqual(printed, set(titles), page)
+        self.call("new", "man")
+        self.call("given", "design", "head", "eyes", "body", "hair", "clothes", "parts", "the finished man")
+        for name in ("paint", "hair:shape", "clothes:shirt"):
+            code, text = self.call("begin", name)
+            self.assertEqual(code, 0, text)
+            self.assertIn("######## male.md", text)
+
+    def test_the_pages_for_both_sexes_name_the_same_numbers(self) -> None:
+        def row(page: str, title: str, measure: str) -> list[str]:
+            return next(line for line in stage.section(page, title).splitlines() if line.startswith(f"| {measure}")).split(" | ")
+        self.assertEqual(row("female.md", "Measures", "Eyes to chin")[2], row("male.md", "Face", "Eyes to chin")[1])
+        self.assertEqual(row("female.md", "Measures", "Width of the iris")[2], row("male.md", "Face", "Width of the iris")[1])
 
     def test_the_scripts_ask_before_they_write(self) -> None:
         self.assertIsNone(self.refused("eyes", "stages"))          # nobody keeps a record

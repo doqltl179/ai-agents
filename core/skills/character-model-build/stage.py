@@ -31,20 +31,32 @@ HEADER = """# Verdicts
 One line for each event, written by stage.py of the skill character-model-build. Notes may stand below or between the lines.
 
 """
-SEX = {"woman": "female.md", "man": "male.md", "child": "proportions.md", "chibi": "proportions.md"}
 # For each stage: what it stands on, the text to follow, the scripts that help with it, and how to show it.
 STAGES = {
     "design": ((), (("design-picture.md", None),), "", "one rough figure from all sides"),
-    "head": (("design",), (("head-and-face.md", "Order"), ("head-and-face.md", "Proportions"), ("head-and-face.md", "Faults To Look For"), ("SEX", "Face")),
+    "head": (("design",), (("head-and-face.md", "Order"), ("head-and-face.md", "Proportions"), ("head-and-face.md", "Faults To Look For")),
              "prepare_base.py, measure_base.py", "bald, --clay --views 0,35,65,90,120"),
-    "eyes": (("head",), (("head-and-face.md", "Choose The Eyes"), ("head-and-face.md", "Eyes"), ("paint.md", "Eyes"), ("SEX", "Face")),
+    "eyes": (("head",), (("head-and-face.md", "Choose The Eyes"), ("head-and-face.md", "Eyes"), ("paint.md", "Eyes")),
              "", "two or three versions, painted, each on the whole face, --views 0,45,90, next to an approved face of the same kind"),
-    "body": (("head", "eyes"), (("body.md", "Shape"), ("SEX", "Body")), "measure_base.py", "the whole figure without hair, --clay --views 0,45,90,180"),
+    "body": (("head", "eyes"), (("body.md", "Shape"),), "measure_base.py", "the whole figure without hair, --clay --views 0,45,90,180"),
     "hair": (("body",), (("hair.md", None),), "", "--silhouette, then --clay, --views 0,40,90,135,180,0:60"),
     "clothes": (("body",), (("clothes.md", None),), "", "this piece on the whole figure, --clay and --silhouette --views 0,40,90,180"),
     "parts": (("hair", "clothes"), (("body.md", "Parts"),), "", "the whole figure, the same as before"),
     "paint": (("parts",), (("paint.md", None),), "", "the whole figure and the whole face, --views 0,40,90,180"),
     "final": (("paint",), (), "check_model.py", "the poses of step 9 in SKILL.md"),
+}
+# What each stage adds for this kind of character: every section of female.md and male.md belongs to at least one stage.
+COMPARE = ("female.md", "Compare Woman And Man")
+SMALL = {"design": (("proportions.md", "Age Before Proportion"),), "hair": (("proportions.md", "Head"),), "clothes": (("proportions.md", "Outfit"),),
+         **dict.fromkeys(("head", "eyes", "body"), (("proportions.md", None),))}
+OWN = {
+    "woman": {"head": (("female.md", "Choose The Base First"), ("female.md", "Measures"), COMPARE), "eyes": (("female.md", "Measures"),),
+              "body": (("female.md", "Measures"), COMPARE), "paint": (("female.md", "Choose The Base First"),)},
+    "man": {"design": (("male.md", "Decide First"),), "head": (("male.md", "Order"), ("male.md", "Face"), COMPARE), "eyes": (("male.md", "Face"),),
+            "body": (("male.md", "Body"), COMPARE), "hair": (("male.md", "Hair"),),
+            "clothes": (("male.md", "Clothes Taken From A Female Version"),), "paint": (("male.md", "Face"),)},
+    "child": SMALL,
+    "chibi": SMALL,
 }
 
 
@@ -141,15 +153,9 @@ def section(page: str, title: str | None) -> str:
     return part[0].strip()
 
 
-def pages(stage: str, kind: str) -> list[tuple[str, str | None]]:
-    out = []
-    for page, title in STAGES[stage.split(":")[0]][1]:
-        if page == "SEX":
-            page = SEX[kind]
-            title = {"female.md": "Measures", "proportions.md": None}.get(page, title)
-        if (page, title) not in out:
-            out.append((page, title))
-    return out
+def pages(stage: str, kind: str) -> tuple[tuple[str, str | None], ...]:
+    stage = stage.split(":")[0]
+    return STAGES[stage][1] + OWN[kind].get(stage, ())
 
 
 def calls(tool: str) -> str:
