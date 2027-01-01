@@ -1,6 +1,6 @@
 # The Same Character In Other Proportions
 
-For a smaller version of a finished character, such as a chibi of two heads or a figure of four. The numbers come from one female character, approved at 6.7 heads and then, after many rejected versions, at 4.2 and 2.2. One head is the height from below the chin to the top of the hair, as [compare_proportions.py](compare_proportions.py) counts it.
+For a smaller version of a finished character, such as a chibi of two heads or a figure of four. A new child or chibi, with no adult version, starts from an approved base of that kind instead, when there is one. The numbers come from one female character, approved at 6.7 heads and then, after many rejected versions, at 4.2 and 2.2. One head is the height from below the chin to the top of the hair, as [compare_proportions.py](compare_proportions.py) counts it.
 
 ## Age Before Proportion
 - Decide with the user how old the figure shall look, and change everything that carries age. A small body under an adult face reads as an adult with bad proportions.
@@ -17,7 +17,7 @@ For a smaller version of a finished character, such as a chibi of two heads or a
 1. Copy the finished character; the original stays as it is. Agree on heads, height, and what must stay recognizable, such as the hair and the cut of the clothes.
 2. Build the base: face, hair, and the body in its plain clothes, without the outfit. Show it painted and once with its edges drawn, from the front, 45 degrees, the side, and the back, beside the version before it. Go on when the user approves it. Why: nearly all rejections were about the base, and an outfit hides them until late.
 3. Move what is finished (face, hands, clothes, and also bones and expressions when the character has them) with one smooth function that looks only at the place of a point. Layers keep their order, and UVs and weights stay valid. Compute each shape key again as the difference between two moved shapes.
-4. Make new what does not survive being pressed small: ornaments, fewer and larger; hair, from wide surfaces that run from the parting to the tip per [hair.md](hair.md); shade, baked on the new shape; blush and painted shadow, at the place of the new features.
+4. Make new what does not survive being pressed small: ornaments, fewer and larger; eyes and hair; clothes, when the moved ones look pressed; shade, baked on the new shape; blush and painted shadow, at the place of the new features.
 5. Put the outfit on, per «Outfit» below.
 6. After each change, run `compare_proportions.py` with the original first, with `--undressed` until the outfit is on. It does not judge the age, the cheeks, the profile, or the seat, so look at those. Done when it gives no WARNING that you cannot explain and the user approves.
 7. Go on with steps 9 and 10 of [SKILL.md](SKILL.md); each version has the vertex limit for itself. When the character has bones, check them and the expressions as steps 2 and 3 of the skill `vrchat-avatar-build` say, if the catalog lists it.

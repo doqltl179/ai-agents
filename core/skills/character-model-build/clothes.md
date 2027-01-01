@@ -6,7 +6,7 @@ For step 6 of [SKILL.md](SKILL.md). Centimeters are for an adult body; they come
 1. Who wears it: start on the approved bare body. A fault of the body shows through every garment. Shoulders squared for an old jacket made a knitted top stand up, and a dip between collarbone and breast showed in the side view of the top. Repair that in the body, after the user agreed, and not in each garment.
 2. Agree on the design, then on the list of pieces: top, bottom, and shoes; when they fit the design, socks, gloves, coat, and hat; and as accents something at the wrist, ear, or hair, a tattoo, nails, or make-up.
 3. Make one piece at a time in the order in which it is put on: top, bottom, coat, shoes, accents. Each piece is a whole garment, including what a later piece will cover, and an object of its own that can be switched on and off. Fit it to the body and to the finished pieces below it.
-4. Show each piece in gray and wait for the verdict before the next one.
+4. Work out the first piece until it stands up to an approved garment beside it. Do not make a whole wardrobe from a table of values, per «What Has To Be Made By Hand» in [tools.md](tools.md). Show each piece in gray and wait for the verdict before the next one.
 5. Keep the whole pieces, also after they are painted, in a file of their own. Covered parts are cut away only when an outfit is joined for a lighter version, which the skill `vrchat-avatar-build` does if the catalog lists it.
 
 With the coat on or off, the same top has to be seen. Never put a second or shortened top below a coat: its ribs and folds differ, and the user saw it at once. When only the coat was approved, make a whole top first and fit the coat to it.

@@ -4,12 +4,13 @@ Hair is judged by its large shape first. Strands, color, and gloss on a rejected
 
 ## Order
 1. Ask for a photo or a named style. Do not carry over the last style without asking.
-2. Large shape: the outline from all sides, first in black (`--silhouette` of [render_views.py](render_views.py)) and then in gray, the parting, the bangs, where the ends fall. Show it.
+2. Large shape: the outline from all sides, first in black (`--silhouette` of [render_views.py](render_views.py)) and then in gray, the parting, the bangs, where the ends fall. Show it (stage `hair:shape`).
 3. Build it in layers, each a piece of its own, and look at each in gray before the next: a base that carries the volume and the hairline; the layer closest to the scalp (nape, back, sides, top), which has to look like a haircut already; then the bangs and the details. Hair cut out of one surface in one go was rejected.
 4. Middle shapes: broad folds inside each layer. Then a few loose strands. Show it.
 5. Paint, per [paint.md](paint.md).
 
 ## How To Build It
+- Do not fill a head with hair from a table of values in one go, per «What Has To Be Made By Hand» in [tools.md](tools.md). Work out one sheet, such as the bangs, until it stands up to approved hair beside it, and show it. Then build the others like it.
 - Build broad sheets, each a few guide curves joined into one surface that runs from the parting to the ends, with shallow folds across it. Split a sheet into strands only near its ends, and let the strands share their points above the split.
 - Do not build it from closed, swollen locks, from one shell with grooves, or from hundreds of thin strands. These read as clumps, a helmet, and wire.
 - Cut the ends like scissors do: blunt or slightly slanted, at uneven widths and depths. Ends that all run to a point look like spikes, and even ones like a saw. Long loose strands and a tied tail do taper, each by its own amount and split at its own height, with long, fine painted hairs at the end.
@@ -22,6 +23,7 @@ Hair is judged by its large shape first. Strands, color, and gloss on a rejected
 - Hair that is combed back and tied shows the whole hairline. Lift the edge of the sheet 1 to 5 mm off the skin, let its last 2 mm run into the color of the skin, and add short hairs only; long ones look like a tear. Give the combed folds uneven widths and heights, or the head looks like a pumpkin.
 - Keep the crown as broad and flat as the skull below it, and the combed sheet lower than the roots of the bangs, or a peak stands out from the front. Use more rows where a tail or the back of the head bends sharply.
 - Spend about a sixth of the vertex limit on hair.
+- A tip color far from the main color marks the end of every strand, most of all on waved hair. When the ends look frayed, bring the two colors closer before you change the cut.
 - "Neat" means fewer ends and one direction, not less hair. When the user asks for another hairstyle, change at least two of outline, length, and how much of the forehead shows, or they will see no change.
 
 ## Long Loose Hair
