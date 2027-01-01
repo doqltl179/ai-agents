@@ -7,6 +7,8 @@ import importlib.util
 import io
 import json
 import math
+import re
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -24,11 +26,20 @@ def load(name: str):
 
 
 check_model, compare_proportions, render_views = load("check_model"), load("compare_proportions"), load("render_views")
+samples, stage = load("samples"), load("stage")
+NUMPY = importlib.util.find_spec("numpy") is not None
+
+
+def measuring(name: str):
+    """One of the scripts that measure a base. They need numpy and import each other by name."""
+    if str(FOLDER) not in sys.path:
+        sys.path.insert(0, str(FOLDER))
+    return importlib.import_module(name)
 
 
 def mesh(name: str, **changes) -> dict:
     return {"name": name, "vertices": 100, "faces": 90, "hidden": False, "loose_vertices": 0, "ngons": 0, "flat_faces": 0,
-            "edges_with_3_faces": 0, "self_cuts": 0, "self_cut_at": None, "lacks_uv": None, "broken_uvs": 0, "scale": None, **changes}
+            "edges_with_3_faces": 0, "self_cuts": 0, "self_cut_at": None, "lacks_uv": None, "broken_uvs": 0, "scale": None, "shell": 0, **changes}
 
 
 def report(*objects: dict, **changes) -> dict:
@@ -64,11 +75,11 @@ class CheckModelTest(unittest.TestCase):
     def test_uvs_that_are_no_numbers_are_an_error(self) -> None:
         self.assertEqual(self.judge(report(mesh("Head", broken_uvs=3)))[0], ["Head: 3 faces have UV coordinates that are not numbers"])
         layer = SimpleNamespace(data=[SimpleNamespace(uv=uv) for uv in ((0, 0), (1, 0), (math.nan, 1), (0, 0), (1, 0), (1, 1))])
-        faces = [SimpleNamespace(index=i, material_index=0, loop_indices=range(3 * i, 3 * i + 3)) for i in range(2)]
+        faces = [SimpleNamespace(index=i, material_index=0, loop_indices=range(3 * i, 3 * i + 3), vertices=range(3 * i, 3 * i + 3)) for i in range(2)]
         found: dict = {}
-        head = SimpleNamespace(polygons=faces, uv_layers={"Main": layer})
+        head = SimpleNamespace(vertices=range(6), polygons=faces, uv_layers={"Main": layer})
         self.assertEqual(check_model.gather_uv("Head", head, {0: "Skin"}, {"Skin": {"Main": True}}, found), 1)
-        self.assertEqual([names for _, names in found["Skin", "Main"].values()], [["Head"]])
+        self.assertEqual([[name for name, _ in owners] for _, owners in found["Skin", "Main"].values()], [["Head"]])
 
     def test_what_was_not_counted_is_named(self) -> None:
         errors, warnings = self.judge(report(not_meshes={"Strand": 12}, instancers={"Beads": 40}, missing_libraries=["//props.blend"]))
@@ -77,7 +88,7 @@ class CheckModelTest(unittest.TestCase):
 
     def test_mesh_faults_are_grouped_by_kind(self) -> None:
         _, warnings = self.judge(report(mesh("Head", ngons=2), mesh("Hair", ngons=3, self_cuts=4, self_cut_at=(0, 1, 2))))
-        self.assertEqual(warnings, ["pairs of faces of one object that cut through each other: Hair 4 near (0, 1, 2)",
+        self.assertEqual(warnings, ["pairs of faces of one connected surface that cut through each other: Hair 4 near (0, 1, 2)",
                                     "faces with more than four sides: Head 2, Hair 3"])
 
     def test_apart_reports_cuts_in_either_order_and_only_for_its_pair(self) -> None:
@@ -109,6 +120,11 @@ class CheckModelTest(unittest.TestCase):
         self.assertEqual(self.judge(report(images=[image(), image(name="Hair")]))[1],
                          ["not packed, so the model needs these image files beside it: Skin, Hair"])
 
+    def test_the_shell_of_an_outline_does_not_count(self) -> None:
+        self.assertEqual(self.judge(report(mesh("Head", vertices=1500, shell=700)))[0], [])
+        errors, _ = self.judge(report(mesh("Head", vertices=2500, shell=700)))
+        self.assertIn("1800", errors[0])
+
     def test_uv_overlap_is_a_warning_above_the_limit(self) -> None:
         def uv(share: float) -> dict:
             return {"material": "Skin", "overlap": share, "objects": "Hand", "stacked": 0, "stacked_in": ""}
@@ -119,11 +135,22 @@ class CheckModelTest(unittest.TestCase):
 
     def test_faces_that_lie_on_each_other_in_the_texture(self) -> None:
         face = [(0, 0), (1, 0), (1, 1)]
-        faces = [(("Reset", face), ["Reset"] * 3 + ["Hat"] * 4), (("Half", face), ["Half", "Half"])]   # two are a mirrored half
+        faces = [(("Reset", face), [("Reset", 0)] * 3 + [("Hat", 5)] * 4), (("Half", face), [("Half", 0)] * 2)]   # two are a mirrored half
         self.assertEqual(check_model.stacked(faces), {"stacked": 7, "stacked_in": "Hat, Reset"})
         found = report(uv=[{"material": "Skin", "overlap": 0, "objects": "", "stacked": 7, "stacked_in": "Hat, Reset"}])
         self.assertRegex(self.judge(found)[1][0], "^material Skin: 7 faces have the same place on the texture .* in Hat, Reset$")
-        self.assertEqual(check_model.stacked([(("Third", face), ["Third"] * 3)])["stacked"], 3)
+        self.assertEqual(check_model.stacked([(("Third", face), [("Third", 0)] * 3)])["stacked"], 3)
+
+    def test_pieces_that_share_a_picture_or_a_single_color_are_no_fault(self) -> None:
+        face = [(0, 0), (1, 0), (1, 1)]
+        lashes = [(("Lashes", face), [("Lashes", i) for i in range(9)])]
+        spot = [(("Cap", [(c * 0.005, d * 0.005) for c, d in face]), [("Cap", 0)] * 9)]
+        self.assertEqual([check_model.stacked(faces)["stacked"] for faces in (lashes, spot)], [0, 0])
+
+    def test_faces_that_share_a_point_are_one_piece(self) -> None:
+        first, second, third, last = check_model.pieces(9, [(0, 1, 2), (4, 5, 6), (2, 3, 7), (8, 6, 4)])
+        self.assertEqual((first, second), (third, last))
+        self.assertNotEqual(first, second)
 
     def test_the_area_of_a_face(self) -> None:
         for corners in ([(0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5)], [(0, 0.5), (0.5, 0.5), (0.5, 0), (0, 0)]):
@@ -264,7 +291,7 @@ class ShaderNodesTest(unittest.TestCase):
         def layer(size: float) -> SimpleNamespace:
             return SimpleNamespace(data=[SimpleNamespace(uv=uv) for uv in ((0, 0), (size, 0), (size, size))])
         found: dict = {}
-        body = SimpleNamespace(polygons=[SimpleNamespace(index=0, material_index=0, loop_indices=range(3))],
+        body = SimpleNamespace(vertices=range(3), polygons=[SimpleNamespace(index=0, material_index=0, loop_indices=range(3), vertices=range(3))],
                                uv_layers={"Main": layer(1), "Detail": layer(2)})
         check_model.gather_uv("Body", body, {0: "Skin"}, {"Skin": {"Detail": True, "Main": True, "Color": False}}, found)
         self.assertEqual(sorted(found), [("Skin", "Detail"), ("Skin", "Main")])
@@ -445,6 +472,10 @@ class RenderViewsTest(unittest.TestCase):
         args = render_views.parse_args(["a.blend", "out.png", "--views", "-65,0:-20", "--frame", "-0.1,0,1.4,0.3", "--clay"])
         self.assertEqual((args.views, args.frame, args.clay), ([(-65, 0), (0, -20)], (-0.1, 0, 1.4, 0.3), True))
 
+    def test_another_sheet_may_stand_above(self) -> None:
+        self.assertIsNone(render_views.parse_args(["a.blend", "out.png"]).below)
+        self.assertEqual(render_views.parse_args(["a.blend", "out.png", "--below", "old.png"]).below, "old.png")
+
     def test_wrong_values_are_refused(self) -> None:
         for call, text in ((render_views.views, "0:90"), (render_views.frame, "0,0,1"), (render_views.frame, "0,0,1,0")):
             with self.subTest(text=text), self.assertRaises(argparse.ArgumentTypeError):
@@ -459,6 +490,262 @@ class RenderViewsTest(unittest.TestCase):
     def test_views_fill_the_sheet_from_the_top_left(self) -> None:
         self.assertEqual([render_views.cell(i, 5, 4) for i in range(5)], [(0, 1), (1, 1), (2, 1), (3, 1), (0, 0)])
         self.assertEqual([render_views.cell(i, 2, 4) for i in range(2)], [(0, 0), (1, 0)])
+
+
+class SamplesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name).resolve()
+        self.list = self.folder / "home" / ".agentkit" / "character-samples.json"
+        self.model = self.folder / "모델.blend"
+        self.model.write_bytes(b"")
+
+    def run_main(self, *argv: str) -> tuple[int, str, str]:
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            code = samples.main(["--file", str(self.list), *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def add(self, name: str, *argv: str) -> tuple[int, str, str]:
+        return self.run_main("add", "--name", name, "--model", str(self.model), "--use", "build", "--sex", "woman", *argv)
+
+    def test_the_list_lies_in_the_home_folder(self) -> None:
+        self.assertEqual(samples.parse_args(["list"]).file, Path.home() / ".agentkit" / "character-samples.json")
+
+    def test_without_a_list_there_is_no_sample_and_none_is_written(self) -> None:
+        self.assertEqual(self.run_main("list"), (0, "no sample\n", ""))
+        self.assertFalse(self.list.exists())
+
+    def test_a_sample_is_found_by_its_kind_and_sex(self) -> None:
+        self.assertEqual(self.add("단발", "--for", "hair", "--sex", "woman", "--objects", "Hair_*", "--note", "끝이 \"가볍다\"")[0], 0)
+        self.assertEqual(self.add("knit", "--for", "clothes", "--for", "proportions", "--sex", "both")[0], 0)
+        code, out, _ = self.run_main("list", "--for", "hair", "--sex", "woman")
+        self.assertEqual(code, 0)
+        for text in ("단발: hair, woman", "build from it", self.model.as_posix(), "Hair_*", "끝이 \"가볍다\""):
+            self.assertIn(text, out)
+        self.assertNotIn("knit", out)
+        self.assertEqual(self.run_main("list", "--for", "hair", "--sex", "man")[1], "no sample\n")
+        self.assertIn("knit", self.run_main("list", "--for", "proportions", "--sex", "man")[1])
+
+    def test_a_taken_name_is_refused(self) -> None:
+        self.add("a", "--for", "hair", "--note", "first")
+        code, _, err = self.add("a", "--for", "body")
+        self.assertEqual(code, 1)
+        self.assertIn("first", err)
+        self.assertEqual([s["for"] for s in samples.read(self.list)], [["hair"]])
+
+    def test_an_entry_that_could_not_be_read_back_is_refused(self) -> None:
+        self.assertEqual(self.add("", "--for", "hair")[0], 1)
+        for kind in ("head", "body", "paint"):
+            self.assertEqual(self.add("a", "--for", "hair", "--for", kind, "--sex", "both")[0], 1)
+        for model in ("", str(self.folder)):
+            self.assertEqual(self.add("a", "--for", "hair", "--model", model)[0], 1)
+        self.assertFalse(self.list.exists())
+
+    def test_a_sample_needs_a_sex(self) -> None:
+        with self.assertRaises(SystemExit):
+            self.run_main("add", "--name", "a", "--for", "hair", "--model", str(self.model), "--use", "build")
+
+    def test_a_change_alters_only_what_is_given(self) -> None:
+        self.add("a", "--for", "hair", "--sex", "woman", "--objects", "Hair_*", "--note", "first")
+        self.add("b", "--for", "hair")
+        before = samples.read(self.list)
+        code, out, _ = self.run_main("change", "--name", "a", "--sex", "both", "--new-name", "c", "--objects")
+        self.assertEqual(code, 0)
+        self.assertIn("before a: hair, woman", out)
+        self.assertIn("after c: hair, woman and man", out)
+        self.assertEqual(samples.read(self.list), [{**before[0], "name": "c", "sex": "both", "objects": []}, before[1]])
+        self.assertEqual(self.run_main("change", "--name", "a", "--sex", "man")[0], 1)
+        self.assertEqual(self.run_main("change", "--name", "c", "--new-name", "b")[0], 1)
+        self.assertEqual(self.run_main("change", "--name", "c", "--new-name", "c")[0], 0)
+
+    def test_patterns_may_be_given_together_or_one_by_one(self) -> None:
+        out = self.add("a", "--for", "hair", "--objects", "A", "B C", "--objects", "D")[1]
+        self.assertEqual(samples.read(self.list)[0]["objects"], ["A", "B C", "D"])
+        self.assertIn('"A" "B C" "D"', out)
+
+    def test_a_change_may_leave_a_path_that_was_gone_before(self) -> None:
+        self.add("a", "--for", "hair")
+        self.model.unlink()
+        self.assertEqual(self.run_main("change", "--name", "a", "--note", "moved")[0], 0)
+        self.assertEqual(self.run_main("change", "--name", "a", "--model", str(self.folder / "x.blend"))[0], 1)
+        self.assertEqual(samples.read(self.list)[0]["model"], self.model.as_posix())
+
+    def test_a_path_that_is_gone_is_marked(self) -> None:
+        self.add("a", "--for", "hair")
+        self.model.unlink()
+        code, out, _ = self.run_main("list")
+        self.assertEqual(code, 1)
+        self.assertIn(f"{self.model.as_posix()}   MISSING", out)
+        self.assertEqual(self.add("b", "--for", "hair")[0], 1)
+        self.assertEqual(len(samples.read(self.list)), 1)
+
+    def test_remove(self) -> None:
+        self.add("a", "--for", "hair")
+        self.assertEqual(self.run_main("remove", "--name", "b")[0], 1)
+        self.assertEqual(self.run_main("remove", "--name", "a")[0], 0)
+        self.assertEqual(samples.read(self.list), [])
+
+    def test_a_damaged_list_is_named_and_not_written_over(self) -> None:
+        self.list.parent.mkdir(parents=True)
+        good = {"name": "a", "for": ["hair"], "sex": "man", "model": "a.blend", "use": "build"}
+        for text in ("{", "[]", json.dumps({"samples": [1]}), json.dumps({"samples": [{**good, "for": ["wig"]}]}),
+                     json.dumps({"samples": [{**good, "use": "copy"}]}), json.dumps({"samples": [{**good, "sex": "x"}]}),
+                     json.dumps({"samples": [{**good, "model": ""}]}), json.dumps({"samples": [{**good, "made_by": "x"}]}),
+                     json.dumps({"samples": [{**good, "note": 1}]}), json.dumps({"samples": [{**good, "use": ["build"]}]}),
+                     json.dumps({"samples": [good, good]})):
+            with self.subTest(text=text):
+                self.list.write_text(text, encoding="utf-8")
+                code, _, err = self.add("b", "--for", "hair")
+                self.assertEqual(code, 2)
+                self.assertIn(self.list.name, err)
+                self.assertEqual(self.list.read_text(encoding="utf-8"), text)
+
+    def test_a_list_saved_by_an_editor_with_a_byte_order_mark_is_read(self) -> None:
+        self.add("a", "--for", "hair")
+        self.list.write_text(self.list.read_text(encoding="utf-8"), encoding="utf-8-sig")
+        self.assertEqual(len(samples.read(self.list)), 1)
+
+
+class StageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name) / "person"
+        (self.folder / "stages").mkdir(parents=True)
+        (self.folder / "a.png").write_bytes(b"x")
+
+    def call(self, *words: str) -> tuple[int, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = stage.run([str(self.folder), *words])
+        return code, out.getvalue() + err.getvalue()
+
+    def approve(self, *names: str) -> None:
+        for name in names:
+            self.assertEqual(self.call("show", name, "a.png", "the left side is flat")[0], 0)
+            self.assertEqual(self.call("verdict", name, "approved", "good")[0], 0)
+
+    def refused(self, name: str, *folders: str) -> str | None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return stage.refuse(self.folder.joinpath(*folders, "a.blend"), name)
+
+    def test_every_stage_finds_its_pages_and_scripts(self) -> None:
+        for name, (below, _, tools, _) in stage.STAGES.items():
+            self.assertLessEqual(set(below), set(stage.STAGES))
+            for kind in stage.KINDS:
+                for page, title in stage.pages(name, kind):
+                    with self.subTest(stage=name, kind=kind, page=page, title=title):
+                        self.assertGreater(len(stage.section(page, title)), 80)
+            for tool in filter(None, tools.split(", ")):
+                with self.subTest(stage=name, tool=tool):
+                    self.assertIn(tool, stage.calls(tool))
+
+    def test_every_script_is_on_the_page(self) -> None:
+        text = stage.section("tools.md", "What Each One Does")
+        self.assertEqual(set(re.findall(r"^\| \[(\w+\.py)\]", text, re.MULTILINE)), {path.name for path in FOLDER.glob("*.py")} - {"landmarks.py"})
+
+    def test_a_stage_waits_for_those_below(self) -> None:
+        self.call("new", "man")
+        self.assertEqual(self.call("begin", "design")[0], 0)
+        code, text = self.call("begin", "head")
+        self.assertEqual(code, 2)
+        self.assertIn("design", text)
+        self.approve("design")
+        code, text = self.call("begin", "head")
+        self.assertEqual(code, 0)
+        self.assertIn("male.md", text)
+        self.assertNotIn("######## female.md", text)
+        self.assertIn("/measure_base.py", text)
+
+    def test_the_scripts_ask_before_they_write(self) -> None:
+        self.assertIsNone(self.refused("eyes", "stages"))          # nobody keeps a record
+        self.call("new", "woman")
+        self.approve("design")
+        self.assertIn("head", self.refused("eyes", "stages"))
+        self.assertIsNone(self.refused("eyes", "stages", "trial"))
+        self.assertIn("head", self.refused("eyes", "stages", "trials"))
+        self.approve("head")
+        self.assertIsNone(self.refused("eyes", "stages"))
+        self.assertIn("eyes", self.refused("body", "stages"))
+
+    def test_the_pieces_of_a_stage_wait_for_each_other(self) -> None:
+        self.call("new", "woman")
+        self.assertEqual(self.call("given", "design", "head", "eyes", "body", "the finished woman")[0], 0)
+        self.call("show", "clothes:shirt", "a.png", "the collar is flat")
+        self.assertIn("clothes:shirt", self.refused("clothes:coat", "stages"))
+        self.approve("clothes:shirt")
+        self.assertIsNone(self.refused("clothes:coat", "stages"))
+        self.assertIn("hair", self.refused("parts", "stages"))
+
+    def test_a_verdict_needs_a_picture(self) -> None:
+        self.call("new", "woman")
+        self.assertEqual(self.call("verdict", "design", "approved", "good")[0], 2)
+        self.assertEqual(self.call("show", "design", "gone.png", "the left side is flat")[0], 1)
+        self.assertEqual(self.call("show", "design", "a.png", "nothing")[0], 1)
+        self.approve("design")
+
+    def test_what_the_user_rejected_comes_back_with_the_rules(self) -> None:
+        self.call("new", "woman")
+        for words in ("the eyes are too far apart", "still too far apart"):
+            self.call("show", "design", "a.png", "the left side is flat")
+            self.call("verdict", "design", "rejected", words)
+        text = self.call("begin", "design")[1]
+        self.assertIn("the eyes are too far apart", text)
+        self.assertIn("rejected 2 times", text)
+
+    def test_the_answer_of_the_user_lets_shown_stages_pass(self) -> None:
+        self.call("new", "woman")
+        self.call("show", "design", "a.png", "the left side is flat")
+        self.assertEqual(self.call("begin", "head")[0], 2)
+        self.call("whole", "yes, all of it in one go")
+        self.assertEqual(self.call("begin", "head")[0], 0)
+        self.assertEqual(self.call("begin", "body")[0], 2)
+
+    def test_a_trial_begins_any_stage(self) -> None:
+        self.folder = self.folder / "trial"
+        self.call("new", "man")
+        code, text = self.call("begin", "clothes:coat")
+        self.assertEqual(code, 0)
+        self.assertIn("clothes.md", text)
+
+    def test_wrong_calls_are_refused(self) -> None:
+        self.assertEqual(self.call("begin", "design")[0], 1)
+        self.assertEqual(self.call("new", "dog")[0], 1)
+        self.call("new", "chibi")
+        for words in (("new", "woman"), ("begin", "wig"), ("begin",), ("given", "design"), ("verdict", "design", "fine", "good")):
+            with self.subTest(words=words):
+                self.assertEqual(self.call(*words)[0], 1)
+
+
+@unittest.skipUnless(NUMPY, "needs numpy")
+class BaseTest(unittest.TestCase):
+    def test_a_value_that_users_rejected_is_outside(self) -> None:
+        base = measuring("measure_base")
+        for name, kind, value, outside in (("half of the face width at the eyes", "woman", 1.013, True), ("half of the face width at the eyes", "woman", 0.968, False),
+                                           ("eyes to chin", "man", 1.0, True), ("eyes to chin", "man", 1.21, False), ("height / head", "chibi", 2.5, False),
+                                           ("skull from front to back / crown above the eyes", "woman", 1.258, True), ("skull from front to back / crown above the eyes", "woman", 1.328, False),
+                                           ("skull from front to back / crown above the eyes", "woman", 1.453, True), ("crown above the eyes", "woman", 1.965, True)):
+            with self.subTest(name=name, kind=kind, value=value):
+                self.assertEqual("OUTSIDE" in base.judge({name: value}, kind)[0], outside)
+
+    def test_a_taut_cloth_crosses_a_hole_without_a_dent(self) -> None:
+        import numpy as np
+        x, z = (a.ravel() for a in np.meshgrid(np.arange(-5.0, 6), np.arange(-5.0, 6)))
+        rim = np.hypot(x, z) > 2.5
+        surface = measuring("landmarks").span(np.c_[x, z][rim], (0.3 * x - 0.1 * z + 2)[rim])
+        self.assertAlmostEqual(float(surface(0.0, 0.0)), 2.0, delta=0.01)
+
+    def test_the_sharpest_place_of_the_jaw_is_found(self) -> None:
+        import numpy as np
+        base = measuring("measure_base")
+
+        def turn(rows):
+            return base.corner(SimpleNamespace(eye=0.0, length=1.0, width=lambda z: float(np.interp(-z, *zip(*rows)))))
+        bend, place = turn(((0, 0.9), (0.65, 0.8), (1.0, 0.2)))            # a square jaw: 9 degrees, then 60
+        self.assertGreater(bend, base.BEND[1])
+        self.assertAlmostEqual(place, 0.65, delta=0.06)
+        self.assertLess(turn(((0, 0.9), (1.0, 0.2)))[0], base.BEND[0])      # a straight line has no jaw
 
 
 if __name__ == "__main__":

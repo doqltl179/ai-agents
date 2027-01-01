@@ -2,17 +2,21 @@
 
     blender -b --factory-startup -P render_views.py -- MODEL.blend OUT.png [--frame X,Y,Z,HEIGHT]
         [--views 0,35,65,90,180,-65,0:20,0:-20] [--clay | --stripes | --silhouette] [--light -39:37]
-        [--hide "Hair_*" ...] [--show "Body_*" ...] [--size 420] [--samples 8] [--columns 4] [--cpu]
+        [--hide "Hair_*"]... [--show "Body_*"]... [--size 420] [--samples 8] [--columns 4] [--cpu]
+        [--below SHEET.png]
 
 A view is AZIMUTH or AZIMUTH:ELEVATION in degrees. 0 looks at the front, which faces -Y; 90 looks at the character's
 left side (+X). --frame gives the point to look at and the height the picture shows, in scene units; without it the
 picture holds everything that is visible. Use the same --frame for two versions that are to be compared.
+--hide and --show take one pattern each; repeat them for more. Of --clay, --stripes, and --silhouette, one picture takes one.
 --clay shows the shape alone in gray, without textures, under one light from the direction --light, written like a view.
+An object that has a color of its own for the viewport, such as a plain iris on a gray head, is toned with it.
 --stripes shows it in stripes that follow where the surface points: where they bend sharply, break off, or form an
 island, the surface is uneven. --silhouette shows the outline alone in black. It keeps the materials of the model, so
-that strand ends cut out by a texture keep their shape. --cpu renders on the CPU, for a computer whose GPU is in use;
-materials that work only in EEVEE, such as those with "Shader to RGB", then look wrong. The exit code is 0, 1 when a
-name fits no object or nothing renders, and 2 when anything else failed.
+that strand ends cut out by a texture keep their shape. --below puts the views below another sheet of the same width, such as
+that of an approved model with the same options and a frame of its own. --cpu renders on the CPU, for a computer whose GPU
+is in use; materials that work only in EEVEE, such as those with "Shader to RGB", then look wrong. The exit code is 0, 1
+when a name fits no object or nothing renders, and 2 when anything else failed.
 """
 from __future__ import annotations
 
@@ -42,6 +46,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--size", type=int, default=420)
     parser.add_argument("--samples", type=int, default=8)
     parser.add_argument("--columns", type=int, default=4)
+    parser.add_argument("--below", metavar="SHEET")
     parser.add_argument("--cpu", action="store_true")
     return parser.parse_args(join_negative(argv))
 
@@ -115,7 +120,14 @@ def shape_material(light: tuple[float, float] | None):
         wave.operation = "SINE"
         tree.links.new(dot.outputs["Value"], wave.inputs[0])
         tree.links.new(wave.outputs["Value"], ramp.inputs["Value"])
-    tree.links.new(ramp.outputs["Result"], glow.inputs["Color"])
+    if light:
+        own, mix = tree.nodes.new("ShaderNodeObjectInfo"), tree.nodes.new("ShaderNodeVectorMath")
+        mix.operation = "MULTIPLY"
+        tree.links.new(ramp.outputs["Result"], mix.inputs[0])
+        tree.links.new(own.outputs["Color"], mix.inputs[1])
+        tree.links.new(mix.outputs["Vector"], glow.inputs["Color"])
+    else:
+        tree.links.new(ramp.outputs["Result"], glow.inputs["Color"])
     tree.links.new(glow.outputs["Emission"], out.inputs["Surface"])
     return material
 
@@ -234,7 +246,15 @@ def render_all(args: argparse.Namespace) -> None:
             column, row = cell(index, count, columns)
             part = sheet[row * args.size:(row + 1) * args.size, column * args.size:(column + 1) * args.size]
             part[..., :3] += (pixels[..., :3] - part[..., :3]) * pixels[..., 3:]
-    result = bpy.data.images.new("sheet", columns * args.size, rows * args.size, alpha=False)
+    if args.below:
+        first = bpy.data.images.load(os.path.abspath(args.below))
+        wide, tall = first.size
+        if wide != sheet.shape[1]:
+            raise SystemExit(f"ERROR {args.below} is {wide} wide and the new views are {sheet.shape[1]}; use the same --views, --columns, and --size")
+        pixels = np.empty(wide * tall * 4, "f4")
+        first.pixels.foreach_get(pixels)
+        sheet = np.concatenate([sheet, pixels.reshape(tall, wide, 4)])
+    result = bpy.data.images.new("sheet", sheet.shape[1], sheet.shape[0], alpha=False)
     result.pixels.foreach_set(sheet.ravel())
     result.filepath_raw, result.file_format = os.path.abspath(args.out), "PNG"
     result.save()

@@ -20,6 +20,6 @@ For step 2 of [SKILL.md](SKILL.md), when the user brings a finished design as a 
 The first can be yes while the second is no.
 
 ## First Time
-- Hold the parts of the design against the approved models. For a kind of part that no approved model has, the numbers of this skill are guesses, also where its pages do not say so. With no approved model at all, try only the parts that the pages call unapproved.
-- Make a trial of each such part alone, in gray, on the base or on the new bare figure once that is approved, and show it before other parts rest on it. Try two ways of building it when you do not know which one works.
+- Hold the parts of the design against the approved models and against «What Has A Verdict» in [tools.md](tools.md). For a kind of part that neither has, the numbers of this skill are guesses, also where its pages do not say so.
+- Make a trial of each such part alone, in gray, in a folder named `trial`, on the base or on the new bare figure once that is approved, and show it before other parts rest on it. Try two ways of building it.
 - Plan more rounds for these than for the rest, and say so to the user.

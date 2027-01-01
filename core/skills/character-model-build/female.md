@@ -12,22 +12,23 @@ For a new female character, for a man and a woman made together, and for the fem
 - The new character is still somebody else: the way the surface runs comes from the base, eyes, mouth, and proportions from her own design. An approved face with new hair on it is a failure too.
 
 ## Measures
-All figures were measured in the same way, bald, and heights without hair. Distances are in the unit of [head-and-face.md](head-and-face.md). With one approved model of each sex, the values show where these two part, not limits for every woman or man; the design decides eyes and the length of the chin.
+All figures were measured in the same way, bald, and heights without hair. Distances are in the unit of [head-and-face.md](head-and-face.md). With one approved model of each sex, the values show where these two part, not limits for every woman or man; the design decides eyes and the length of the chin. The table of the body has the numbers of [measure_base.py](measure_base.py), which measures any base in the same way and has a range for each (`--kind woman` or `man`).
 
 | Measure | Woman, approved | Man, approved | Woman from a man's face, rejected |
 |---|---|---|---|
 | Eyes to chin | 1.01 | 1.24 | 1.15 |
 | Width of the skull, as a share of its depth | 0.94 | 0.77 | 0.78 |
-| Face width at 0.8 of the way from the eyes to the chin, as a share of the width at the eyes | 0.56, full cheeks | 0.46 | 0.39 |
 | Front of the chin, at 90 degrees | About 1 cm behind the lower lip, on a line that runs back from the lip | 1 to 2 mm behind it | 1 to 2 mm behind it |
 | Neck just below the chin, width and depth as shares of the face width at the eyes | 0.42 and 0.42 | 0.62 and 0.68 | 0.46 and 0.62 |
 | Width of the iris, as a share of the eye with its lashes | 0.58 | 0.40 | 0.56 |
 
 | Body | Woman, approved | Man, approved |
 |---|---|---|
-| Between the shoulder joints, as a share of the height | 12.6% | 18.1% |
-| Width of the pelvis, as a share of the distance between the shoulder joints | 1.15 | 0.85 |
-| Width of the waist, as a share of the pelvis | 0.77 | 0.86 |
+| Height, in heads | 6.9 | 8.3 |
+| Between the shoulder joints, as a share of the height | 13.4% | 20.9% |
+| Width of the pelvis, as a share of the distance between the shoulder joints | 1.31 | 0.83 |
+| Width of the waist, as a share of the pelvis | 0.67 | 0.77 |
+| From the chin down to the shoulder joints, as a share of the height | 5.0% | 8.9% |
 | Narrowest place, from the hip joints up to the shoulder joints | 45% of the way | 25% of the way |
 
 ## Compare Woman And Man

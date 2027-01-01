@@ -31,7 +31,8 @@ reviewed: 2026-10-09
 | A rule a tool can check mechanically (a banned pattern or API, an import shape, a file location, a format) | An automated check in the project's lint, test, or CI configuration | Until the rule changes |
 | A project-specific lesson from a correction | `.ai/project/lessons.md` | Until promoted or obsolete |
 | A lesson or rule that would help every project | `.ai/project/lessons.md`, and the kit via the `kit-upstream-propose` skill when step 4 of «Promotion» allows it | Until a kit release contains it |
-| A user's personal cross-project preference | The tool's user-level memory | The user's choice |
+| A list that a skill keeps for one user across their projects, such as their sample models | The file in the user's home folder that the skill names; never the kit or a project | The user's choice |
+| Any other personal cross-project preference of a user | The tool's user-level memory | The user's choice |
 
 For a rule learned from a correction, use the first of these that can hold it, because a check gives the same verdict on every run while a written rule works only when the next agent reads and applies it:
 

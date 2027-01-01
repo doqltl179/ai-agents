@@ -3,18 +3,22 @@
     blender -b --factory-startup -P check_model.py -- MODEL.blend [--max-vertices 70000]
         [--apart "Face:Hair_*" ...] [--hide "Coat_*" ...] [--show "Outfit2_*" ...] [--json REPORT.json]
 
-It reads every mesh, hidden ones included, with its modifiers as a render applies them. It counts neither objects that
+It reads every mesh, hidden ones included, with its modifiers as a render applies them. The limit is for the meshes without
+the shell that draws their outline, since games draw that from the same points; its size is printed. It counts neither objects that
 are no mesh, such as a curve, nor instances, and warns when the file has them. --apart names two objects, or patterns,
 whose surfaces must not cut through each other; it can be given more than once. An ERROR has to be fixed. A WARNING can
 be intended, for example layered hair, so look at the place it names. A CUTS line counts, per object, the pairs of faces
 that cut through another object; name the pairs that must stay clear with --apart. Faces with a corner at the same place,
-as at the border of two parts, are not compared, and faces that lie exactly on each other are not found.
+as at the border of two parts, are not compared, and faces that lie exactly on each other are not found. Within one object,
+only cuts of a connected surface through itself are a warning: separate pieces, such as layered strands, lashes, or the laces
+on a shoe, are built into each other on purpose, and --json counts them as "layered".
 
 It also looks at the model from 16 directions, level and from above, and warns about a material that shows its back, as
 the outer layer of a turned-down collar does when its faces still look inwards. A render does not tell: Blender turns the
 shading of a back towards the camera, and many game shaders do not. It does not look from below, where every hem shows
 its inside, so look at the soles of shoes yourself. It sees what a render shows; --hide and --show name objects, or
-patterns, to leave out or to add for this alone, so that an outfit is also seen without its coat. A back that the
+patterns, to leave out or to add for this alone, so that an outfit is also seen without its coat, in the shape that it
+has then. A back that the
 material leaves out or treats by itself is looked through, as with an outline. The exit code is 0 without an ERROR, 1
 with one or when --hide or --show fits no object, and 2 when the check itself failed.
 """
@@ -29,11 +33,12 @@ import traceback
 from collections.abc import Sequence
 
 UV_SAMPLES = 512   # per side of the texture
+UV_SPOT = 0.01   # side of the texture; what is smaller is one color
 UV_OVERLAP = 0.005   # share of the used texture area that may be used twice
 BACK_VIEWS = [(side, up) for up in (0, 35) for side in range(0, 360, 45)]   # degrees around the model and up
 BACK_RAYS = 300   # along the diagonal of the model
 BACK_SHARE = 0.003   # share of what a view shows that may be the back of one material: the insides of hems and cuffs stayed below, a turned-down collar that came out dark had 0.006
-WARNED = (("self_cuts", "pairs of faces of one object that cut through each other"),
+WARNED = (("self_cuts", "pairs of faces of one connected surface that cut through each other"),
           ("edges_with_3_faces", "edges that join three or more faces"), ("loose_vertices", "vertices without a face"),
           ("flat_faces", "faces without an area"), ("ngons", "faces with more than four sides"),
           ("scale", "scale is not applied"))
@@ -75,11 +80,11 @@ def judge(report: dict, max_vertices: int, apart: list[tuple[str, str]]) -> tupl
     """Turn the counts into errors and warnings."""
     errors, warnings = [], []
     objects = report["objects"]
-    total = sum(o["vertices"] for o in objects)
+    total = sum(o["vertices"] - o["shell"] for o in objects)
     if not objects:
         errors.append("the file holds no mesh")
     if total > max_vertices:
-        largest = ", ".join(f"{o['name']} {o['vertices']}" for o in sorted(objects, key=lambda o: -o["vertices"])[:3])
+        largest = ", ".join(f"{o['name']} {o['vertices'] - o['shell']}" for o in sorted(objects, key=lambda o: o["shell"] - o["vertices"])[:3])
         errors.append(f"{total} vertices, {total - max_vertices} over the limit of {max_vertices}; largest: {largest}")
     for o in objects:
         if o["broken_uvs"]:
@@ -146,12 +151,17 @@ def collect(path: str, hide: Sequence[str] = (), show: Sequence[str] = ()) -> di
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path))
     meshes, rendered = sorted((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: o.name_full), rendered_objects()
     show_like_a_render([o for o in bpy.data.objects if o.type == "MESH" or o.name_full in rendered])
+    looked_at = chosen([o.name_full for o in meshes], rendered, hide, show)
+    for obj in meshes:          # what lies under a garment has a shape key that follows this
+        obj.hide_render = obj.name_full not in looked_at
+        obj.id_data.update_tag()
+    shells = count_shells(meshes)
     depsgraph = bpy.context.evaluated_depsgraph_get()
     not_meshes, instancers = not_counted(depsgraph, rendered)
     materials = {s.material.name_full: s.material for o in meshes for s in o.material_slots if s.material}
     nodes = {name: used_nodes(m) for name, m in sorted(materials.items())}
     maps = {name: uv_maps(used) for name, used in nodes.items()}
-    looked_at, backless = chosen([o.name_full for o in meshes], rendered, hide, show), {name for name, used in nodes.items() if leaves_out_backs(materials[name], used)}
+    backless = {name for name, used in nodes.items() if leaves_out_backs(materials[name], used)}
     objects, trees, uv_faces, outside = [], {}, {}, ([], [], [])
     for obj in meshes:
         mesh = obj.evaluated_get(depsgraph).to_mesh()
@@ -161,7 +171,7 @@ def collect(path: str, hide: Sequence[str] = (), show: Sequence[str] = ()) -> di
         slots = {i: obj.material_slots[i].material.name_full for i in {p.material_index for p in mesh.polygons}
                  if i < len(obj.material_slots) and obj.material_slots[i].material}   # the materials that a face has
         lacking = [name for used in slots.values() for name, needed in maps[used].items() if needed and not uv_layer(mesh, name)]
-        objects.append({**info, "hidden": obj.name_full not in rendered, "lacks_uv": lacking[0] if lacking else None,
+        objects.append({**info, "shell": shells.get(obj.name_full, 0), "hidden": obj.name_full not in rendered, "lacks_uv": lacking[0] if lacking else None,
                         "broken_uvs": gather_uv(obj.name_full, mesh, slots, maps, uv_faces)})
     names = list(trees)
     cuts = []
@@ -181,6 +191,23 @@ def collect(path: str, hide: Sequence[str] = (), show: Sequence[str] = ()) -> di
         "not_meshes": not_meshes, "instancers": instancers,
         "missing_libraries": [lib.filepath for lib in bpy.data.libraries if lib.is_missing],
     }
+
+
+def count_shells(meshes) -> dict[str, int]:
+    """For each mesh, the vertices of the enlarged, turned copy that draws its outline."""
+    import bpy
+    outlines = [(o, m) for o in meshes for m in o.modifiers if m.type == "SOLIDIFY" and m.use_flip_normals and m.show_viewport]
+
+    def count() -> dict[str, int]:
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        return {o.name_full: len(o.evaluated_get(depsgraph).data.vertices) for o, _ in outlines}
+    full = count()
+    for _, modifier in outlines:
+        modifier.show_viewport = False
+    bare = count()
+    for _, modifier in outlines:
+        modifier.show_viewport = True
+    return {name: full[name] - bare[name] for name in full}
 
 
 def show_like_a_render(objects) -> None:
@@ -243,15 +270,32 @@ def measure(obj, mesh) -> tuple[dict, tuple | None]:
     centre = [tuple(round(c, 3) for c in sum((points[v] for v in f), points[f[0]] * 0) / len(f)) for f in faces]
     places = [{tuple(round(c, 6) for c in points[v]) for v in f} for f in faces]
     shape = (tree, centre, places) if tree else None
-    own = [(a, b) for a, b in crossing(shape, shape) if a < b] if tree else []
+    piece = pieces(len(points), faces)
+    every = [(a, b) for a, b in crossing(shape, shape) if a < b] if tree else []
+    own = [(a, b) for a, b in every if piece[a] == piece[b]]
     scale = tuple(round(v, 3) for v in obj.matrix_world.to_scale())
     return {
         "name": obj.name_full, "vertices": len(points), "faces": len(faces),
         "loose_vertices": len(points) - len(in_face), "ngons": sum(len(f) > 4 for f in faces),
         "flat_faces": sum(p.area < 1e-12 for p in mesh.polygons), "edges_with_3_faces": sum(n > 2 for n in uses.values()),
-        "self_cuts": len(own), "self_cut_at": centre[own[0][0]] if own else None,
+        "self_cuts": len(own), "layered": len(every) - len(own), "self_cut_at": centre[own[0][0]] if own else None,
         "scale": scale if any(abs(v - 1) > 1e-3 for v in scale) else None,
     }, shape
+
+
+def pieces(count: int, faces: Sequence[Sequence[int]]) -> list[int]:
+    """For each face, a number that it shares with the faces it is connected to."""
+    root = list(range(count))
+
+    def find(i: int) -> int:
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for face in faces:
+        for i in face[1:]:
+            root[find(i)] = find(face[0])
+    return [find(face[0]) for face in faces]
 
 
 def crossing(first: tuple, second: tuple) -> list[tuple[int, int]]:
@@ -378,9 +422,10 @@ def gather_uv(owner: str, mesh, slots: dict[int, str], maps: dict[str, dict], uv
     """Sort the UV outlines of the faces by material and UV map, since faces with one material share its textures.
 
     A mirrored half that shares its texture has the same outlines as the other half, so each outline is kept once,
-    together with the objects of all faces that have it. Returns the number of faces whose UVs are not numbers.
+    together with the objects of all faces that have it, and the connected piece of that object. Returns the number of
+    faces whose UVs are not numbers.
     """
-    broken = set()
+    broken, piece = set(), pieces(len(mesh.vertices), [p.vertices for p in mesh.polygons])
     for polygon in mesh.polygons:
         used = slots.get(polygon.material_index)
         for name in maps.get(used, ()):
@@ -392,13 +437,20 @@ def gather_uv(owner: str, mesh, slots: dict[int, str], maps: dict[str, dict], uv
                 broken.add(polygon.index)
                 continue
             outline = frozenset((round(u, 5), round(v, 5)) for u, v in corners)
-            uv_faces.setdefault((used, name), {}).setdefault(outline, ((owner, corners), []))[1].append(owner)
+            uv_faces.setdefault((used, name), {}).setdefault(outline, ((owner, corners), []))[1].append((owner, piece[polygon.index]))
     return len(broken)
 
 
 def stacked(faces) -> dict:
-    """The faces whose outline three or more faces share: more than a mirrored half explains."""
-    shared = [name for _, names in faces if len(names) > 2 for name in names]
+    """The faces whose outline three or more faces of one connected piece share: more than a mirrored half explains.
+
+    Separate pieces may share one picture, as lashes and buttons do, and a spot of a single color has no outline to speak of.
+    """
+    shared = []
+    for (_, corners), owners in faces:
+        if max(max(c[i] for c in corners) - min(c[i] for c in corners) for i in (0, 1)) > UV_SPOT:
+            shared += [owner for owner in owners if owners.count(owner) > 2]
+    shared = [name for name, _ in shared]
     return {"stacked": len(shared), "stacked_in": ", ".join(sorted(set(shared), key=shared.count, reverse=True)[:4])}
 
 
@@ -470,9 +522,10 @@ def main() -> int:
     args = parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     report = collect(args.model, args.hide, args.show)
     errors, warnings = judge(report, args.max_vertices, args.apart)
-    hidden = sum(o["vertices"] for o in report["objects"] if o["hidden"])
-    print(f"CHECK {report['model']}: {len(report['objects'])} meshes, {sum(o['vertices'] for o in report['objects'])} vertices"
-          f" ({hidden} of them hidden), limit {args.max_vertices}")
+    hidden = sum(o["vertices"] - o["shell"] for o in report["objects"] if o["hidden"])
+    shell = sum(o["shell"] for o in report["objects"])
+    print(f"CHECK {report['model']}: {len(report['objects'])} meshes, {sum(o['vertices'] for o in report['objects']) - shell} vertices"
+          f" ({hidden} of them hidden), limit {args.max_vertices}" + (f"; the shells of outlines add {shell}" if shell else ""))
     for name in sorted({c["a"] for c in report["cuts"]}):
         print(f"CUTS {name}: " + ", ".join(f"{c['b']} {c['pairs']}" for c in report["cuts"] if c["a"] == name))
     for line in errors:
