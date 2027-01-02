@@ -10,7 +10,8 @@ left side (+X). --frame gives the point to look at and the height the picture sh
 picture holds everything that is visible. Use the same --frame for two versions that are to be compared.
 --hide and --show take one pattern each; repeat them for more. Of --clay, --stripes, and --silhouette, one picture takes one.
 --clay shows the shape alone in gray, without textures, under one light from the direction --light, written like a view.
-An object that has a color of its own for the viewport, such as a plain iris on a gray head, is toned with it.
+An object that has a color of its own for the viewport, such as a plain iris on a gray head, is toned with it. Where a mesh
+has the float attribute shade, 0 to 1, it is darker by that much: so two zones on one surface show without a mesh of their own.
 --stripes shows it in stripes that follow where the surface points: where they bend sharply, break off, or form an
 island, the surface is uneven. --silhouette shows the outline alone in black. It keeps the materials of the model, so
 that strand ends cut out by a texture keep their shape. --below puts the views below another sheet of the same width, such as
@@ -125,7 +126,13 @@ def shape_material(light: tuple[float, float] | None):
         mix.operation = "MULTIPLY"
         tree.links.new(ramp.outputs["Result"], mix.inputs[0])
         tree.links.new(own.outputs["Color"], mix.inputs[1])
-        tree.links.new(mix.outputs["Vector"], glow.inputs["Color"])
+        zone, left = tree.nodes.new("ShaderNodeAttribute"), tree.nodes.new("ShaderNodeMath")
+        tone = tree.nodes.new("ShaderNodeVectorMath")
+        zone.attribute_name, left.operation, left.inputs[0].default_value, tone.operation = "shade", "SUBTRACT", 1, "SCALE"
+        tree.links.new(zone.outputs["Fac"], left.inputs[1])   # 0 where a mesh has no such attribute
+        tree.links.new(mix.outputs["Vector"], tone.inputs[0])
+        tree.links.new(left.outputs["Value"], tone.inputs["Scale"])
+        tree.links.new(tone.outputs["Vector"], glow.inputs["Color"])
     else:
         tree.links.new(ramp.outputs["Result"], glow.inputs["Color"])
     tree.links.new(glow.outputs["Emission"], out.inputs["Surface"])

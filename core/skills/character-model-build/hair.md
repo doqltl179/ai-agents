@@ -9,6 +9,8 @@ Hair is judged by its large shape first. Strands, color, and gloss on a rejected
 4. Middle shapes: broad folds inside each layer. Then a few loose strands. Show it.
 5. Paint, per [paint.md](paint.md).
 
+What each layer takes from the skull, the face, and the clothes: «Hair» in [made-from.md](made-from.md).
+
 ## How To Build It
 - Do not fill a head with hair from a table of values in one go, per «What Has To Be Made By Hand» in [tools.md](tools.md). Work out one sheet, such as the bangs, until it stands up to approved hair beside it, and show it. Then build the others like it.
 - Build broad sheets, each a few guide curves joined into one surface that runs from the parting to the ends, with shallow folds across it. Split a sheet into strands only near its ends, and let the strands share their points above the split.
@@ -34,7 +36,7 @@ No hair that falls loose past the shoulders has been approved yet; one was rejec
 - A long length does not excuse the crown: the rejected one had a flat top with corners above the temples, seen in black from the front and behind.
 - Give the length a few broad locks of different width that overlap, turn a little, and end at different heights. A curtain of equal strips side by side looks like corrugated sheet, above all from behind. A few single strands may leave the outline.
 - Look at the locks beside the face from the front as well. Their broad side faced sideways in the rejected hair, so the front showed only edges, thin as wire.
-- It lies on what is worn. Approve the head, the outline, and the length over the bare body, with the arms hanging. After the top and the coat are approved in step 6, or at once on a model that is already dressed, lay the part below the collar on them again and show it once more.
+- It lies on what is worn. Approve the head, the outline, and the length over the bare body, with the arms hanging. After the top and the coat are approved in step 6, or at once on a model that is already dressed, lay the part below the collar on them, as the piece `hair:length`, and show it. Until then it is a rough outline without locks.
 - Collar and neck stay visible where the design shows them, and neither side covers the arm.
 
 ## Faults To Look For

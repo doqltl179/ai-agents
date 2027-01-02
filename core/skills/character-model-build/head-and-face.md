@@ -3,7 +3,7 @@
 The numbers were measured on popular stylized avatars. The unit is the distance between the two pupils, so that heads of any size compare. The values of «Proportions» led to the approved woman; a man differs per [male.md](male.md), and [female.md](female.md) shows both next to each other. [measure_base.py](measure_base.py) holds the accepted ranges for a woman, a man, a child, and a chibi, and compares any model with them.
 
 ## Order
-Outline, skull, eyes, brows, nose, mouth, and ears are separate parts, per «The Parts Of A Face» in [tools.md](tools.md): make, show, and correct each on its own, and check that the others are still what they were. A value, line, or brush that moves two of them at once has to be split first.
+Outline, skull, eyes, brows, nose, mouth, and ears are separate parts, per «The Parts Of A Face» in [tools.md](tools.md): make, show, and correct each on its own, and check that the others are still what they were. A value, line, or brush that moves two of them at once has to be split first. Separate does not mean independent: the eye opening lies on the approved surface of the face, lash band and crease run along its lids, and the eyebrow stands above these, per «Eyes» in [made-from.md](made-from.md).
 
 With an approved base, move its points with smooth functions of their place, a little at several places: cheeks, jaw, chin, length, nose, mouth. One large change makes a fault, and most of the other person comes from eyes, eyebrows, hair, and figure. Then go on with «Faults To Look For».
 

@@ -13,7 +13,15 @@ The pages and scripts of this skill keep known faults out and give the direction
 ## Begin
 1. Run `stage.py FOLDER begin STAGE`, also when you read the pages before, and once more whenever the conversation was summarized. It prints the rules of the stage, what the user rejected in it before, and how to call the scripts that help with it. Read all of it. A run that did not open its pages again drew folds into the texture that [clothes.md](clothes.md) makes as shape; another changed eyes three times against rules that it had never read.
 2. Read also how the user rejected this part on earlier characters, in the `verdicts.md` of the approved model or in your notes. Write these words down. They are the first things to look for.
-3. Build it per the page of its step.
+3. Write down what the part is made from, per «Before Each Part» in [made-from.md](made-from.md), and then build it per the page of its step.
+
+## When An Earlier Stage Changes
+A correction of the body also concerns the clothes that were measured on it. So when the user approves a stage once more, `stage.py` names everything that was made from the earlier one, and lets no stage go on before it is made again.
+
+1. Run the scripts of those stages once more on the new file, with the values they had.
+2. Compare, and check «Does It Follow» in [made-from.md](made-from.md) when that was never done: what does not move along was not made from the changed part, and has to be built anew.
+3. It does not know which pieces of one stage lie on each other: when the shirt got thicker, look yourself at the skirt above it.
+4. Record each with `follows`, and say what you did, or why the change does not reach it: another nose does not touch the shoes. What looks different now, show the user instead.
 
 ## Compare
 1. Choose the approved model that shows this stage best: for face, eyes, and body one of the same sex and age, for hair the nearest length, for clothes the most similar garment, for step 7 the model before the split. Hide on it what this stage does not have yet (`--hide`). Without an approved model, put the reference pictures of the brief beside your render instead.
@@ -22,7 +30,7 @@ The pages and scripts of this skill keep known faults out and give the direction
 4. Fix these places and compare again. "Better than my last version", "close to the design", and "no value is OUTSIDE" do not answer the question. When the third version still loses in the same place, change the method once, per steps 3 and 5 of «Repair» in SKILL.md.
 5. Run `stage.py FOLDER show STAGE PICTURE "what is still weaker"`, send the user the picture, and name what is weaker. Then wait.
 
-Done when the user approved the stage; write their own words down with `verdict`. Only these are a verdict: another agent can pass them on, but not give one. A fault that you have seen does not go into the next stage unless the user, told of it, accepts it; whatever is put on it would have to be made again.
+Done when the user approved the stage; write their own words down with `verdict`. Only these are a verdict: another agent can pass them on, but not give one. A fault that you have seen does not go into the next stage unless the user, told of it, accepts it: what is made from a faulty part takes the fault over.
 
 After two rejections of the same stage, do not adjust it once more. Go back to the last version that the user liked, or to the approved model of this kind, and show two or three versions that differ from it in one thing each.
 
@@ -35,7 +43,7 @@ After two rejections of the same stage, do not adjust it once more. Go back to t
   - measuring the design, and writing down the numbers for the stages to come,
   - the same stage of another character, which may have to be made again when the verdict on the first one holds for it too.
 - When you hand this work over, name the stage at which it stops and what will be there for the user to judge, and pass on the base, the finished files of the approved models, and `verdicts.md`. Do not write "go on to the end" unless you quote the answer of the user to the next point. Without it, the other agent returns its comparison picture and stops.
-- Go through to the end only when the user was told this and then answers that they still want the whole model in one go. Write that answer down with `whole`. No answer means stop. Then it stands in for the verdicts: a stage goes on when «Compare» finds nothing worse, or when one change of method did not help; write that fault down. Each stage stays as a file of its own, and the report says that no stage has a verdict, which faults went on, and which stage is the weakest.
+- Go through to the end only when the user was told this and then answers that they still want the whole model in one go. Write that answer down with `whole`. No answer means stop. Then it stands in for the verdicts: a stage goes on when «Does It Follow» in made-from.md holds and «Compare» finds nothing worse, or when one change of method did not help; write that fault down. Each stage stays as a file of its own, and the report says that no stage has a verdict, which faults went on, and which stage is the weakest.
 
 ## Several Characters
 Take all of them through one stage before any of them starts the next, and begin with one: what the user says about its base usually holds for the others too.
