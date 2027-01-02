@@ -26,7 +26,7 @@ def load(name: str):
 
 
 check_model, compare_proportions, render_views = load("check_model"), load("compare_proportions"), load("render_views")
-samples, stage = load("samples"), load("stage")
+samples, stage, check_follow = load("samples"), load("stage"), load("check_follow")
 NUMPY = importlib.util.find_spec("numpy") is not None
 
 
@@ -720,6 +720,51 @@ class StageTest(unittest.TestCase):
         self.assertEqual(self.call("begin", "head")[0], 0)
         self.assertEqual(self.call("begin", "body")[0], 2)
 
+    def test_what_was_made_from_a_changed_stage_has_to_be_made_again(self) -> None:
+        self.call("new", "woman")
+        self.call("given", "clothes:shirt", "hair", "body", "design", "head", "eyes", "the finished woman")
+        self.assertIsNone(self.refused("parts", "stages"))         # written in the order of the stages, so nothing is older than its base
+        self.approve("body")                                       # the body was corrected
+        why = self.refused("parts", "stages")
+        self.assertIn("clothes:shirt, which was made before body changed", why)
+        self.assertIn("hair, which", why)
+        self.assertIsNone(self.refused("clothes:shirt", "stages"))  # the repair itself may go on
+        self.assertIn("was made before body changed", self.call("begin", "clothes:shirt")[1])
+        self.approve("clothes:shirt")
+        self.assertNotIn("clothes", self.refused("parts", "stages"))
+        code, text = self.call("follows", "hair", "the skull is the same")
+        self.assertEqual(code, 0)
+        self.assertNotIn("made before", text)
+        self.assertIsNone(self.refused("parts", "stages"))
+        self.approve("eyes")                                       # the clothes do not touch the eyes
+        self.assertEqual(set(stage.outdated(stage.read(self.folder / stage.RECORD))), {"hair"})
+
+    def test_follows_needs_an_approval_that_goes_on(self) -> None:
+        self.call("new", "woman")
+        self.call("given", "design", "head", "eyes", "body", "the finished woman")
+        self.assertEqual(self.call("follows", "clothes", "built again")[0], 2)
+        self.call("show", "clothes", "a.png", "the collar is flat")
+        self.assertEqual(self.call("follows", "clothes", "built again")[0], 2)
+        self.call("whole", "yes, all of it in one go")
+        self.assertEqual(self.call("follows", "clothes", "built again")[0], 0)
+
+    def test_hair_that_lies_on_the_clothes_waits_for_them(self) -> None:
+        self.call("new", "woman")
+        self.call("given", "design", "head", "eyes", "body", "hair", "the finished woman")
+        self.assertIsNone(self.refused("hair:shape", "stages"))
+        self.assertIn("clothes", self.refused("hair:length", "stages"))
+        self.approve("clothes:shirt")
+        self.assertIsNone(self.refused("hair:length", "stages"))
+        self.approve("hair:length", "clothes:shirt")
+        self.assertIn("hair:length, which was made before clothes changed", self.refused("parts", "stages"))
+
+    def test_a_stage_says_what_it_is_made_from(self) -> None:
+        for name in ("head", "eyes", "body", "hair", "clothes"):
+            titles = [title for page, title in stage.pages(name, "woman") if page == "made-from.md"]
+            with self.subTest(stage=name):
+                self.assertEqual(titles[:2], ["Before Each Part", name.capitalize()])
+        self.assertLessEqual({low for below in stage.TAKES.values() for low in below} | set(stage.TAKES), set(stage.STAGES))
+
     def test_a_trial_begins_any_stage(self) -> None:
         self.folder = self.folder / "trial"
         self.call("new", "man")
@@ -731,9 +776,64 @@ class StageTest(unittest.TestCase):
         self.assertEqual(self.call("begin", "design")[0], 1)
         self.assertEqual(self.call("new", "dog")[0], 1)
         self.call("new", "chibi")
-        for words in (("new", "woman"), ("begin", "wig"), ("begin",), ("given", "design"), ("verdict", "design", "fine", "good")):
+        for words in (("new", "woman"), ("begin", "wig"), ("begin",), ("given", "design"), ("follows", "design"), ("verdict", "design", "fine", "good")):
             with self.subTest(words=words):
                 self.assertEqual(self.call(*words)[0], 1)
+
+
+def tube(half: float, deep: float, top: float = 1.2, around: tuple[float, ...] = (0.0,)) -> tuple[list, list]:
+    """Points and edges of an upright tube, or of one on each side."""
+    points, edges, rings, corners = [], [], 61, 16
+    for middle in around:
+        start = len(points)
+        points += [(middle + half * math.cos(2 * math.pi * i / corners), deep * math.sin(2 * math.pi * i / corners), top * k / (rings - 1))
+                   for k in range(rings) for i in range(corners)]
+        edges += [(start + k * corners + i, start + (k + 1) * corners + i) for k in range(rings - 1) for i in range(corners)]
+    return points, edges
+
+
+class CheckFollowTest(unittest.TestCase):
+    LOW, HIGH = 0.3, 0.9
+
+    def test_the_outline_moves_by_the_change_and_only_in_the_range(self) -> None:
+        points, edges = tube(.15, .10)
+        for by in (.015, -.015):
+            new = check_follow.moved(points, self.LOW, self.HIGH, by)
+            with self.subTest(by=by):
+                for height in check_follow.heights(self.LOW, self.HIGH):
+                    for old, now in zip(check_follow.outline(points, edges, height), check_follow.outline(new, edges, height)):
+                        self.assertAlmostEqual(now - old, by, delta=2e-4)
+                self.assertEqual([p for p in points if not self.LOW < p[2] < self.HIGH], [p for p in new if not self.LOW < p[2] < self.HIGH])
+
+    def test_both_feet_grow_around_their_own_middle(self) -> None:
+        points, edges = tube(.04, .10, around=(-.09, .09))
+        new = check_follow.moved(points, self.LOW, self.HIGH, .01, around=.09)
+        side = [p[0] for p in new if abs(p[2] - .6) < .001 and p[0] > 0]
+        self.assertAlmostEqual(min(side), .04, places=4)
+        self.assertAlmostEqual(max(side), .14, places=4)
+
+    def test_what_lies_out_of_reach_keeps_its_shape(self) -> None:
+        body, arms = tube(.15, .10)[0], tube(.04, .04, around=(-.3, .3))[0]
+        new = check_follow.moved(body + arms, self.LOW, self.HIGH, .01, reach=.2)[len(body):]
+        row = [(old, now) for old, now in zip(arms, new) if abs(old[2] - .6) < .001 and old[0] > 0]
+        for old, now in row:
+            self.assertAlmostEqual(now[0] - old[0], .01, places=4)
+
+    def test_a_part_that_moves_along_follows_and_one_that_does_not_stays(self) -> None:
+        points, edges = tube(.15, .10)
+        for factor, share in ((1, 1), (.5, .5), (0, 0)):
+            new = check_follow.moved(points, self.LOW, self.HIGH, .015 * factor)
+            lines, found = check_follow.judge((points, edges), (new, edges), self.LOW, self.HIGH, .015)
+            with self.subTest(factor=factor):
+                self.assertAlmostEqual(found, share, places=2)
+                self.assertEqual(len(lines), check_follow.ROWS + 1)
+        self.assertIsNone(check_follow.judge((points, edges), (points, edges), 2, 3, .015)[1])
+
+    def test_arguments(self) -> None:
+        self.assertEqual(check_follow.parse_args(["compare", "a", "b", "--part", "Skirt*", "--at", "0.6:1.2", "--by", "-0.015"]).by, -.015)
+        for wrong in (["change", "a", "b"], ["change", "a", "b", "--at", "1:0"], ["change", "a", "b", "--at", "0:1", "--by", "0"], ["compare", "a", "b", "--at", "0:1"]):
+            with self.subTest(wrong=wrong), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                check_follow.parse_args(wrong)
 
 
 @unittest.skipUnless(NUMPY, "needs numpy")

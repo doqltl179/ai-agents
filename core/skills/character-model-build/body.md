@@ -2,6 +2,8 @@
 
 Clothes have a page of their own: [clothes.md](clothes.md). The proportions here are starting values for a woman unless a line says otherwise; the approved one ended at about 6.6 heads with her hair, as [compare_proportions.py](compare_proportions.py) counts them, and 6.9 bald, as [measure_base.py](measure_base.py) does. For a man, [male.md](male.md) replaces heads, shoulders, and neck.
 
+The body is made from the head and its height in heads, never from the outline of clothes, per «Body» in [made-from.md](made-from.md).
+
 ## Shape
 - Start with proportions. Measure in fifths of the chin height, not in total height, since hair and shoes differ. For a stylized adult: 6.5 to 7 heads tall, shoulders about 1.55 times the height of the head, a high waist. Change head, neck, shoulders, torso, pelvis, arms, and legs together; correcting only the head or only the shoulders fails.
 - Model the curves that a simple tube loses: collarbones, shoulder blades, the small of the back, ribs to waist to pelvis, the fold under the buttocks, the groin, knee, calf, ankle, wrist, palm, and finger joints.

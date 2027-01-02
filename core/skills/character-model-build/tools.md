@@ -5,7 +5,7 @@ This skill holds no model and no script that draws one. Its scripts keep the sta
 ## The Parts Of A Face
 Outline, skull, eyes, brows, nose, mouth, and ears are seven drawings. Give each its own lines and values in your script, and its own entry in the record: `head:outline`, `head:skull`. Why: when one value moved several parts, every repair of one spoiled another that the user had already approved.
 
-1. Settle the outline first: eyes, nose, and ears sit on it, and move with it by about a millimeter.
+1. Settle the outline first: eyes, nose, and ears sit on it, and move with it by about a millimeter. Then the eyes, and the eyebrows only when the lids are settled, per «Eyes» in [made-from.md](made-from.md).
 2. Change one part, build, and compare the new points with those of the last version: outside of the part, nothing may have moved by more than that.
 3. When the user approves a part, leave its values as they are from then on. When they name a fault, change the part it lies in, and no other.
 4. Two characters differ by the kinds of their parts: an outline with wide cheeks and a narrow chin, a nose with a high bridge, a mouth with raised corners. Draw two or three kinds of a part, and let the user choose.
@@ -18,6 +18,7 @@ Outline, skull, eyes, brows, nose, mouth, and ears are seven drawings. Give each
 | [stage.py](stage.py) | Keeps the record of a character, and prints the rules of a stage when it begins |
 | [prepare_base.py](prepare_base.py) | Makes a bare base out of a finished model: hair, clothes, and armature gone, feet on the floor. Names holes in the skin |
 | [measure_base.py](measure_base.py) | Measures a bare base and compares it with the accepted ranges of a woman, a man, a child, and a chibi |
+| [check_follow.py](check_follow.py) | Changes the body a little in a copy, and measures how far a part that was built again on it moved along |
 | [compare_proportions.py](compare_proportions.py) | Compares a version in other proportions, such as a chibi, with the original |
 | [render_views.py](render_views.py) | Renders a model from several sides into one picture |
 | [check_model.py](check_model.py) | Counts points, and finds faults in meshes, UV maps, and images |
